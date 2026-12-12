@@ -1,3 +1,14 @@
+**Wolf - Update 134: Today to the picture; Craft, fixed**
+
+- Today rebuilt to the signed picture: your money, the moving market's chart with the other two beside it, the news,
+  your two moves - a title and one reason each.
+- Your money strip in gold leaf, with your day's money as a line: green up, red down.
+- Craft > Make: profit a craft, sells a day and listed now (gold a day is gone); where to learn a recipe on its row;
+  one-click Make and Learn it on the picked card.
+- Craft > Grow: your route - recipes to learn and where to train on the way; Waylaid Crates by the title.
+- Alts' skills by name on the profession chips; no Poisons.
+- Make gold: Invest opens on Markets to watch; Levelers cheapest first; scroll bars everywhere.
+
 **Wolf - Update 133: Craft, rebuilt; prices side by side**
 
 - Tooltips: Vendor, Auction and Disenchant side by side, the best one green (the auction house after its cut); slow

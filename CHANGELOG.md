@@ -1,5 +1,27 @@
 # Wolf
 
+## Update 134 - Today to the picture; Craft, fixed
+
+- **Today, rebuilt to your signed picture (C2).** Built fresh, not laid over the old page (the old one is archived):
+  your money, then Right now - the moving group's chart (a smoothed 3-hour line, 1D / 1W / 1M, the turn marked, hover
+  for the numbers) with the other two groups beside it on the same scale, the news under them - then your two moves,
+  each a title and one reason. Money and coins line up.
+- **Your money, in gold leaf (your pick).** A brushed gold sheen on the right of the money strip, and your money's last
+  day as a line across it: green on an up day, red on a down one, a dot at now. Fewer than 3 readings: the sheen alone.
+- **Craft, Make: numbers the market says.** Gold a day is gone (it guessed how many you'd sell and ignored everyone
+  else selling). Each recipe shows profit a craft, sells a day and listed now, by profit. A recipe you don't know says
+  where it's learned right on its row. The picked card fits, makes the batch with one click, says what it's made at,
+  and says Learn it when the recipe's in your bags.
+- **Craft, Grow: your route.** The steps done (struck through), the one you're on, the recipes it needs to learn and
+  where to train the next rank as their own lines, mats left and the shopping list. Cheapest route or the guide's.
+  Waylaid Crates by the title. At 300: nothing left to level.
+- **Profession chips:** an alt's skill shows with the alt's name ("Blacksmithing  Aggrend 3"). Poisons is gone (a
+  rogue's skill, not a profession).
+- **Make gold:** Crafts that pay went back to Craft. Invest opens on Markets to watch. Levelers is one list, cheapest
+  against its normal price first, Buy only where the price study backs it, said once. Steady no longer reads Careful.
+  Every list has a scroll bar and a faster wheel.
+- **Mass craft's drawer** is solid in the Classic look (the page showed through it).
+
 ## Update 133 - Craft, rebuilt; prices side by side
 
 - **Tooltips: Vendor, Auction, Disenchant, side by side.** Every item's prices sit together, and the one that pays most
