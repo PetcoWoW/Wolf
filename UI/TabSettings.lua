@@ -100,7 +100,7 @@ local SETTINGS = {
     questPick = { "check", "Mark the quest reward worth the most gold", tip = "When a quest offers a choice, the one worth the most gold (the auction house after its cut, or a vendor) gets a small gold mark." },
     -- (Update 109, the Trust update) the gold floor: no buy Wolf suggests ever takes your gold under it
     goldFloor = { "money", "Keep at least this much gold", tip = "No buy Wolf suggests ever takes your gold under this: the Buy list, flips, Today's moves. 0: no floor." },
-    mandate = { "choice", "Your mandate", options = { { "steady", "Steady" }, { "balanced", "Balanced" }, { "aggressive", "Aggressive" } },
+    mandate = { "choice", "Your mandate", options = { { "steady", "risk:steady" }, { "balanced", "Balanced" }, { "aggressive", "Aggressive" } },
         when = function() return FT.Fund ~= nil end,
         tip = "How much risk Wolf takes for you. Steady: small, safe positions, a quarter of your gold at most in new buys, flagged deals left out. Balanced: half. Aggressive: three quarters, bigger and longer bets. It also sets each position's plan in the Book and how far under your peak Wolf warns you.",
         after = function() FT.Fire("FT_INVENTORY_CHANGED") end },

@@ -11,7 +11,9 @@ local plain = {}
 FT.PLAIN = plain
 
 -- keys that aren't English text themselves: what they show with the trader terms
-local base = { ["liq:high"] = "high", ["liq:medium"] = "medium", ["liq:low"] = "low" }
+-- (Update 134: "risk:steady" - the risk setting's Steady is Careful in plain words; the market's Steady stays Steady.
+-- Jay: "careful doesn't make any sense" - a steady item on Levelers read "Careful")
+local base = { ["liq:high"] = "high", ["liq:medium"] = "medium", ["liq:low"] = "low", ["risk:steady"] = "Steady" }
 
 -- (Update 74, the UI study) the player's words, not the trader's: "usual" is "normal", a dip is cheap now. Every
 -- text goes through it once (then it's kept); Trader words in Settings keeps the originals.
@@ -139,7 +141,7 @@ plain["Everything you hold as a fund sees it: what you paid, the plan to get out
     "Everything you're holding to sell later: what you paid, when to sell, a guard on your losses and a monthly letter."
 plain["Rethink it: under %s, your mandate's line"] = "Rethink it: under %s, past how careful you set me to be"
 plain["Your mandate"] = "How careful"
-plain["Steady"] = "Careful"
+plain["risk:steady"] = "Careful"
 -- ("Balanced" stays: "Normal" is a realm type's word, which Wolf reads to tell the auction houses apart)
 plain["Aggressive"] = "Bold"
 plain["How much risk Wolf takes for you. Steady: small, safe positions, a quarter of your gold at most in new buys, flagged deals left out. Balanced: half. Aggressive: three quarters, bigger and longer bets. It also sets each position's plan in the Book and how far under your peak Wolf warns you."] =

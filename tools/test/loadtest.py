@@ -5132,8 +5132,7 @@ step("layout", function()
     end },
     { "make: dips again", "signals", function() FT.Tabs.signals.SetMatsShow("all"); FT.Tabs.signals.SetFlipMode("deals") end },
     { "craft again", "craft", function() FT.Tabs.craft.SetView("recipes") end },
-    -- (Update 133) Make gold > Crafts that pay (G1); Craft's cart with a batch in it (C3)
-    { "make: crafts that pay", "cpay" },
+    -- (Update 133) Craft's cart with a batch in it (C3)
     { "craft: cart", "craft", function()
       local k
       for _, r in ipairs(FT.Craft.AllRecipes()) do if r.prof == "Alchemy" then k = r.key break end end
@@ -8730,7 +8729,7 @@ step("v0.51", function()
   -- (Update 75) five: Spots, Drops and Gathering are one Farm. (Update 83) and your runs (were Sessions) after the farming
   -- (Update 85) and Mass craft. (88.1, Jay) last, after Dungeons
   -- (Update 118) Invest (levelmats) first; Enchanting and Dungeons off the bar, reachable by link
-  assert(table.concat(keys, ",") == "crafts,levelmats,de,spots,dungeons", "Make gold's sections (Update 133: Crafts that pay first; Crates and Mass craft went to Craft): " .. table.concat(keys, ","))
+  assert(table.concat(keys, ",") == "levelmats,de,spots,dungeons", "Make gold's sections (Update 134: Crafts that pay out again; Crates and Mass craft went to Craft): " .. table.concat(keys, ","))
   -- (Update 75) Raid & PvP is one tab; Holdings last
   assert(table.concat(FT.TAB_ORDER, ",") == "today,market,make,craft,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
   FT.ShowSub("make", "raid"); assert(FT.currentTab == "radar", "the old Make gold > Raids opens the Raids tab")
@@ -9649,29 +9648,11 @@ step("item card", function()
 end)
 
 -- (Update 85, Jay) Mass craft is Make gold's, after Invest; Craft keeps Profit crafts and Level it up
--- (Update 133, Jay's G1) Make gold > Crafts that pay: the best four as cards, the rest listed, every profession's
-step("crafts that pay", function()
-  FT.ShowSub("make", "crafts"); mock.run(0.5)
-  assert(FT.currentTab == "cpay", "Make gold opens on Crafts that pay: " .. tostring(FT.currentTab))
-  local P = FT.Tabs.cpay
-  local rows = P.Rows()
-  assert(#rows > 10, "what pays: " .. #rows)
-  for i = 2, #rows do assert((rows[i - 1].daily or 0) >= (rows[i].daily or 0), "by gold a day") end
-  for i = 1, 4 do assert(P.cards[i].c == rows[i] and P.cards[i]:IsShown(), "card " .. i .. ": the " .. i .. " best") end
-  assert(P.list.items[1] == rows[5], "the list goes on after the cards")
-  local profs = {}
-  for _, c in ipairs(rows) do profs[c.recipe.prof] = true end
-  local n = 0
-  for _ in pairs(profs) do n = n + 1 end
-  assert(n >= 3, "every profession's: " .. n)
-  -- New in Forever: Forever's own only
-  for _, ch in ipairs(P.chips) do if ch.key == "newOnly" then ch:GetScript("OnClick")(ch) end end
-  for _, c in ipairs(P.Rows()) do assert((c.recipe.output or 0) >= 200000, "Forever's own") end
-  for _, ch in ipairs(P.chips) do if ch.key == "newOnly" then ch:GetScript("OnClick")(ch) end end
-  -- a card's Show me: the recipe in Craft
-  local card = P.cards[1]
-  card.btn:GetScript("OnClick")(card.btn, "LeftButton")
-  assert(FT.currentTab == "craft" and FT.Tabs.craft.pick.x and FT.Tabs.craft.pick.x.r.key == rows[1].recipe.key, "Show me: Craft, it picked")
+-- (Update 134, Jay) Crafts that pay left Make gold (its test: tools/archive/update-134); the old way there opens Craft
+step("crafts that pay moved", function()
+  FT.ShowSub("make", "crafts"); mock.run(0.3)
+  assert(FT.currentTab == "craft" and FT.Tabs.craft.View() == "recipes", "Make gold > Crafts that pay opens Craft > Make")
+  for _, e in ipairs(FT.GROUPS.make) do assert(e[1] ~= "crafts", "not on Make gold") end
 end)
 
 -- (Update 133, Jay's C1-C3) Craft: the professions' chips with your skill, Make | Grow, Mass craft as a cart. (The old

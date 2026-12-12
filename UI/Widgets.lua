@@ -1672,13 +1672,59 @@ function UI.ScrollArea(parent)
     content:SetSize(10, 10)
     s:SetScrollChild(content)
     s:EnableMouseWheel(true)
-    s:SetScript("OnMouseWheel", function(me, delta) -- 40 a notch, never past either end
-        local room = content:GetHeight() - me:GetHeight()
-        local to = me:GetVerticalScroll() - 40 * delta
-        if to > room then to = room end
-        me:SetVerticalScroll(to > 0 and to or 0)
+    -- (Update 134, Jay: "there's no scroll bar... you can't even scroll back up unless it's a very slow manual scroll")
+    -- a scroll bar like the lists' (a slim track on the right, a thumb you can drag), and a notch moves a quarter of
+    -- the view (40 at least), never past either end
+    local track = CreateFrame("Frame", nil, s)
+    track:SetWidth(6)
+    track:SetPoint("TOPRIGHT", s, "TOPRIGHT", -1, -2)
+    track:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", -1, 2)
+    track.bg = UI.RoundTex(track, "BACKGROUND", "bg2", 0.8)
+    track.bg:SetAllPoints()
+    local thumb = CreateFrame("Button", nil, track)
+    thumb:SetWidth(6)
+    thumb.tex = UI.RoundTex(thumb, "OVERLAY", "line", 1)
+    thumb.tex:SetAllPoints()
+    s.track, s.thumb = track, thumb
+    local function Room() return math.max(0, content:GetHeight() - s:GetHeight()) end
+    local function Place()
+        local room, h = Room(), track:GetHeight()
+        track:SetShown(room > 1 and h > 10)
+        if room <= 1 or h <= 10 then return end
+        local view = s:GetHeight()
+        local th = math.max(18, h * view / (view + room))
+        thumb:SetHeight(th)
+        thumb:ClearAllPoints()
+        thumb:SetPoint("TOP", track, "TOP", 0, -(h - th) * (s:GetVerticalScroll() / room))
+    end
+    local function To(y)
+        local room = Room()
+        if y > room then y = room end
+        s:SetVerticalScroll(y > 0 and y or 0)
+        Place()
+    end
+    s.ScrollToY = To
+    s:SetScript("OnMouseWheel", function(me, delta)
+        To(me:GetVerticalScroll() - math.max(40, math.floor(me:GetHeight() / 4)) * delta)
     end)
-    s:SetScript("OnSizeChanged", function(_, width) content:SetWidth(width) end)
+    thumb:RegisterForDrag("LeftButton")
+    thumb:SetScript("OnDragStart", function(me)
+        me.drag = { y = select(2, GetCursorPosition()) / me:GetEffectiveScale(), from = s:GetVerticalScroll() }
+    end)
+    thumb:SetScript("OnDragStop", function(me) me.drag = nil end)
+    thumb:SetScript("OnUpdate", function(me)
+        local d = me.drag
+        if not d then return end
+        local y = select(2, GetCursorPosition()) / me:GetEffectiveScale()
+        local h, th = track:GetHeight(), me:GetHeight()
+        if h - th <= 0 then return end
+        To(d.from + (d.y - y) / (h - th) * Room())
+    end)
+    thumb:SetScript("OnEnter", function(me) UI.SetTexColor(me.tex, "muted", 1) end)
+    thumb:SetScript("OnLeave", function(me) if not me.drag then UI.SetTexColor(me.tex, "line", 1) end end)
+    s:SetScript("OnSizeChanged", function(_, width) content:SetWidth(math.max(10, width - 10)); Place() end)
+    content:HookScript("OnSizeChanged", Place)
+    s:HookScript("OnVerticalScroll", Place)
     return s, content
 end
 

@@ -1718,7 +1718,7 @@ local DAY = 86400
 -- the mandate: { buy = share of your gold the buy lists may put in, take = profit to take on your own buys, cut = loss
 -- to rethink at, warn / stop = falls from your peak: Wolf says so / stops suggesting new buys }
 F.MANDATES = {
-    steady = { name = "Steady", buy = 0.25, take = 0.15, cut = -0.10, warn = 0.10, stop = 0.20, hideFlagged = true,
+    steady = { name = "risk:steady", buy = 0.25, take = 0.15, cut = -0.10, warn = 0.10, stop = 0.20, hideFlagged = true,
         what = "Small, safe positions: items near their floor, small flips, flagged deals left out. A quarter of your gold at most in new buys." },
     balanced = { name = "Balanced", buy = 0.5, take = 0.25, cut = -0.20, warn = 0.15, stop = 0.25,
         what = "The usual mix: flips, items near their floor, stocking up for events. Half your gold at most in new buys." },

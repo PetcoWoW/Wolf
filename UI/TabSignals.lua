@@ -419,11 +419,12 @@ local function LevelMatRows()
                         string.format(L["sells %s a day"], FT.Num(math.floor(perDay + 0.5)))),
                     value = FT.C(verdict == "BUY" and "up" or "text", FT.Money(mk.now, "short")) .. FT.C("dim", "  " ..
                         string.format(L["normal %s"], FT.Money(math.floor(mk.normal), "short"))),
-                    -- (Update 132, Jay) what the market is doing, never Keep / Pass / Not yet
-                    signal = (verdict == "BUY" and "BUY") or (b.trap or (b.tag or ""):find("^group_")) and "FALLING"
-                        or (verdict == "WAIT" and "WATCHING") or "STEADY",
+                    -- (Update 134, Jay: "you have a watch it market, but the other one already is markets to watch...
+                    -- careful doesn't make any sense") one tag: Buy, where the price study backs it; the rest say their
+                    -- call in their line. (What the market is doing is Markets to watch's job.)
+                    signal = verdict == "BUY" and "BUY" or nil,
                     strength = b.strength or 1, why = b.why,
-                    rank = rank, score = -rank * 1e6 + math.min(perDay * (mk.now or 0) / 10000, 99999),
+                    rank = rank, cheap = mk.normal and mk.normal > 0 and (mk.now or mk.normal) / mk.normal or 1,
                 }
                 -- (85.5) cheaper for you to gather, farm or craft than to buy at this price: that's the call
                 local row = out[#out]
@@ -434,7 +435,11 @@ local function LevelMatRows()
             end
         end
     end
-    table.sort(out, function(a, b) return a.score > b.score end)
+    -- (Update 134) cheapest against its usual first
+    table.sort(out, function(a, b)
+        if a.cheap ~= b.cheap then return a.cheap < b.cheap end
+        return a.id < b.id
+    end)
     for i = #out, (prof and 80 or LEVEL_MAX) + 1, -1 do out[i] = nil end
     return out
 end
@@ -1725,7 +1730,12 @@ function T.Build(p)
             sw:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -2)
             f.toRoutes:ClearAllPoints()
             f.toRoutes:SetPoint("RIGHT", sw, "LEFT", -8, 0)
-        end)
+        end, {
+            -- (Update 134) Levelers: one list, cheapest against usual first (no sections by tag); Markets to watch keeps
+            -- its own
+            group = function() if T.investLane == "level" then return "all", L["What the leveling routes burn, cheapest first"] end end,
+            left = function(x) if T.investLane == "level" then return x.signal == "BUY" and L["Buy"] or "" end end,
+        })
         f:HookScript("OnShow", function() T.RefreshMats() end)
         FT.On("FT_BRAIN_READY", function() if f:IsShown() then T.RefreshMats() end end)
         FT.On("FT_CRAFTS_READY", function() if f:IsShown() then T.RefreshMats() end end)

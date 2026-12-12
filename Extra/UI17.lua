@@ -456,6 +456,7 @@ end
 function UI.ListBlocks(list, items, opts)
     opts = opts or {}
     local secs, keys = {}, {}
+    local grouped = false -- (Update 134) a group function that grouped (else sections by the call, ranked)
     local n = math.min(#items, GUIDE_MAX)
     for i = 1, n do
         local x = items[i]
@@ -463,6 +464,7 @@ function UI.ListBlocks(list, items, opts)
         if w and w.name then
             local key, title
             if opts.group then key, title = opts.group(x, w) end
+            if key then grouped = true end
             key = key or w.verdict or "OTHER"
             title = title or (TITLE[key] and L[TITLE[key]]) or L["The rest"]
             local s = secs[key]
@@ -485,7 +487,7 @@ function UI.ListBlocks(list, items, opts)
     end
     local rank = {}
     for i, k in ipairs(ORDER) do rank[k] = i end
-    if not opts.group then
+    if not grouped then
         table.sort(keys, function(a, b) return (rank[a] or 99) < (rank[b] or 99) end)
     end
     local blocks = {}

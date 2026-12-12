@@ -33,9 +33,8 @@ FT.GROUPS = {
     -- should just fall under invest if there is anything worth"); its page is off the bar (old links still open it)
     -- (Update 118, Jay: "just change that back to the invest tab") Invest again, with its Levelers, Futures and Hold
     -- lanes; Best right now's list stays on Today
-    -- (Update 133, Jay's G1) Crafts that pay first: every recipe in Forever, every profession's, by gold a day
-    make = { { "crafts", "Crafts that pay", "cpay" },
-        { "levelmats", "Invest", "signals", "make", flip = "level", full = true, show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
+    -- (Update 133, Jay's G1) Crafts that pay came first; (Update 134, Jay) out again: Craft > Make lists the recipes
+    make = { { "levelmats", "Invest", "signals", "make", flip = "level", full = true, show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
         { "de", "Enchanting", "signals", "make", flip = "de", nobar = true },
         -- (Update 80) Waylaid Crates went to Craft > Grow (Update 133, Jay: crates are the rep route to recipes)
         { "spots", "Farm", "signals", "farm", farm = "spots" },
@@ -53,9 +52,9 @@ FT.GROUPS = {
         { "sessions", "Your runs", "sessions", show = function() return FT.Session and FT.Session.List and #FT.Session.List() > 0 end } },
 }
 -- the group a page belongs to (the tab that lights up for it)
-local GROUP_OF = { signals = "make", cpay = "make", portfolio = "you", sessions = "you", sell = "you", radar = "raidpvp", pvp = "raidpvp" }
+local GROUP_OF = { signals = "make", portfolio = "you", sessions = "you", sell = "you", radar = "raidpvp", pvp = "raidpvp" }
 local groupBars = { make = {}, you = {}, raidpvp = {} }
-local groupLast = { make = "crafts", you = "portfolio", raidpvp = "raid" }
+local groupLast = { make = "levelmats", you = "portfolio", raidpvp = "raid" }
 -- (Update 72) a section of Make gold by its old name (Flip it, Farm it, Craft it), and by a Flip / Farm mode
 local OLD_MAKE = { make = "levelmats", dips = "levelmats", farm = "spots", craft = "craft", raid = "radar", pvp = "pvp", drops = "drops", gather = "gather" }
 local FARM_KEY = { spots = "spots", drops = "spots", dungeons = "dungeons", all = "spots" }
@@ -841,6 +840,12 @@ end
 -- a section of a group: its page, then its view; every bar of the group shows it
 function FT.ShowSub(group, key)
     -- (Update 133) Mass craft and Waylaid Crates moved to Craft: the cart, and Grow's crate route
+    -- (Update 134) and Crafts that pay: Craft > Make
+    if group == "make" and key == "crafts" then
+        FT.SelectTab("craft")
+        if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("recipes") end
+        return
+    end
     if group == "make" and (key == "mass" or key == "crates") then
         FT.SelectTab("craft")
         local C = FT.Tabs.craft
