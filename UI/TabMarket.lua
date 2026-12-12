@@ -947,7 +947,7 @@ local function PortfolioCard(card)
         local move = r and r.ch1
         yesterday = yesterday + ((move and move > -1) and h.value / (1 + move) or h.value)
     end
-    local today = yesterday > 0 and (total / yesterday - 1) or nil
+    local today = (total and yesterday > 0) and (total / yesterday - 1) or nil
     card:Set(FT.Money(math.floor((total or 0) + FT.Port.Gold()), "short"),
         today and (FT.Pct(today) .. FT.C("dim", " " .. L["today"])) or L["items and gold"])
 end

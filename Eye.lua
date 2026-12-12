@@ -71,16 +71,6 @@ FT.On("CHAT_MSG_LOOT", function(msg)
     end
 end)
 
--- (v0.63) what you looted the last 24 hours: { [itemID] = n }
-function E.Looted24()
-    local out, h = {}, math.floor(time() / 3600)
-    for k, items in pairs(type(FT.db.lootHours) == "table" and FT.db.lootHours or {}) do
-        if type(k) == "number" and k > h - 24 and type(items) == "table" then
-            for id, n in pairs(items) do out[id] = (out[id] or 0) + n end
-        end
-    end
-    return out
-end
 
 -- (Update 85) what you looted since you logged in: { [itemID] = n }
 function E.LootedSession() return E.session or {} end
@@ -308,6 +298,9 @@ local function FromHoldings(out, p)
                     text = string.format(L["Your %s %s: %s"], Thousand(h.qty), Link(h.id), c.plain),
                     why = c.where and (c.where .. ".") or nil,
                     value = FT.Money(math.floor(h.value), "short"),
+                    -- (Update 134) Today's row: the item once, as its title; one reason under it; what it's worth now
+                    head = string.format(L["Your %s %s"], Thousand(h.qty), FT.Name(h.id) or "?"),
+                    short = L["Falling"] .. ": " .. (c.short or c.plain), worth = h.value,
                 }
             end
         end
@@ -338,6 +331,8 @@ local function FromCalls(out, p)
                         text = string.format(L["Buy %s %s at %s"], Thousand(n), Link(id), FT.Money(now, "short")),
                         why = (c.where and (c.where .. ": ") or "") .. c.plain .. ". " .. string.format(L["It sells about %s a day."], Thousand(perDay)),
                         value = FT.Money(now, "short"),
+                        head = string.format(L["Buy %s %s"], Thousand(n), FT.Name(id) or "?"),
+                        short = (c.short or c.plain):gsub("^%l", string.upper),
                     }
                 end
             end
@@ -373,6 +368,8 @@ local function FromCrafts(out, p)
                     why = string.format(L["%s knows it. %s more than selling the materials, a craft; it sells about %s a day."], who,
                         FT.Money(math.floor(c.profit), "short"), Thousand(c.perDay)),
                     value = "+" .. FT.Money(math.floor(gain), "short"),
+                    head = string.format(L["Make %s %s"], Thousand(n * (r.outputQty or 1)), FT.Name(c.id) or "?"),
+                    short = string.format(L["%s more than selling the materials, a craft"], FT.Money(math.floor(c.profit), "short")),
                 }
             end
         end

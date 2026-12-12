@@ -804,7 +804,6 @@ local function Clip(fs)
         if (fs:GetStringWidth() or 0) <= w + 0.5 then return end
     end
 end
-function UI.FitClip(fs, text) Refit(fs, text, Clip, "clipHooked") end
 -- (the cleanup, Dec 2026) FitBits: whole bits off the end, and when even the first is too long (a sentence at the
 -- largest text size, on the smallest window), words off it and "..." - it never runs past its box (the strict
 -- layout check found cards and rows that did)

@@ -646,6 +646,7 @@ function Best.Rows(filter)
     for _, x in ipairs(FT.Craft and FT.Craft.ReadyCooldowns and FT.Craft.ReadyCooldowns() or {}) do
         Add({ kind = "READY", id = x.recipe.output, gold = x.profit, mins = 2,
             title = string.format(L["%s on %s"], L[x.name] or x.name, x.who),
+            short = string.format(L["Your cooldown is ready: +%s over its materials"], Money(x.profit)),
             why = string.format(L["Your cooldown is ready: make it and sell it for about %s more than its materials."], Money(x.profit)) })
     end
     -- crafts that pay (the lab: a raid consumable 15%+ over its materials after the cut): this character's best two;
@@ -656,7 +657,9 @@ function Best.Rows(filter)
         if mine and mineN < 2 then
             mineN = mineN + 1
             Add({ kind = "CRAFT", id = c.id, gold = c.gold, mins = 2 + c.make / 10, case = c,
-                title = string.format(L["Make %d %s"], c.make, FT.ItemText(c.id, 24)), why = c.why })
+                title = string.format(L["Make %d %s"], c.make, FT.ItemText(c.id, 24)), why = c.why,
+                head = string.format(L["Make %d %s"], c.make, FT.Name(c.id) or "?"),
+                short = (tostring(c.why or ""):match("^[^.]+") or "") })
         else
             more, moreGold = more + 1, moreGold + c.gold
         end
@@ -674,6 +677,7 @@ function Best.Rows(filter)
         Add({ kind = "SELL", gold = total * (1 - FT.Cut()), mins = 5,
             title = string.format(#bags == 1 and L["Sell %d item from your bags"] or L["Sell %d items from your bags"], #bags),
             why = L["Worth more at the auction house than a vendor. Post them at the lowest price."],
+            short = L["Worth more at the auction house than a vendor"],
             click = function() FT.ShowSub("you", "portfolio"); local P = FT.Tabs.portfolio if P and P.SetView then P.SetView("sell") end end })
     end
     -- the engine's moves (Eye.lua): what you hold that's falling, the buys the study backs, your crafts
@@ -687,7 +691,8 @@ function Best.Rows(filter)
             local mine = kind ~= "CRAFT" or not m.who or not me or m.who:find(me, 1, true)
             if mine then
                 have[m.id .. kind] = true
-                Add({ kind = kind, id = m.id, gold = m.gold, mins = 5, title = m.text, why = m.why, sure = m.sure, warn = m.warn })
+                Add({ kind = kind, id = m.id, gold = m.gold, mins = 5, title = m.text, why = m.why, sure = m.sure, warn = m.warn,
+                    head = m.head, short = m.short, worth = m.worth })
             end
         end
     end

@@ -200,15 +200,6 @@ function A.SureLine(c)
     return string.format(L["How sure: %d%% (right %d of %d weeks on its last 30 days)"], c.sure, c.hits or 0, c.weeks or 0)
 end
 
--- the colour of how sure: bright from 75, the accent from 55, dimmer under (calls under 40 never show)
-function A.SureColor(sure)
-    if sure >= 75 then return "up" end
-    if sure >= 55 then return "accent" end
-    return "muted"
-end
-function A.SureText(sure)
-    return FT.C(A.SureColor(sure), sure .. "%") .. FT.C("dim", " " .. (sure >= 75 and L["High"] or sure >= 55 and L["Medium"] or L["Low"]))
-end
 
 ---------------------------------------------------------------------------
 -- Coming up's lists: the best farms next week, the raids, the PvP kit in a holiday week. Worked out in the

@@ -283,7 +283,8 @@ function E.Call(id)
     local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
     local mk = x.usual and { now = x.now or x.vwap, normal = x.usual, typical = x.usual, vwap = x.vwap, dev = x.dev or 0, t = x.t,
         noise = x.swing or 0, state = x.dip and "dip" or "normal", perDay = rate and rate.perDay or nil } or nil
-    local verdict, tag, plain, why = "HOLD", "fair", L["nothing to do"], {}
+    -- (Update 134, Jay: "way too many words") short: the one reason a move's line says (the first sign of a trap)
+    local verdict, tag, plain, why, short = "HOLD", "fair", L["nothing to do"], {}, nil
     if not x.usual then
         tag, plain = "thin", L["too few sales to judge"]
     elseif gs and (gs.state == "falling" or gs.state == "watching") then
@@ -297,9 +298,11 @@ function E.Call(id)
         local w = {}
         for i, f in ipairs(x.flags) do w[i] = L[FLAG_WORDS[f]] end
         plain = L["falling for a reason"] .. ": " .. table.concat(w, ", ")
+        short = w[1]
     elseif x.dip and #x.flags == 1 then
         verdict, tag = "WAIT", "risky"
         plain = L["risky dip"] .. ": " .. L[FLAG_WORDS[x.flags[1]]]
+        short = L[FLAG_WORDS[x.flags[1]]]
     elseif x.dip then
         verdict, tag = "BUY", "dip"
         plain = L["selling normally: dips like this usually bounce"]
@@ -314,7 +317,7 @@ function E.Call(id)
     local NONE = { BUY = L["Buy"], WAIT = tag == "risky" and L["Not now"] or L["Don't buy"], HOLD = L["Not now"] }
     local verb = NONE[verdict]
     c = { verdict = verdict, tag = tag, size = verdict == "BUY" and "half" or "", act = verdict == "BUY" and mk and mk.now or nil,
-        have = HAVE[verdict], none = NONE[verdict], plain = plain, where = where, why = why, market = mk, t = x.t,
+        have = HAVE[verdict], none = NONE[verdict], plain = plain, short = short or plain, where = where, why = why, market = mk, t = x.t,
         say = verb .. "  ·  " .. (where and (where .. "  ·  ") or "") .. plain,
         strength = verdict == "BUY" and 2 or (tag == "trap" or tag:sub(1, 6) == "group_") and 2 or 1,
         rule = "e_" .. tag, trap = tag == "trap" or nil, flags = x.flags, group = gs, dip = x.dip and plain or nil }
@@ -339,7 +342,9 @@ function E.Movers(n)
     local out = {}
     local rank = { falling = 1, watching = 2, settling = 3, quiet = 4 }
     for g, s in pairs(Merged()) do
-        local ch = s.live and s.live.p or s.p24
+        -- (Update 134, Jay: "being able to see the three markets... the most interesting feature") a group the robot
+        -- has no 24-hour read for still counts, on its day against its usual: Today always has three to show
+        local ch = s.live and s.live.p or s.p24 or s.day
         if ch and s.name then
             out[#out + 1] = { key = g, name = s.name, state = s.state, change = ch - 1, live = s.live, sample = s.sample, l24 = s.l24 }
         end

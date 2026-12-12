@@ -347,3 +347,128 @@ if ALWAYS then
         return v
     end
 end
+
+---------------------------------------------------------------------------
+-- (Update 134) Pictures as the game draws them: every texture's colour, every text's colour and size, lines, the
+-- chart's glow, backdrops - recorded as the addon paints, then walked into one list (M.Paint) for tools/test/draw.py.
+-- Jay: "you need to figure out what you're doing in between the mockup and in game" - this is the in-game side, so a
+-- built page can sit next to the picture it was built to.
+---------------------------------------------------------------------------
+local LAYER = { BACKGROUND = 1, BORDER = 2, ARTWORK = 3, OVERLAY = 4, HIGHLIGHT = 5 }
+local function Track(self, o, layer, sub)
+    local k = kids(self); k[#k + 1] = o
+    o.__layer = LAYER[layer or "ARTWORK"] or 3
+    o.__sub = sub or 0
+    return o
+end
+M.CreateTexture = function(self, name, layer, _, sub) return Track(self, newObj("Texture", name, self), layer, sub) end
+M.CreateLine = function(self, name, layer, _, sub) return Track(self, newObj("Line", name, self), layer, sub) end
+local fsCreate = M.CreateFontString
+M.CreateFontString = function(self, name, layer) local fs = fsCreate(self, name) fs.__layer = LAYER[layer or "OVERLAY"] or 4 return fs end
+M.SetDrawLayer = function(self, layer, sub) self.__layer = LAYER[layer] or self.__layer; self.__sub = sub or self.__sub end
+M.SetColorTexture = function(self, r, g, b, a) self.__fill = { r or 1, g or 1, b or 1, a or 1 }; self.__tex = nil end
+M.SetVertexColor = function(self, r, g, b, a) self.__vc = { r or 1, g or 1, b or 1, a or 1 } end
+M.SetTexture = function(self, t) self.__tex = t; if t then self.__fill = nil end return true end
+M.SetTextColor = function(self, r, g, b, a) self.__tc = { r or 1, g or 1, b or 1, a or 1 } end
+M.SetBackdrop = function(self, b) self.__bd = b end
+M.SetBackdropColor = function(self, r, g, b, a) self.__bdc = { r or 0, g or 0, b or 0, a or 1 } end
+M.SetBackdropBorderColor = function(self, r, g, b, a) self.__bdb = { r or 1, g or 1, b or 1, a or 1 } end
+M.SetFrameLevel = function(self, n) self.__level = n end
+M.GetFrameLevel = function(self) return self.__level or ((self.__parent and self.__parent.GetFrameLevel and self.__parent:GetFrameLevel() or 0) + 1) end
+M.SetThickness = function(self, w) self.__thick = w end
+M.SetStartPoint = function(self, point, rel, x, y) self.__p1 = { point, rel, x or 0, y or 0 } end
+M.SetEndPoint = function(self, point, rel, x, y) self.__p2 = { point, rel, x or 0, y or 0 } end
+M.SetVertexOffset = function(self, v, x, y) self.__vo = self.__vo or {}; self.__vo[v] = { x or 0, y or 0 } end
+M.SetGradient = function(self, orient, a, b)
+    local function C(c) if type(c) == "table" then return { c.r or c[1] or 1, c.g or c[2] or 1, c.b or c[3] or 1, c.a or c[4] or 1 } end end
+    self.__grad = { orient, C(a), C(b) }
+end
+M.GetTextColor = function(self) local c = self.__tc or { 1, 1, 1, 1 } return c[1], c[2], c[3], c[4] end
+M.GetVertexColor = function(self) local c = self.__vc or { 1, 1, 1, 1 } return c[1], c[2], c[3], c[4] end
+
+local function Pt(spec)
+    local r = M.Rect(spec[2])
+    local p = spec[1]
+    local x = p:find("LEFT") and r[1] or (p:find("RIGHT") and r[2] or (r[1] + r[2]) / 2)
+    local y = p:find("TOP") and r[3] or (p:find("BOTTOM") and r[4] or (r[3] + r[4]) / 2)
+    return x + spec[3], y + spec[4]
+end
+local function Esc(s) return (tostring(s or ""):gsub("[\t\n]", " ")) end
+-- a text's width is fixed when it's set, or when it's anchored on both sides (else the game sizes it to its words)
+local function Sides(o)
+    local l, r = false, false
+    for _, a in pairs(o.__anch or {}) do
+        if a.point:find("LEFT") then l = true end
+        if a.point:find("RIGHT") then r = true end
+    end
+    return l and r
+end
+local function Col(c) return c and string.format("%.3f,%.3f,%.3f,%.3f", c[1], c[2], c[3], c[4]) or "" end
+
+-- every piece drawn in root, in the order the game stacks it: frames by level, inside each its layers
+function M.Paint(root)
+    M.Reset()
+    caching = true
+    local out = {}
+    local function Alpha(f)
+        local a = 1
+        while f and f ~= UIParent do a = a * (f.__alpha or 1); f = f.__parent end
+        return a
+    end
+    local function Emit(o)
+        if o.__shown == false then return end
+        local a = Alpha(o)
+        if a <= 0.01 then return end
+        if o.__kind == "Line" then
+            if not (o.__p1 and o.__p2) then return end
+            local x1, y1 = Pt(o.__p1)
+            local x2, y2 = Pt(o.__p2)
+            out[#out + 1] = table.concat({ "L", x1, y1, x2, y2, o.__thick or 1, Col(o.__vc or o.__fill or { 1, 1, 1, 1 }), a }, "\t")
+        elseif o.__kind == "Texture" then
+            local r = M.Rect(o)
+            if r[2] - r[1] < 0.5 or r[3] - r[4] < 0.5 then return end
+            local vo = o.__vo and table.concat({ (o.__vo[1] or o.__vo[0] or { 0, 0 })[2], (o.__vo[3] or o.__vo[2] or { 0, 0 })[2] }, ",") or ""
+            local g = o.__grad and (Col(o.__grad[2]) .. "|" .. Col(o.__grad[3])) or ""
+            out[#out + 1] = table.concat({ "T", r[1], r[2], r[3], r[4], Col(o.__fill), Col(o.__vc), Esc(o.__tex), a, vo, g }, "\t")
+        elseif o.__kind == "FontString" then
+            local text = o.__text
+            if not text or text == "" or not Visible(text):match("%S") then return end
+            local ink = M.Ink(o)
+            local box = M.Rect(o)
+            -- the box too (wrapping and "..." are the game's, by its width), and whether it wraps and how many lines
+            out[#out + 1] = table.concat({ "S", ink[1], ink[2], ink[3], ink[4], o.__fsize or 12, Col(o.__tc or { 1, 1, 1, 1 }), o.__justify or "LEFT", a, Esc(text),
+                box[1], box[2], box[3], box[4], o.__wrap and 1 or 0, o.__maxLines or 0, (o.__wSet or (o.__anch and Sides(o))) and 1 or 0 }, "\t")
+        end
+    end
+    local function Walk(f)
+        if f.__shown == false then return end
+        if f.__bd or f.__bdc then
+            local r = M.Rect(f)
+            local bg = type(f.__bd) == "table" and f.__bd.bgFile or ""
+            out[#out + 1] = table.concat({ "B", r[1], r[2], r[3], r[4], Col(f.__bdc or { 0, 0, 0, 0.9 }), Col(f.__bdb or { 1, 1, 1, 1 }), Alpha(f), Esc(bg) }, "\t")
+        end
+        local regions, frames = {}, {}
+        for i, k in ipairs(f.__kids or {}) do
+            if k.__kind == "Texture" or k.__kind == "Line" or k.__kind == "FontString" then regions[#regions + 1] = { k, i }
+            else frames[#frames + 1] = { k, i } end
+        end
+        table.sort(regions, function(a, b)
+            local la, lb = a[1].__layer or 3, b[1].__layer or 3
+            if la ~= lb then return la < lb end
+            if (a[1].__sub or 0) ~= (b[1].__sub or 0) then return (a[1].__sub or 0) < (b[1].__sub or 0) end
+            return a[2] < b[2]
+        end)
+        for _, x in ipairs(regions) do Emit(x[1]) end
+        table.sort(frames, function(a, b)
+            local la, lb = a[1].__level or 0, b[1].__level or 0
+            if la ~= lb then return la < lb end
+            return a[2] < b[2]
+        end)
+        for _, x in ipairs(frames) do Walk(x[1]) end
+    end
+    local wr = M.Rect(root)
+    out[1] = table.concat({ "W", wr[1], wr[2], wr[3], wr[4] }, "\t")
+    Walk(root)
+    caching = ALWAYS
+    return out
+end

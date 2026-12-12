@@ -8,6 +8,8 @@
 --   data.values  { [i] = v or nil }, n = how many points; times { [i] = t } (labels, the hover)
 --   data.sold    { [i] = n } (bars), usual (a value: the dashed line), turn (an index: the red mark), turnText
 --   data.fmt     function(v) -> text (the end label, the hover, the bounds); timeFmt function(t) -> text
+--   data.lo, data.hi  the scale, when it's shared (Today's three groups on one scale, Update 134)
+--   data.name    the hover's word before the value ("Herbs −18% vs usual"); data.soldUnit: "an hour" / "a day"
 --   opts.compact a sparkline: no labels, bars, bounds or hover
 -- Every piece comes from a pool on the chart (lines, textures, texts): a redraw makes nothing new once it has drawn
 -- once, so it adds no memory as Today updates (Midas's pools, the same lesson as Update 119's).
@@ -19,7 +21,7 @@ local AA = FT.MEDIA .. "aaline"
 local AA_PAD = 1.5
 local aaOK = true
 local GOLD = { 0.99, 0.80, 0.38 }
-local GLOW_A = 0.13
+local GLOW_A = 0.20 -- (Update 134: the signed picture's glow)
 
 local function Pools(c)
     c._ln, c._lnN = c._ln or {}, 0
@@ -192,9 +194,10 @@ local function Hover(c)
         c.hline:SetHeight(c.plotT - c.plotB); c.hline:Show()
         local d = c.data
         c.ht1:SetText(d.timeFmt and d.times and d.times[best.i] and d.timeFmt(d.times[best.i], d) or "")
-        c.ht2:SetText((d.fmt or tostring)(best.v))
+        c.ht2:SetText((d.name and (d.name .. " ") or "") .. (d.fmt or tostring)(best.v) .. (d.name and (" " .. FT.L["vs usual"]) or ""))
         local s = d.sold and d.sold[best.i]
-        c.ht3:SetText(s and string.format(FT.L["%s sold"], FT.Num and FT.Num(math.floor(s + 0.5)) or math.floor(s + 0.5)) or "")
+        local sn = s and (FT.Num and FT.Num(math.floor(s + 0.5)) or math.floor(s + 0.5))
+        c.ht3:SetText(s and (d.soldUnit and string.format(FT.L["sold %s %s"], sn, d.soldUnit) or string.format(FT.L["%s sold"], sn)) or "")
         local w = math.max(c.ht1:GetStringWidth(), c.ht2:GetStringWidth(), c.ht3:GetStringWidth()) + 16
         c.hbox:SetSize(w, s and 52 or 38)
         c.hbox:ClearAllPoints()
@@ -237,6 +240,7 @@ function UI.GlowChart(parent, opts)
         local span = hi - lo
         if span <= 0 then span = math.abs(hi) * 0.02 + 0.01 end
         lo, hi = lo - span * 0.12, hi + span * 0.12
+        if d.lo and d.hi and d.hi > d.lo then lo, hi = d.lo, d.hi end
         local function X(i) return left + (i - 1) * pw / (n - 1) end
         local function Y(v) return bottom + (v - lo) / (hi - lo) * ph end
         self.plotB, self.plotT = bottom, bottom + ph
@@ -283,8 +287,11 @@ function UI.GlowChart(parent, opts)
         if d.usual and not compact then
             local pr, pg, pb = UI.RGBA("purple")
             Dashed(self, left, Y(d.usual), left + pw, Y(d.usual), 1, pr, pg, pb, 0.85)
-            -- (Update 132.1) its word at the left end, above the line: the right end has the newest value
-            Text(self, left + 4, Y(d.usual) + 7, FT.L["usual"], "LEFT", "purple", 10)
+            -- (Update 134, the signed picture) its word at the right, in the labels' column, by the line (unless the
+            -- newest value's label sits right there)
+            local lastV
+            for i = n, 1, -1 do if d.values[i] then lastV = d.values[i] break end end
+            if not lastV or math.abs(Y(lastV) - Y(d.usual)) > 13 then Text(self, W - 2, Y(d.usual), FT.L["usual"], "RIGHT", "purple", 10) end
         end
         -- the line: solid runs through seen points, a faint dash over a gap
         local pts, run = {}, {}
@@ -295,7 +302,7 @@ function UI.GlowChart(parent, opts)
                 local p = { x = X(i), y = Y(v), v = v, i = i }
                 pts[#pts + 1] = p
                 if lastSeen and lastSeen.i < i - 1 then
-                    Smooth(self, run, compact and 1.4 or 1.8, GOLD[1], GOLD[2], GOLD[3], 0.95, bottom, true)
+                    Smooth(self, run, compact and 1.4 or 2.2, GOLD[1], GOLD[2], GOLD[3], 0.95, bottom, true)
                     run = {}
                     Dashed(self, lastSeen.x, lastSeen.y, p.x, p.y, 1, GOLD[1], GOLD[2], GOLD[3], 0.45)
                 end
@@ -303,7 +310,7 @@ function UI.GlowChart(parent, opts)
                 lastSeen = p
             end
         end
-        Smooth(self, run, compact and 1.4 or 1.8, GOLD[1], GOLD[2], GOLD[3], 0.95, bottom, true)
+        Smooth(self, run, compact and 1.4 or 2.2, GOLD[1], GOLD[2], GOLD[3], 0.95, bottom, true)
         self.pts = pts
         -- the newest value: a dot at the line's end, its value beside it
         local last = pts[#pts]
@@ -323,10 +330,16 @@ function UI.GlowChart(parent, opts)
                 if math.abs((bottom + ph - 4) - ly) > 14 then Text(self, W - 2, bottom + ph - 4, d.fmt(hi), "RIGHT", "dim", 10) end
                 if math.abs((bottom + 4) - ly) > 14 then Text(self, W - 2, bottom + 4, d.fmt(lo), "RIGHT", "dim", 10) end
             end
-            -- the time along the bottom: first, middle, last
+            -- (Update 134, the signed picture) the time along the bottom: five marks, the last one "now"
             if d.times and d.timeFmt then
-                for _, i in ipairs({ 1, math.floor((n + 1) / 2), n }) do
-                    if d.times[i] then Text(self, X(i), 6, d.timeFmt(d.times[i], d, true), i == 1 and "LEFT" or i == n and "RIGHT" or "CENTER", "dim", 10) end
+                local marks = { 1, math.floor((n - 1) / 4) + 1, math.floor((n - 1) / 2) + 1, math.floor((n - 1) * 3 / 4) + 1, n }
+                local said = {}
+                for k, i in ipairs(marks) do
+                    if d.times[i] and not said[i] then
+                        said[i] = true
+                        local word = (k == #marks and d.nowWord) or d.timeFmt(d.times[i], d, true)
+                        Text(self, X(i), 6, word, i == 1 and "LEFT" or i == n and "RIGHT" or "CENTER", "dim", 10)
+                    end
                 end
             end
         end

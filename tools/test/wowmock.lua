@@ -256,7 +256,7 @@ function methods:ClearLines() self.__lines = {}; self.__n = 0 end
 function CreateFrame(kind, name, parent, template)
     local f = newObj(kind or "Frame", name, parent)
     if template and tostring(template):find("Backdrop") then
-        f.SetBackdrop = function() end
+        f.SetBackdrop = function(self, b) self.__bd = b end
     end
     mock.frames[#mock.frames + 1] = f
     f.__idx = #mock.frames

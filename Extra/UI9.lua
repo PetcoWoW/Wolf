@@ -335,12 +335,6 @@ function T.KindLine(kind)
     return string.format(L["%s: %d of %d right in two weeks"], word, bk.right, bk.n)
 end
 
--- (Update 109) the gold floor's line under Today's moves (Settings: keep at least this much gold)
-function T.FloorLine()
-    local floor = FT.S and tonumber(FT.S.goldFloor)
-    if not (floor and floor > 0) then return nil end
-    return string.format(L["I never suggest spending below your %s floor. Change it in Settings."], FT.Money(floor, "gold"))
-end
 
 -- a move's hover: the four answers - what, why, how sure (and the proof), the worst case - and the record on its kind
 -- (Update 109, "does it sell at that price?") the proof under a sell price, from the robot's sales by price band:
