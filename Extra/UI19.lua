@@ -134,8 +134,91 @@ local function BuildMoney(p)
     own.parts:SetPoint("TOPLEFT", own, "TOPLEFT", 190, -36)
     own.parts:SetPoint("RIGHT", -18, 0)
     if own.parts.SetWordWrap then own.parts:SetWordWrap(false) end
+    T.BuildMoneyArt(own)
     T.own, T.moneyLine = own, own
     return own
+end
+
+-- (Update 134, Jay's pick: "5", gold leaf) the strip's right side: a brushed gold sheen fading in from the left, and
+-- your money today as a line over it - green on an up day, red on a down one, a dot at now. Fewer than 3 readings
+-- today (Wolf reads your worth when new prices come in): the sheen alone, no line made up
+local GOLD_LEAF = { 0.886, 0.663, 0.145 }
+local GRAIN = { 1, 0.82, 0.47 }
+function T.BuildMoneyArt(own)
+    local art = CreateFrame("Frame", nil, own)
+    art:SetPoint("TOPRIGHT", -1, -1)
+    art:SetPoint("BOTTOMRIGHT", -1, 1)
+    art:SetFrameLevel(own:GetFrameLevel())
+    own.art = art
+    -- the sheen: nothing on the left fifth, gold by the middle, a paler band, gold again to the edge
+    local PALE = { 1, 0.88, 0.59 }
+    local stops = { { 0, 0, GOLD_LEAF }, { 0.20, 0, GOLD_LEAF }, { 0.55, 0.25, GOLD_LEAF }, { 0.70, 0.10, PALE },
+        { 0.90, 0.28, GOLD_LEAF }, { 1, 0.28, GOLD_LEAF } }
+    art.sheen = {}
+    for i = 2, #stops - 1 do
+        local a, b = stops[i], stops[i + 1]
+        local t = art:CreateTexture(nil, "BORDER")
+        art.sheen[#art.sheen + 1] = { t = t, x1 = a[1], x2 = b[1] }
+        UI.Gradient(t, "HORIZONTAL", a[3], a[2], b[2], b[3])
+    end
+    -- the grain: fine slanted strokes, stronger to the right
+    art.grain = {}
+    art.line = UI.GlowChart(art, { compact = true })
+    art.line.frame:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -14, 8)
+    art:SetScript("OnSizeChanged", function() T.LayMoneyArt() end)
+    return art
+end
+
+function T.LayMoneyArt()
+    local own = T.moneyLine
+    local art = own and own.art
+    if not art then return end
+    local W = math.floor((own:GetWidth() or 0) * 0.62)
+    local H = math.max(1, (own:GetHeight() or 0) - 2)
+    if W < 40 then return end
+    if art._w == W and art._h == H then return end
+    art._w, art._h = W, H
+    art:SetWidth(W)
+    for _, s in ipairs(art.sheen) do
+        s.t:ClearAllPoints()
+        s.t:SetPoint("TOPLEFT", art, "TOPLEFT", W * s.x1, 0)
+        s.t:SetSize(math.max(1, W * (s.x2 - s.x1)), H)
+    end
+    -- a stroke every 7 pixels, leaning right 25 degrees off upright; fading in from the left fifth
+    local k, slant = 0, H * 0.47
+    for x = W * 0.2 - slant, W, 7 do
+        k = k + 1
+        local l = art.grain[k] or UI.NewLine(art, "BORDER")
+        art.grain[k] = l
+        local a = 0.06 * math.max(0, math.min(1, (x + slant / 2 - W * 0.2) / (W * 0.4)))
+        -- kept inside the strip: the stroke from (x, 0) to (x + slant, H), cut where it leaves 0..W
+        local t0, t1 = math.max(0, -x / slant), math.min(1, (W - x) / slant)
+        UI.PlaceLine(l, x + slant * t0, H * t0, x + slant * t1, H * t1, 1.5, GRAIN, a)
+    end
+    for i = k + 1, #art.grain do UI.HideLine(art.grain[i]) end
+    -- the line from where the sheen starts, clear of the breakdown's words
+    art.line.frame:SetPoint("TOPLEFT", art, "TOPLEFT", W * 0.2, -8)
+    T.FillMoneyArt()
+end
+
+-- the line: your worth's readings of the last day (FT.Port.Snaps), its colour by the day's change
+function T.FillMoneyArt(change)
+    local own = T.moneyLine
+    local art = own and own.art
+    if not art then return end
+    if change ~= nil then art.change = change end
+    local list = FT.Port and FT.Port.Snaps and FT.Port.Snaps() or {}
+    local last = list[#list]
+    local values = {}
+    if last then
+        for _, s in ipairs(list) do
+            if s.t and last.t - s.t <= 24 * 3600 and s.v then values[#values + 1] = s.v end
+        end
+    end
+    if #values < 3 then art.line:Clear() return end
+    local up = (art.change or 0) >= 0
+    art.line:SetData({ n = #values, values = values, halo = true, fadeIn = 0.4,
+        color = up and { UI.RGBA("up") } or { UI.RGBA("down") } })
 end
 
 function T.FillMoneyLine()
@@ -150,6 +233,8 @@ function T.FillMoneyLine()
     m.parts:ClearAllPoints(); m.parts:SetPoint("TOPLEFT", m, "TOPLEFT", x, -38); m.parts:SetPoint("RIGHT", -18, 0)
     local lastMove, dayMove = P.WorthMoves()
     local today = dayMove or lastMove
+    T.LayMoneyArt()
+    T.FillMoneyArt(today or 0)
     if today and today ~= 0 then
         m.change:Set(today, today > 0 and "+" or "-", " " .. L["today"], today > 0 and "up" or "down")
     else

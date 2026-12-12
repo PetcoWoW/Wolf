@@ -46,7 +46,13 @@ def page(lines):
     w, h = R_ - L_, T_ - B_
     X = lambda x: float(x) - L_
     Y = lambda y: T_ - float(y)
+    # (Update 134, the cart's picture) shapes and words in the order the game paints them: the shapes so far go into
+    # their own layer before each word, so a drawer over the page covers the page's words too
     el, texts = [], []
+    def Flush():
+        if el:
+            texts.append(f'<svg width="{int(w)}" height="{int(h)}" viewBox="0 0 {w:.0f} {h:.0f}" style="position:absolute;left:0;top:0">{"".join(el)}</svg>')
+            el.clear()
     for ln in lines[1:]:
         p = ln.split("\t")
         k = p[0]
@@ -74,9 +80,12 @@ def page(lines):
             elif "white8x8" in texl or texl == "":
                 color = None if not texl else "rgba(255,255,255,%.2f)" % a
             if grad:
-                lo, hi = grad.split("|")
+                bits = grad.split("|")
+                lo, hi = bits[0], bits[1]
                 gid = f"g{len(el)}"
-                el.append(f'<defs><linearGradient id="{gid}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="{rgba(lo, a)}"/><stop offset="1" stop-color="{rgba(hi, a)}"/></linearGradient></defs>')
+                # the game's HORIZONTAL: the first colour at the left; VERTICAL: the first at the bottom
+                xy = 'x1="0" y1="0" x2="1" y2="0"' if len(bits) > 2 and bits[2] == "HORIZONTAL" else 'x1="0" y1="1" x2="0" y2="0"'
+                el.append(f'<defs><linearGradient id="{gid}" {xy}><stop offset="0" stop-color="{rgba(lo, a)}"/><stop offset="1" stop-color="{rgba(hi, a)}"/></linearGradient></defs>')
                 color = f"url(#{gid})"
             if not color:
                 continue
@@ -107,10 +116,10 @@ def page(lines):
             width = max(4, br - bl)
             if wrap:
                 lines = f"-webkit-line-clamp:{maxl};display:-webkit-box;-webkit-box-orient:vertical;" if maxl else ""
-                texts.append(f'<div style="position:absolute;left:{X(bl):.1f}px;top:{Y(bt):.1f}px;width:{width:.1f}px;font-size:{size:.1f}px;line-height:1.2;text-align:{align};overflow:hidden;{lines}">{"".join(spans)}</div>')
+                Flush(); texts.append(f'<div style="position:absolute;left:{X(bl):.1f}px;top:{Y(bt):.1f}px;width:{width:.1f}px;font-size:{size:.1f}px;line-height:1.2;text-align:{align};overflow:hidden;{lines}">{"".join(spans)}</div>')
             elif fixed:
                 top = Y(t) + (t - b) / 2 - size * 0.62
-                texts.append(f'<div style="position:absolute;left:{X(bl):.1f}px;top:{top:.1f}px;width:{width:.1f}px;font-size:{size:.1f}px;line-height:1.2;text-align:{align};white-space:pre;overflow:hidden;text-overflow:ellipsis">{"".join(spans)}</div>')
+                Flush(); texts.append(f'<div style="position:absolute;left:{X(bl):.1f}px;top:{top:.1f}px;width:{width:.1f}px;font-size:{size:.1f}px;line-height:1.2;text-align:{align};white-space:pre;overflow:hidden;text-overflow:ellipsis">{"".join(spans)}</div>')
             else:
                 # sized to its words: placed by its anchor side, never cut
                 top = Y(t) + (t - b) / 2 - size * 0.62
@@ -120,9 +129,10 @@ def page(lines):
                     pos = f"left:{(X(bl) + X(br)) / 2:.1f}px;transform:translateX(-50%)"
                 else:
                     pos = f"left:{X(bl):.1f}px"
-                texts.append(f'<div style="position:absolute;{pos};top:{top:.1f}px;font-size:{size:.1f}px;line-height:1.2;white-space:pre">{"".join(spans)}</div>')
+                Flush(); texts.append(f'<div style="position:absolute;{pos};top:{top:.1f}px;font-size:{size:.1f}px;line-height:1.2;white-space:pre">{"".join(spans)}</div>')
+    Flush()
     face = f'@font-face{{font-family:Marc;src:url(data:font/woff2;base64,{FONT}) format("woff2")}}' if FONT else ""
-    return int(w), int(h), f'<!doctype html><html><head><meta charset="utf-8"><style>{face}body{{margin:0;background:#000}}</style></head><body><div style="position:relative;width:{int(w)}px;height:{int(h)}px;font-family:Marc,serif"><svg width="{int(w)}" height="{int(h)}" viewBox="0 0 {w:.0f} {h:.0f}" style="position:absolute;left:0;top:0;background:#0c0a07">{"".join(el)}</svg>{"".join(texts)}</div></body></html>'
+    return int(w), int(h), f'<!doctype html><html><head><meta charset="utf-8"><style>{face}body{{margin:0;background:#000}}</style></head><body><div style="position:relative;width:{int(w)}px;height:{int(h)}px;font-family:Marc,serif"><svg width="{int(w)}" height="{int(h)}" viewBox="0 0 {w:.0f} {h:.0f}" style="position:absolute;left:0;top:0;background:#0c0a07"></svg>{"".join(texts)}</div></body></html>'
 
 with sync_playwright() as pw:
     b = pw.chromium.launch()

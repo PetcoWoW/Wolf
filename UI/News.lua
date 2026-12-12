@@ -26,9 +26,6 @@ local function News()
         ["v0.108"] = {
             { L["Wolf, all its own"], L["Every part of Wolf is its own now: rewritten from scratch, and checked to work as before. Where items come from, dungeon drops and the farm spots come as Wolf Data in the same download: restart the game once so it loads."], nil },
         },
-        ["v0.105"] = {
-            { L["Where it's made"], L["Level it up and Mass craft say what a craft needs - an anvil, a forge, a loom - under its Make button. Click a step to open your profession at it."], function() FT.SelectTab("craft") end },
-        },
         ["v0.104"] = {
             { L["Recipes learned for you"], L["Open your trainer: Wolf learns the recipes your leveling route needs. At a recipe vendor it buys the route's; Learn it on the step learns it in one click."], function() FT.SelectTab("craft") end },
         },
@@ -37,9 +34,6 @@ local function News()
         },
         ["v0.102"] = {
             { L["Make it: fixed for Forever"], L["The Make button works with Forever's profession window: it opens at the recipe and starts making them."], function() FT.SelectTab("craft") end },
-        },
-        ["v0.101"] = {
-            { L["Make it: one click crafts"], L["Level it up's steps and Mass craft's cards have a Make button: it opens your profession at the recipe, and the next click starts making them."], function() FT.SelectTab("craft") end },
         },
         ["v0.100"] = {
             { L["Leveling mats that add up"], L["Level it up counts the bags of the character you pick, and what you made early for a later step. Every route checked from 1 to 300."], function() FT.SelectTab("craft") end },
@@ -83,21 +77,19 @@ local function News()
         ["v0.90"] = {
             { L["Level it up, like the guide"], L["Each rank its own section: before you start, the trainer to go to (your side's) and the vendor goods it takes; then a card a step with what it needs - what you have, what's missing, what to make - and the guide's tips. Everything is still the list."], function() FT.SelectTab("craft"); if FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("level") end end },
             { L["Raid night"], L["Raid & PvP has a Raid night view: your role's kit as a plan - what to buy, what's cheaper to craft (and what that takes), what you have."], function() FT.SelectTab("radar"); FT.Tabs.radar.SetSection("night") end },
-            { L["Mass craft's plan"], L["The plan: what's in Mass craft as buy, craft and sell - what's missing, how many crafts, what it sells for and how long that takes."], function() FT.ShowSub("make", "mass"); FT.Tabs.craft.SetMassView("plan") end },
             { L["Your next moves, as cards"], L["Each move's why in full, its first step, the gold and its button."], function() FT.SelectTab("today") end },
         },
         ["v0.89"] = {
             { L["Wolf Flip"], L["The auction house tab is a flipping terminal: deals under their usual price, your goods to post and repost, one Next for all of it. One setting - how much of your gold it may use. What you buy comes by mail: a button at the mailbox collects it, and Next posts it at the price Wolf kept."], nil },
             { L["You can retire Auctionator"], L["With the companion's hourly prices and Flip, Wolf does Auctionator's jobs: prices, shopping lists, posting at the right price, reposting what's beaten. Keep it if you like it; Wolf works either way."], nil },
             { L["One Today"], L["The Desk joined Today: Your next moves is the book for the character you're on - a bank alt, a leveling alt or your main - each line with its gold, how sure Wolf is, and a button to do it."], function() FT.SelectTab("today") end },
-            { L["Mass craft in three numbers"], L["Buy everything, with what you hold, if you held it all: the rest in the bar's hover."], function() FT.ShowSub("make", "mass") end },
             { L["Lighter at login"], L["Only the recipes that can pay are priced at login, and the daily study waits until you've settled in."], nil },
         },
         ["v0.88"] = {
             { L["The brain reads the connections"], L["Farm spots, dungeons and leveling routes join the brain's web: one drop jumping sends farmers to its spot and its other drops dip; levelers buying one step's material come for the next. Each link counts only once the prices prove it."], nil },
             { L["The brain on the cards"], L["A spot's, a dungeon's and a profession's web show which way the brain sees each item going this week, with a line on the biggest moves."], function() FT.ShowSub("make", "spots") end },
             { L["The Desk reads the week"], L["Farms rank by this week's prices too: a spot whose drops lean down ranks lower, and its line says so."], function() FT.SelectTab("desk") end },
-            { L["The Pack shares recipes"], L["Add each other in the Wolf Pack: Mass craft lists what your packmates can make too, the cards say who can, and Mass craft shows when the Pack last shared."], function() FT.ShowSub("make", "mass") end },
+            { L["The Pack shares recipes"], L["Add each other in the Wolf Pack: Mass craft lists what your packmates can make too, the cards say who can, and Mass craft shows when the Pack last shared."], function() FT.SelectTab("craft"); FT.Tabs.craft.ToggleCart(true) end },
         },
         ["v0.87"] = {
             { L["Everything leads somewhere"], L["Every thing in Wolf has a home: click a name anywhere and it opens there - an item's card, a recipe, a profession, a farm spot, a dungeon. Each hover ends with where a click goes; Back retraces the way."], nil },
@@ -117,7 +109,7 @@ local function News()
         ["v0.85"] = {
             { L["Tags you act on"], L["BUY, SELL, CRAFT, GATHER: a tag is something to do, doing first. What you hold shows how many; what's not time yet says the price to wait for. Buys come on a dip again (85.1)."], nil },
             { L["The item card, its own window"], L["Click an item anywhere but Market: its card opens in the middle of the screen. The web shows what it crafts into, thicker for more gold; drag the card where you like it."], nil },
-            { L["Mass craft"], L["Make gold > Mass craft: making a lot of one thing has its own place now."], function() FT.ShowSub("make", "mass") end },
+            { L["Mass craft"], L["Make gold > Mass craft: making a lot of one thing has its own place now."], function() FT.SelectTab("craft"); FT.Tabs.craft.ToggleCart(true) end },
             { L["Shopping lists, for everyone"], L["Level it up and Mass craft put what's left to buy on the auction house tab's Buy list, counting down as you buy - and in Auctionator too when you have it. Level it up's Everything shows each material once."], function() FT.SelectTab("craft"); if FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("level") end end },
             { L["Today on your alt"], L["Leveling an alt? Today shows this session's gold, your riding goal, a farm near you, what to mail your main, and what you picked up."], function() FT.Show("today") end },
         },
@@ -146,7 +138,7 @@ local function News()
             { L["Turn-ins and writs"], L["Who hands an item in and how many at a time, and Forever's Craftsman's Writs: a writ is an order for the item it names, so writs that sell are buyers for it."], nil },
         },
         ["v0.80"] = {
-            { L["Mass craft"], L["Make gold > Mass craft: how many you can make, what it costs and brings, what crafting adds over selling the materials, and the batch the market takes. Your Wolf Pack's materials count too."], function() FT.ShowSub("make", "mass") end },
+            { L["Mass craft"], L["Make gold > Mass craft: how many you can make, what it costs and brings, what crafting adds over selling the materials, and the batch the market takes. Your Wolf Pack's materials count too."], function() FT.SelectTab("craft"); FT.Tabs.craft.ToggleCart(true) end },
             { L["Compare and the web"], L["An item's page compares it with its kind, and its Web shows what it goes into, what it's made from and the crates it fills."], function() FT.Show("market") end },
             { L["Waylaid Crates"], L["Make gold > Crates: every crate's cheapest fill and how far crate fillers can push it."], function() FT.ShowSub("make", "crates") end },
             { L["Raid crafts"], L["Raid & PvP > Gear > Raid crafts: every tier piece and raid epic needs Malleable Essence from the raids. What they cost to make, and their materials to stock before Dec 9."], function() FT.SelectTab("radar"); FT.Tabs.radar.SetSection("gear"); FT.Tabs.radar.SetGear("tier") end },

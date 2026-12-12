@@ -410,7 +410,8 @@ local function LevelMatRows()
                 -- (Update 85) the brain's buy the buy rules held back says why (it was always "too small")
                 -- (Update 118, Jay: a price to buy under that never comes is useless) no buy-under prices: the call
                 -- and why, at today's price
-                local line = (verdict == "BUY" and b.say) or (verdict == "STOCK" and (b.none .. "  ·  " .. (b.plain or "")))
+                -- (Update 134, its picture: "BUY" on the tag and "Buy ·" again in the line) the line without the verb
+                local line = (verdict == "BUY" and ((b.where and (b.where .. "  ·  ") or "") .. (b.plain or ""))) or (verdict == "STOCK" and (b.none .. "  ·  " .. (b.plain or "")))
                     or b.plain or b.say
                 local perDay = mk.perDay or 0
                 out[#out + 1] = {
@@ -650,16 +651,15 @@ function T.SetFlipMode(v)
     -- (Update 72) "level": Leveling mats, Flip's second section
     if v == "level" or v == "deals" then v = "mats" end -- (Update 84: Deals went; Invest takes its place)
     -- (Update 118) an old Hold link: Invest's Hold lane
-    if v == "hold" then v = "mats"; T.investLane = "crafts" end
+    if v == "hold" then v = "mats"; T.investLane = "watch" end
     local key = nil
     matsShow = "level"
     T.levelProf = nil -- (Update 76) a section click: every route again
     T.flipMode = v
-    if FT.GroupShows then FT.GroupShows("make", key or (v == "mats" and "levelmats") or (v == "de" and "de") or (v == "crates" and "crates") or "levelmats") end
+    if FT.GroupShows then FT.GroupShows("make", key or (v == "mats" and "levelmats") or (v == "de" and "de") or "levelmats") end
     if T.matsView and T.matsView.mode then T.matsView.mode:SetValue(v) end
     T.SetView("make")
-    if v == "mats" then T.RefreshMats() elseif v == "de" then FT.EnchantView.Refresh()
-    elseif v == "crates" then FT.CratesView.Refresh() else T.RefreshDeals() end
+    if v == "mats" then T.RefreshMats() elseif v == "de" then FT.EnchantView.Refresh() else T.RefreshDeals() end
     if FT.NavNote then FT.NavNote() end
 end
 
@@ -668,17 +668,16 @@ function T.RefreshMats()
     if not (f and f:IsShown()) then return end
     local rows = MatRows()
     -- (Update 118, Jay: "change that back to the invest tab") Invest's lanes again: no market essay, no crafts, items only
-    local lane = T.investLane or "crafts"
-    f.list:SetEmptyText((lane == "crafts" and L["No craft that pays on your characters right now."])
-        or (lane == "watch" and L["Nothing moving right now: no group falling, no buy the study backs."])
+    -- (Update 134, its picture: no lane picked yet read as the Crafts lane 132 took out) Markets to watch first
+    local lane = T.investLane or "watch"
+    f.list:SetEmptyText((lane == "watch" and L["Nothing moving right now: no group falling, no buy the study backs."])
         or L["No prices for leveling materials yet: they come with the next price update."])
     if f.lane then f.lane:SetValue(lane) end
-    f.hint:SetText((lane == "crafts" and L["What your characters can make for more than its materials."])
-        or (lane == "watch" and L["Groups on the move, your watchlist, and the buys the price study backs."])
-        or L["What levelers burn, each with Wolf's call: buys first."])
-    -- (Update 85, Jay) BUY first, then the rest; the count is the rows that show BUY
+    f.hint:SetText((lane == "watch" and L["Groups on the move, your watchlist, and the buys the price study backs."])
+        or L["What the leveling routes burn, cheapest against its normal price first."])
+    -- the count is the rows that show Buy. (Update 134: Levelers stays cheapest first - Buy first went with the tag
+    -- sections; Markets to watch keeps its own order)
     local now = FT.BuyCount(rows)
-    if lane == "level" or T.levelProf then rows = FT.TagOrder(rows) end
     -- (Update 128) prices arriving while it's open don't reshuffle it: once a minute at most
     rows = FT.Steady("invest:" .. lane .. ":" .. (T.levelProf or ""), rows)
     f.list:SetItems(rows, true)
@@ -709,15 +708,14 @@ function T.SetView(view)
     if T.viewSeg then T.viewSeg:SetValue(view) end
     -- (Update 116, Jay: "best right now and hold have the exact same information") Hold keeps its own button: setting the
     -- bar back to Best right now ran Best's click and undid the filter
-    if FT.GroupShows and view == "make" then FT.GroupShows("make", (T.flipMode == "mats" and "levelmats") or (T.flipMode == "de" and "de") or (T.flipMode == "crates" and "crates") or "levelmats") end
+    if FT.GroupShows and view == "make" then FT.GroupShows("make", (T.flipMode == "mats" and "levelmats") or (T.flipMode == "de" and "de") or "levelmats") end
     if FT.GroupShows and view == "farm" and FT.FARM_KEY then FT.GroupShows("make", FT.FARM_KEY[T.FarmMode and T.FarmMode() or "all"] or "spots") end
     local deals = DEAL_VIEWS[view]
     if dealsView then
-        dealsView:SetShown((deals and T.flipMode ~= "mats" and T.flipMode ~= "de" and T.flipMode ~= "crates") or false)
+        dealsView:SetShown((deals and T.flipMode ~= "mats" and T.flipMode ~= "de") or false)
     end
     if T.matsView then T.matsView:SetShown((deals and T.flipMode == "mats") or false) end
     if T.enchView then T.enchView:SetShown((deals and T.flipMode == "de") or false) end
-    if T.cratesView then T.cratesView:SetShown((deals and T.flipMode == "crates") or false) end
     if sellView then sellView:SetShown(view == "sell") end
     if farmView then farmView:SetShown(view == "farm") end
     if craftView then craftView:SetShown(view == "craft") end
@@ -1704,7 +1702,7 @@ function T.Build(p)
         f.hint:ClearAllPoints()
         f.hint:SetPoint("TOPLEFT", 190, -6)
         f.hint:SetPoint("RIGHT", f.count, "LEFT", -12, 0)
-        f.hint:SetText(L["What levelers burn, each with Wolf's call: buys first."])
+        f.hint:SetText(L["What the leveling routes burn, cheapest against its normal price first."])
         -- (Update 84, back in 118) Invest's lanes: what levelers burn now, Hold. (Update 128, Jay: "Hold for later tab
         -- useless": gone)
         -- (Update 132, Jay: "Crafts that pay is a little redundant... could just go to Craft") two lanes: the ready
@@ -1734,7 +1732,6 @@ function T.Build(p)
             -- (Update 134) Levelers: one list, cheapest against usual first (no sections by tag); Markets to watch keeps
             -- its own
             group = function() if T.investLane == "level" then return "all", L["What the leveling routes burn, cheapest first"] end end,
-            left = function(x) if T.investLane == "level" then return x.signal == "BUY" and L["Buy"] or "" end end,
         })
         f:HookScript("OnShow", function() T.RefreshMats() end)
         FT.On("FT_BRAIN_READY", function() if f:IsShown() then T.RefreshMats() end end)
@@ -1743,11 +1740,7 @@ function T.Build(p)
     craftView = BuildCraftView(p)
     -- (Update 75) Enchanting: its own page (investing / disenchanting), UI\Enchanting.lua
     T.enchView = FT.EnchantView.Build(p)
-    -- (Update 80) Crates: Extra/Logic8.lua
-    if FT.CratesView then
-        T.cratesView = FT.CratesView.Build(p)
-        T.cratesView:HookScript("OnShow", function() FT.CratesView.Refresh() end)
-    end
+    -- (Update 134: Waylaid Crates live in Craft > Grow only; Make gold's hidden copy is gone)
     -- the deals are looked for again on new prices only while they are on the screen (Sell yours and the
     -- line under the title use them too)
     FT.Deals.watching = function() return dealsView:IsVisible() or (T.viewSeg and T.viewSeg:IsVisible()) end
@@ -1760,7 +1753,6 @@ function T.Refresh()
         if DEAL_VIEWS[T.view] then
             if T.flipMode == "mats" then T.RefreshMats()
             elseif T.flipMode == "de" then FT.EnchantView.Refresh()
-            elseif T.flipMode == "crates" and FT.CratesView then FT.CratesView.Refresh()
             else T.RefreshDeals() end
         end
         if T.view == "sell" then T.RefreshSell() end

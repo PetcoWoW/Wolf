@@ -54,6 +54,8 @@ local function Line(c, x1, y1, x2, y2, w, r, g, b, a, smooth)
         if ln.SetSnapToPixelGrid then ln:SetSnapToPixelGrid(true) end
     end
     ln:SetThickness(ln._aa and (w + AA_PAD) or w)
+    -- (Update 134) c.fadeX: the line comes in from nothing over its first fadeX pixels
+    if c.fadeX and c.fadeX > 0 then a = (a or 1) * math.max(0, math.min(1, (x1 + x2) / 2 / c.fadeX)) end
     ln:SetVertexColor(r, g, b, a or 1)
     ln:SetStartPoint("BOTTOMLEFT", c.canvas, x1, y1)
     ln:SetEndPoint("BOTTOMLEFT", c.canvas, x2, y2)
@@ -293,7 +295,19 @@ function UI.GlowChart(parent, opts)
             for i = n, 1, -1 do if d.values[i] then lastV = d.values[i] break end end
             if not lastV or math.abs(Y(lastV) - Y(d.usual)) > 13 then Text(self, W - 2, Y(d.usual), FT.L["usual"], "RIGHT", "purple", 10) end
         end
-        -- the line: solid runs through seen points, a faint dash over a gap
+        -- the line: solid runs through seen points, a faint dash over a gap. (Update 134) d.color: { r, g, b } for it;
+        -- d.halo: a soft wide line under it instead of the fill below it
+        local GOLD = d.color or GOLD
+        self.fadeX = d.fadeIn and pw * d.fadeIn or nil
+        if CreateColor and self._glowFor ~= GOLD then
+            self.glowTop, self.glowBot = CreateColor(GOLD[1], GOLD[2], GOLD[3], GLOW_A), CreateColor(GOLD[1], GOLD[2], GOLD[3], 0)
+            self._glowFor = GOLD
+        end
+        local fill = not d.halo
+        local function Run(r)
+            if d.halo then Smooth(self, r, 6, GOLD[1], GOLD[2], GOLD[3], 0.18, bottom, false) end
+            Smooth(self, r, compact and 1.4 or 2.2, GOLD[1], GOLD[2], GOLD[3], 0.95, bottom, fill)
+        end
         local pts, run = {}, {}
         local lastSeen
         for i = 1, n do
@@ -302,7 +316,7 @@ function UI.GlowChart(parent, opts)
                 local p = { x = X(i), y = Y(v), v = v, i = i }
                 pts[#pts + 1] = p
                 if lastSeen and lastSeen.i < i - 1 then
-                    Smooth(self, run, compact and 1.4 or 2.2, GOLD[1], GOLD[2], GOLD[3], 0.95, bottom, true)
+                    Run(run)
                     run = {}
                     Dashed(self, lastSeen.x, lastSeen.y, p.x, p.y, 1, GOLD[1], GOLD[2], GOLD[3], 0.45)
                 end
@@ -310,7 +324,7 @@ function UI.GlowChart(parent, opts)
                 lastSeen = p
             end
         end
-        Smooth(self, run, compact and 1.4 or 2.2, GOLD[1], GOLD[2], GOLD[3], 0.95, bottom, true)
+        Run(run)
         self.pts = pts
         -- the newest value: a dot at the line's end, its value beside it
         local last = pts[#pts]

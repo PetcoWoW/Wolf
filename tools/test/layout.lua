@@ -428,7 +428,7 @@ function M.Paint(root)
             local r = M.Rect(o)
             if r[2] - r[1] < 0.5 or r[3] - r[4] < 0.5 then return end
             local vo = o.__vo and table.concat({ (o.__vo[1] or o.__vo[0] or { 0, 0 })[2], (o.__vo[3] or o.__vo[2] or { 0, 0 })[2] }, ",") or ""
-            local g = o.__grad and (Col(o.__grad[2]) .. "|" .. Col(o.__grad[3])) or ""
+            local g = o.__grad and (Col(o.__grad[2]) .. "|" .. Col(o.__grad[3]) .. "|" .. tostring(o.__grad[1])) or ""
             out[#out + 1] = table.concat({ "T", r[1], r[2], r[3], r[4], Col(o.__fill), Col(o.__vc), Esc(o.__tex), a, vo, g }, "\t")
         elseif o.__kind == "FontString" then
             local text = o.__text
@@ -440,31 +440,54 @@ function M.Paint(root)
                 box[1], box[2], box[3], box[4], o.__wrap and 1 or 0, o.__maxLines or 0, (o.__wSet or (o.__anch and Sides(o))) and 1 or 0 }, "\t")
         end
     end
-    local function Walk(f)
+    -- (Update 134, the cart's picture) the game draws frames by frame level across the whole window, not by who
+    -- holds whom: every shown frame is gathered with its level, then painted lowest first (ties: the tree's order)
+    local all = {}
+    local function Gather(f)
         if f.__shown == false then return end
+        all[#all + 1] = { f = f, lv = f.GetFrameLevel and f:GetFrameLevel() or 0, n = #all + 1 }
+        for _, k in ipairs(f.__kids or {}) do
+            if not (k.__kind == "Texture" or k.__kind == "Line" or k.__kind == "FontString") then Gather(k) end
+        end
+    end
+    -- a scroll frame shows only what's inside it: anything wholly outside the nearest one is left out
+    local function Clipped(o)
+        local p = o.__parent
+        while p and p ~= UIParent do
+            if p.__kind == "ScrollFrame" then
+                local c, r = M.Rect(p), M.Rect(o)
+                return r[2] <= c[1] or r[1] >= c[2] or r[3] <= c[4] or r[4] >= c[3]
+            end
+            p = p.__parent
+        end
+        return false
+    end
+    local function Paint(f)
+        if Clipped(f) then return end
         if f.__bd or f.__bdc then
             local r = M.Rect(f)
             local bg = type(f.__bd) == "table" and f.__bd.bgFile or ""
             out[#out + 1] = table.concat({ "B", r[1], r[2], r[3], r[4], Col(f.__bdc or { 0, 0, 0, 0.9 }), Col(f.__bdb or { 1, 1, 1, 1 }), Alpha(f), Esc(bg) }, "\t")
         end
-        local regions, frames = {}, {}
+        local regions = {}
         for i, k in ipairs(f.__kids or {}) do
-            if k.__kind == "Texture" or k.__kind == "Line" or k.__kind == "FontString" then regions[#regions + 1] = { k, i }
-            else frames[#frames + 1] = { k, i } end
+            if k.__kind == "Texture" or k.__kind == "Line" or k.__kind == "FontString" then regions[#regions + 1] = { k, i } end
         end
-        table.sort(regions, function(a, b)
-            local la, lb = a[1].__layer or 3, b[1].__layer or 3
+        table.sort(regions, function(x, y)
+            local la, lb = x[1].__layer or 3, y[1].__layer or 3
             if la ~= lb then return la < lb end
-            if (a[1].__sub or 0) ~= (b[1].__sub or 0) then return (a[1].__sub or 0) < (b[1].__sub or 0) end
-            return a[2] < b[2]
+            if (x[1].__sub or 0) ~= (y[1].__sub or 0) then return (x[1].__sub or 0) < (y[1].__sub or 0) end
+            return x[2] < y[2]
         end)
-        for _, x in ipairs(regions) do Emit(x[1]) end
-        table.sort(frames, function(a, b)
-            local la, lb = a[1].__level or 0, b[1].__level or 0
-            if la ~= lb then return la < lb end
-            return a[2] < b[2]
+        for _, x in ipairs(regions) do if not Clipped(x[1]) then Emit(x[1]) end end
+    end
+    local function Walk(root)
+        Gather(root)
+        table.sort(all, function(x, y)
+            if x.lv ~= y.lv then return x.lv < y.lv end
+            return x.n < y.n
         end)
-        for _, x in ipairs(frames) do Walk(x[1]) end
+        for _, x in ipairs(all) do Paint(x.f) end
     end
     local wr = M.Rect(root)
     out[1] = table.concat({ "W", wr[1], wr[2], wr[3], wr[4] }, "\t")

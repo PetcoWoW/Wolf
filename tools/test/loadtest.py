@@ -1827,10 +1827,7 @@ step("make: one click crafts", function()
     list = { { "Potions", "header", 0 }, { "Minor Healing Potion", "trivial", 40 }, { "Mana Potion", "optimal", 18 } } }
   mock.made, mock.cast, mock.combat = {}, nil, false
   TradeSkillFrame:Hide()
-  -- a card's Make for it, 25
-  local act = FT.Tabs.craft.MakeAct(POT, 25)
-  assert(act and act[1]:find("25") and act.make, "a Make 25 button")
-  assert(FT.Tabs.craft.MakeAct({ name = "Thorium Widget", prof = "Engineering" }, 5) == nil, "no Make for a profession you haven't")
+  -- (Update 134: the route cards' Make went with Level it up's guide blocks; the picked card's Make below)
   -- the window closed: the game's button laid over the card's casts Alchemy, and the recipe is picked when it opens
   local under = CreateFrame("Button", nil, UIParent)
   assert(FT.MakeOver(under, POT, 25), "laid over the card's Make")
@@ -1864,7 +1861,8 @@ step("make: one click crafts", function()
   assert(FT.MakeInGame(POT, 5) == "fight" and not FT.MakeOver(under, POT, 5), "not in a fight")
   mock.combat = false
   -- the card's own button (where the overlay isn't): made with the window open
-  act[2]()
+  -- (Update 134: the picked card's fallback click, as Craft's Make does it)
+  if FT.MakeInGame(POT, 25) == "closed" then FT.OpenRecipeInGame(POT) end
   assert(#mock.made == 3 and mock.made[3].n == 10, "the card's own click makes them too")
   TradeSkillFrame:Hide()
   local classic = { mock.made[1].n, mock.made[2].n, mock.made[3].n }
@@ -1921,18 +1919,25 @@ step("make: one click crafts", function()
   assert(FT.CraftNeedsText("Spiced Wolf Meat", "Cooking"):find("cooking fire", 1, true), "cooking: a fire")
   assert(FT.CraftNeedsText("Venomspew Gloves", "Tailoring", "vendor: Mishta (Cenarion Circle); needs a Loom"):find("Loom", 1, true), "the guide's: a Loom")
   assert(FT.CraftNeedsText("Linen Bandage", "First Aid") == nil, "nothing known: nothing said")
-  -- by the Make button on the route's card
-  local LvP = FT.Level.Plan("Alchemy", 170)
-  local note
-  for _, b in ipairs(FT.Tabs.craft.GuideBlocks(LvP, FT.Level.Checklist(LvP))) do
-    if b.kind == "card" and (b.title or ""):find("Mana Potion", 1, true) and not (b.title or ""):find("Lesser", 1, true) then note = b.actNote; if b.onClick then
-      -- the card itself (a left click): the profession opened at it, by the id read from your window
-      ProfessionsFrame:Hide(); mock.trade.open = false; mock.trade.selected = nil
-      b.onClick("LeftButton", under)
-      assert(mock.trade.open and mock.trade.selected == 3452, "the card's click opened Alchemy at Mana Potion")
-    end end
+  -- (Update 134) Craft's picked card: Make, the game's button laid over it; what it's made at, on the card
+  local Cr = FT.Tabs.craft
+  local potKey
+  for _, r in ipairs(FT.Craft.AllRecipes()) do if r.name == "Mana Potion" and r.prof == "Alchemy" then potKey = r.key end end
+  if potKey then
+    FT.Show("craft"); mock.run(0.3)
+    Cr.Open(potKey); mock.run(0.3)
+    local d = Cr.pick
+    if d.x and d.x.known then
+      d.x.r.knownBy = d.x.r.knownBy or {}
+      d.x.r.knownBy[UnitName("player")] = true
+      Cr.ShowPick()
+      assert(d.make:IsShown() and (d.make.label:GetText() or ""):find(FT.L["Make"], 1, true), "the card's Make")
+      assert((d.sub:GetText() or ""):find("Alchemy Lab", 1, true), "where it's made, on the card: " .. tostring(d.sub:GetText()))
+      d.make:GetScript("OnEnter")(d.make)
+      assert(_G.WolfMakeButton:IsShown() and _G.WolfMakeButton.make and _G.WolfMakeButton.make.r.name == "Mana Potion", "laid over the card's Make")
+      _G.WolfMakeButton:Hide()
+    end
   end
-  assert(note == "at: Alchemy Lab", "Make's card says where: " .. tostring(note))
   C_TradeSkillUI.GetRecipeRequirements = nil
   FT.db.recipeNeeds = nil
   FT.db.recipes[FT.charKey] = keepRec
@@ -1980,15 +1985,19 @@ step("learn the route's recipes", function()
     mock.bought = {}
     mock.fire("MERCHANT_SHOW"); mock.run(1)
     assert(#mock.bought == 0, "held: not bought again")
+    -- (Update 134) held: the recipe's picked card in Craft says Learn it, and the game's button laid over it uses it
     local C = FT.Tabs.craft
-    local plan = Lv.Plan("Alchemy", 180)
-    local blocks = C.GuideBlocks(plan, Lv.Checklist(plan))
-    local learnAct
-    for _, b in ipairs(blocks) do if b.act and b.act.use == vid then learnAct = b.act end end
-    assert(learnAct, "Level it up's Learn line: Learn it")
-    local under = CreateFrame("Button", nil, UIParent)
+    local npKey
+    for _, r in ipairs(FT.Craft.AllRecipes()) do if r.name == "Nature Protection Potion" then npKey = r.key end end
+    assert(npKey, "the recipe in Craft")
+    FT.Show("craft"); mock.run(0.3)
+    C.Open(npKey); mock.run(0.3)
+    local d = C.pick
+    assert(d.x and not d.x.known and d.hold == vid, "held, not known: " .. tostring(d.hold))
+    assert(d.add.label:GetText() == FT.L["Learn it"], "the card: Learn it")
     mock.run(1)
-    assert(FT.UseOver(under, vid), "laid over")
+    d.add:GetScript("OnEnter")(d.add)
+    assert(_G.WolfMakeButton:IsShown() and _G.WolfMakeButton.use == vid, "laid over")
     mock.used = nil
     mock.secureClick(_G.WolfMakeButton)
     assert(mock.used == "item:" .. vid, "the click uses the recipe: " .. tostring(mock.used))
@@ -2472,25 +2481,19 @@ end)
 -- other tabs") the guide view: Level it up's Steps, Raid night, Mass craft's plan and Today's moves
 step("guide view", function()
   local function Kinds(g) local k = {} for _, b in ipairs(g.blocks) do k[b.kind] = (k[b.kind] or 0) + 1 end return k end
-  -- Level it up: a section a rank, the trainer box before Artisan, a card a step with every material
-  -- (Update 133) Grow draws the route as plain steps; the guide's blocks (a section a rank, a card a step with every
-  -- material) still come from the same plan
+  -- (Update 134) Level it up's guide blocks are gone (tools/archive/update-134/UI/TabCraft.lua): Grow's route has the
+  -- training notes, the recipes to learn and the steps as its own rows
   FT.Show("craft"); mock.run(0.5)
   local C = FT.Tabs.craft
+  local me = FT.db.chars[FT.charKey]
+  local keepProfs = me.profs
+  me.profs = { Tailoring = 75 }
   C.SetProf("Tailoring"); C.SetView("level"); mock.run(0.5)
-  local plan = FT.Level.PlanWay("Tailoring", "guide", 1, nil, nil)
-  local g = { blocks = C.GuideBlocks(plan, FT.Level.Checklist(plan)) }
-  local k = Kinds(g)
-  assert((k.section or 0) >= 2 and (k.card or 0) >= 5, "sections and step cards")
-  local sawArtisan, sawVest
-  for _, b in ipairs(g.blocks) do
-    if b.kind == "section" and b.title == FT.L["Artisan"] then sawArtisan = true end
-    if b.kind == "card" and (b.title or ""):find("Crimson Silk Vest", 1, true) then
-      sawVest = true
-      assert(b.lines[1]:find("2321", 1, true) or b.lines[1]:find(FT.Name(2321) or "Fine Thread", 1, true), "the vest's thread is on its card")
-    end
-  end
-  assert(sawArtisan, "an Artisan section")
+  local kinds = {}
+  for _, x in ipairs(C.growLeft.list.items or {}) do kinds[x.kind] = (kinds[x.kind] or 0) + 1 end
+  assert((kinds.step or 0) >= 5, "the route's steps")
+  assert((kinds.go or 0) >= 1, "where to train, on the way")
+  me.profs = keepProfs
   -- Raid night: the kit as buy / craft / have
   FT.Show("radar"); mock.run(0.5)
   local R = FT.Tabs.radar
@@ -2714,16 +2717,7 @@ step("craft: chips and production", function()
   local onBuy = false
   for _, x in ipairs(FT.SnipePanel.BuyNext()) do if x.kind == "MAKE" then onBuy = true end end
   print("production: can make " .. tostring(rows[1].canMake) .. ", " .. #mats .. " materials, on the Buy list: " .. tostring(onBuy))
-  -- (80.1) any recipe of any profession, by its name
-  FT.Queue.Clear()
-  local found = T.FindRecipes("bar")
-  assert(#found > 0 and #found <= 8, "recipes by name: " .. #found)
-  local profs = {}
-  for _, x in ipairs(T.FindRecipes("leather")) do profs[x.r.prof] = true end
-  T.AddRecipe(found[1].r)
-  assert(FT.Queue.Count(found[1].r.key) == 1, "added from the finder")
-  mock.run(0.5)
-  T.RefreshCart()
+  -- (Update 134: the old Mass craft page's recipe finder is gone; Make's search finds a profession's recipes)
   FT.Queue.Clear()
   mock.run(0.5)
   T.SetView("recipes")
@@ -9265,21 +9259,22 @@ step("level up route", function()
   local items = T.growLeft.list.items or {}
   local done, now, rest = 0, 0, 0
   for _, x in ipairs(items) do
-    if x.done then done = done + 1 elseif x.now then now = now + 1 else rest = rest + 1 end
-    assert(x.range:find("–", 1, true) and x.what:find("×", 1, true), "a step: its range and how many of what")
+    if x.kind == "step" then
+      if x.done then done = done + 1 elseif x.now then now = now + 1 else rest = rest + 1 end
+      assert(x.range:find("–", 1, true) and x.what:find("×", 1, true), "a step: its range and how many of what")
+    end
   end
   assert(done >= 1 and done <= 2 and now == 1 and rest > 0, string.format("done %d, now %d, rest %d", done, now, rest))
   assert(T.routePlan and T.routePlan.to == 300 and T.routePlan.skill == 150, "the route from your 150 to 300")
   assert((T.growLeft.matsLeft:GetText() or ""):find(FT.L["Mats left:"], 1, true), "what's left to buy, under it")
-  -- Cheapest route / Fastest route: the guide's path
+  -- Cheapest route / The guide's route
   local chip
   for _, c2 in ipairs(T.growChips and T.growChips() or {}) do if c2.key == "guide" then chip = c2 end end
-  assert(chip, "the Fastest route chip")
+  assert(chip and chip.label:GetText() == FT.L["The guide's route"], "The guide's route chip")
   chip:GetScript("OnClick")(chip)
   assert(T.routePlan and T.routePlan.prof == "Tailoring", "the guide's path")
-  -- the recipes to unlock: grouped, heads first
-  local ur = T.growRight.list.items or {}
-  if ur[1] then assert(ur[1].kind == "head", "a source's head first") end
+  -- (Update 134) Grow is the route only; Waylaid Crates by its title
+  assert(T.growLeft.crates:IsShown(), "Waylaid Crates, on Grow")
   local mats = FT.Level.Mats()
   print("leveling mats: " .. #mats .. ", first " .. tostring(mats[1] and mats[1].call))
   FT.ShowSub("make", "make")
@@ -9684,16 +9679,27 @@ step("craft 133", function()
     if ch:IsShown() and ch.key == "Alchemy" then alc = ch end
   end
   assert(eng and alc, "a chip a crafting profession")
-  assert((eng.label:GetText() or ""):find("265", 1, true) and eng.has, "yours: its skill on it")
+  assert((eng.label:GetText() or ""):find("265", 1, true) and eng.has, "yours: its skill on it: " .. tostring(eng.label:GetText()) .. " " .. tostring(FT.Me.MyProfs() and FT.Me.MyProfs().Engineering))
   assert(not alc.has, "one you don't have: no skill")
-  -- Make on Engineering: every recipe, by gold a day; what you don't know, dimmed with Learn
+  -- (Update 134) the alt's skill reads as the alt's: "Engineering  Aggrend 120", not as yours
+  local alt = { name = "Aggrend", side = c.side, profs = { Blacksmithing = 120 } }
+  FT.db.chars["test-alt-134"] = alt
+  T.Refresh()
+  local bs
+  for _, ch in ipairs(T.ProfChips()) do if ch:IsShown() and ch.key == "Blacksmithing" then bs = ch end end
+  assert(bs and (bs.label:GetText() or ""):find("Aggrend 120", 1, true), "an alt's skill, by its name: " .. tostring(bs and bs.label:GetText()))
+  FT.db.chars["test-alt-134"] = nil
+  -- (Update 134) no Poisons: a rogue's skill, not a profession
+  for _, ch in ipairs(T.ProfChips()) do assert(not (ch:IsShown() and ch.key == "Poisons"), "no Poisons chip") end
+  -- Make on Engineering: every recipe, by profit a craft; sells a day and listed now beside it
   T.SetProf("Engineering"); T.Refresh(); mock.run(0.3)
+  -- (a recipe opened from elsewhere earlier turned Pays off to show it: on again)
+  for _, ch in ipairs(T.growChips()) do if ch.key == "pays" and not ch.on then ch:GetScript("OnClick")(ch) end end
   local rows, total = T.MakeRows()
   assert(total > 50, "Engineering's recipes: " .. total)
   for i = 2, #rows do
-    if not rows[i].ready and not rows[i - 1].ready then
-      assert((rows[i - 1].daily or -1) >= (rows[i].daily or -1), "by gold a day")
-    end
+    assert((rows[i - 1].profit or -math.huge) >= (rows[i].profit or -math.huge), "by profit a craft")
+    assert(rows[i].daily == nil, "no gold a day")
   end
   for _, x in ipairs(rows) do assert(x.profit and x.profit > 0, "Pays: only what pays") end
   -- Pays off: all of them; New in Forever: Forever's own
@@ -9707,7 +9713,7 @@ step("craft 133", function()
   for _, x in ipairs(T.MakeRows()) do assert(x.new, "New in Forever only") end
   newOnly:GetScript("OnClick")(newOnly)
   pays:GetScript("OnClick")(pays)
-  -- the row's button: + Mass craft on a recipe you know, Learn on one you don't (it opens Grow there)
+  -- the row's button: + Mass craft on a recipe you know; one you don't: no button, where it's learned under its name
   T.SetProf("Engineering"); T.Refresh(); mock.run(0.3)
   local list = T.makeList
   local knownX, unknownX
@@ -9720,10 +9726,11 @@ step("craft 133", function()
   if unknownX == knownX then unknownX = list.items[2] end
   FT.Queue.Clear()
   if knownX then
+    for i, x in ipairs(list.items or {}) do if x == knownX then list:ScrollTo(i) end end
     list:Refresh()
     local row
     for _, r in ipairs(list.rows or {}) do if r.item == knownX or (r.cells and r.cells.act and r.cells.act.btn.x == knownX) then row = r end end
-    assert(row, "its row on screen")
+    assert(row, "its row on screen: rows " .. #(list.rows or {}) .. " items " .. #(list.items or {}) .. " shown " .. tostring(list:IsVisible()) .. " first " .. tostring(list.rows and list.rows[1] and list.rows[1].cells.act.btn.x and list.rows[1].cells.act.btn.x.r.key) .. " want " .. tostring(knownX.r.key))
     local b = row.cells.act.btn
     assert(b.label:GetText() == FT.L["+ Mass craft"], "known: + Mass craft")
     b:GetScript("OnClick")(b, "LeftButton")
@@ -9743,13 +9750,16 @@ step("craft 133", function()
     FT.Queue.Clear()
   end
   if unknownX then
+    for i, x in ipairs(list.items or {}) do if x == unknownX then list:ScrollTo(i) end end
     list:Refresh()
     for _, r in ipairs(list.rows or {}) do
       local b = r.cells and r.cells.act and r.cells.act.btn
       if b and b.x == unknownX then
-        assert(b.label:GetText() == FT.L["Learn ›"], "unknown: Learn: " .. tostring(b.label:GetText()) .. " known " .. tostring(unknownX.known))
-        b:GetScript("OnClick")(b, "LeftButton")
-        assert(T.View() == "level", "Learn opens Grow")
+        assert(not b:IsShown(), "unknown: no Mass craft button")
+        local learn = r.cells.name.learn
+        if unknownX.learn then
+          assert(learn:IsShown() and (learn:GetText() or ""):find(FT.L["Learn:"], 1, true), "where it's learned: " .. tostring(learn:GetText()))
+        end
       end
     end
   end
