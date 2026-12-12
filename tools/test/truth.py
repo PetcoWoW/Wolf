@@ -82,11 +82,12 @@ fails = lua.eval('''function(FT)
   if (verdicts.BUY or 0) < 5 then Fail("brain: only %d buys among %d calls", verdicts.BUY or 0, n) end
 
   -- 4. the lists people open aren't near-empty
-  local rows = FT.Tabs.signals.LevelMatRows()
+  -- (Update 135) Invest's Levelers rows (the old list's function went with it)
+  local rows = FT.Invest.LevelRows("all")
   local buys = 0
-  for _, r in ipairs(rows) do if r.signal == "BUY" then buys = buys + 1 end end
-  if #rows < 30 then Fail("Sells to levelers: only %d rows", #rows) end
-  if buys < 5 then Fail("Sells to levelers: only %d buys", buys) end
+  for _, r in ipairs(rows) do if r.tag == "BUY" then buys = buys + 1 end end
+  if #rows < 30 then Fail("Levelers: only %d rows", #rows) end
+  if buys < 5 then Fail("Levelers: only %d buys", buys) end
   print(string.format("truth: %d vendor problems, %d materials checked (%d mispriced), %d brain calls (%.2f ms each; %d buys), Sells to levelers %d rows (%d buys)",
     bad, checked, cheap, n, n > 0 and ms / n or 0, verdicts.BUY or 0, #rows, buys))
   return fails

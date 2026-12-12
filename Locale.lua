@@ -43,7 +43,7 @@ function FT.ApplyLocale(words)
 end
 
 -- (Update 74) the names on screen, in plain words
-plain["Dips"] = "Cheap right now"
+-- (Update 135) "Dips" is Invest's first page by that name (Jay's signed picture): no plain-words rename
 plain["Leveling mats"] = "Sells to levelers"
 plain["Flip"] = "Buy & resell"
 plain["BUY THE DIP"] = "BUY NOW"

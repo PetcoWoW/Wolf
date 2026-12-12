@@ -446,13 +446,18 @@ local function HotDB()
 end
 
 -- an item's rise now: { now, usual, rise, since } or nil
+-- (Update 135, Jay: shredder manuals and greens at silly prices made farms "hot") a rise counts on what sold, not on
+-- what's listed: the robot's trading price today (its sales' value over their count) against its usual. An item the
+-- robot doesn't read (under 10 sales a day - greens, manuals) can't make a farm hot; anyone can list one at any price.
 local function Rising(id, _, seen)
     local rate = FT.Sales.Rate(id)
     if not (rate and (rate.sold or 0) >= 3) then seen[id] = nil return nil end
-    local now, at = FT.Price(id)
-    if not (now and at) or time() - at > PRICE_FRESH then return nil end
-    local usual = FT.Hist.Typical(id, 14)
-    if not (usual and usual > 0) then return nil end
+    local F = FT.Feed
+    local rd = F and F.Read and F.Read(id)
+    if not (rd and rd.vwap and rd.usual and rd.usual > 0) then seen[id] = nil return nil end
+    local now, at = rd.vwap, (F.House and F.House() or {}).t
+    if not at or time() - at > PRICE_FRESH then return nil end
+    local usual = rd.usual
     local rise = now / usual - 1
     if rise < RISE then seen[id] = nil return nil end
     local s = seen[id]

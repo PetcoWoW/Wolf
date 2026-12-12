@@ -745,8 +745,10 @@ local TRAPS = { trap = true, group_falling = true, group_watching = true }
 -- (85.5, Jay) holding with nothing to do isn't a call: OWN (no word - the position shows instead); STOCK: buy more
 local HELD = { BUY = "BUY", SELL = "SELL", WAIT = "OWN", HOLD = "OWN", SKIP = "NONE", STOCK = "STOCK" }
 function B.Kinds(c)
-    -- (Update 131) a trap or a group falling: AVOID for who hasn't got it, WATCH for who has
-    if c.verdict == "WAIT" and TRAPS[c.tag] then return "AVOID", "WATCH" end
+    -- (Update 131) a trap or a group falling: not for who hasn't got it, WATCH for who has
+    -- (Update 135, Jay: "Don't buy · 29% under its normal price" tagged OVERPRICED) it says what the engine says:
+    -- FALLING. OVERPRICED is for what's dearer than it should be, never for what's falling
+    if c.verdict == "WAIT" and TRAPS[c.tag] then return c.tag == "group_watching" and "WATCHING" or "FALLING", "WATCH" end
     return NOT_HELD[c.verdict] or "FAIR", HELD[c.verdict] or "HOLD"
 end
 

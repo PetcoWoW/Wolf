@@ -24,7 +24,9 @@ local function Each(id)
 end
 
 -- what a list of { id, per hour } brings an hour: steady, rare, and its parts best first
-local function Sum(list, perHour, parts)
+-- (Update 135) rareParts: each rare drop on its own - { id, per (a kill's odds), each, v (an hour, on average) } - the
+-- Farm card's "chase"
+local function Sum(list, perHour, parts, rareParts)
     local steady, rare = 0, 0
     for _, x in ipairs(list) do
         local id, n = x[1], x[2] * perHour
@@ -32,6 +34,7 @@ local function Sum(list, perHour, parts)
         if each > 0 and n > 0 then
             if ah and each >= JACKPOT and x[2] < JACKPOT_P and perHour > 1 then  -- (a kill's odds: mobs only)
                 rare = rare + each * n
+                if rareParts then rareParts[#rareParts + 1] = { id = id, per = x[2], each = each, v = each * n } end
             else
                 local sold, rest = n, 0
                 if ah then
@@ -70,18 +73,19 @@ end
 local function Row(sp)
     local lo, hi = sp.lv:match("(%d+)%-(%d+)")
     lo, hi = tonumber(lo), tonumber(hi)
-    local parts, skinParts = {}, {}
+    local parts, skinParts, rareParts = {}, {}, {}
     local steady, rare, skin = 0, 0, 0
     if sp.kind == "nodes" then
-        steady, rare = Sum(S.NodeItems(sp), 1, parts)
+        steady, rare = Sum(S.NodeItems(sp), 1, parts, rareParts)
     else
-        steady, rare = Sum(Parse(sp.items, 10000), sp.kph, parts)
+        steady, rare = Sum(Parse(sp.items, 10000), sp.kph, parts, rareParts)
         steady = steady + (sp.coin + sp.vend) * sp.kph
         skin = Sum(Parse(sp.skin, 10000), sp.kph * 0.85, skinParts)
     end
     table.sort(parts, function(a, b) return a.v > b.v end)
     table.sort(skinParts, function(a, b) return a.v > b.v end)
-    return { spot = sp, lo = lo, hi = hi, steady = steady, rare = rare, skin = skin,
+    table.sort(rareParts, function(a, b) return a.v > b.v end)
+    return { spot = sp, lo = lo, hi = hi, steady = steady, rare = rare, skin = skin, rareParts = rareParts,
         parts = parts, skinParts = skinParts, coin = sp.kind == "mobs" and sp.coin * sp.kph or 0 }
 end
 

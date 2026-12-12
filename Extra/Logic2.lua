@@ -28,14 +28,16 @@ end
 
 -- (Update 85.4) one item onto the list (a list already there keeps its own; the item's line is replaced): the item
 -- card's "Add to Buy list". qty, max: how many and the most to pay
-function SH.Add(id, qty, max)
+-- (Update 135) first: at the top of the list (Invest's "+ Buy list": "on the Buy list, first")
+function SH.Add(id, qty, max, first)
     if not (id and qty and qty > 0 and FT.db) then return false end
     local list = FT.db.shop
     if type(list) ~= "table" or type(list.items) ~= "table" then
         list = { name = L["Wolf's picks"], t = time and time() or 0, items = {} }
     end
     for i = #list.items, 1, -1 do if list.items[i].id == id then table.remove(list.items, i) end end
-    list.items[#list.items + 1] = { id = id, qty = math.floor(qty + 0.5), max = max and math.floor(max) or nil, start = Count(id) }
+    local item = { id = id, qty = math.floor(qty + 0.5), max = max and math.floor(max) or nil, start = Count(id) }
+    if first then table.insert(list.items, 1, item) else list.items[#list.items + 1] = item end
     FT.db.shop = list
     FT.Fire("FT_SHOP_CHANGED")
     return true

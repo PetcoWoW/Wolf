@@ -617,7 +617,10 @@ local function Build()
         c:Hide()
         f.chips[i] = c
     end
-    for _, t in ipairs({ f.note, f.hold, f.who, f.desk }) do if t.SetWordWrap then t:SetWordWrap(false) end end
+    for _, t in ipairs({ f.note, f.who, f.desk }) do if t.SetWordWrap then t:SetWordWrap(false) end end
+    -- (Update 135, Jay: "Don't buy · 29% under its normal p...") the call's sentence takes two lines rather than be cut
+    if f.hold.SetWordWrap then f.hold:SetWordWrap(true) end
+    if f.hold.SetMaxLines then f.hold:SetMaxLines(2) end
     -- (84's name for the lines under the web, kept for the tests)
     f.market = f.who
 
@@ -954,7 +957,11 @@ function C.Fill(id)
     end
     -- the call's reason (what to do, or why not yet), then who buys it
     if call then call.id = id end
-    UI.FitBits(f.hold, C.Sentence(call))
+    f.hold:SetText(C.Sentence(call))
+    -- (two lines: what's under it moves down by what it takes)
+    f.who:ClearAllPoints()
+    f.who:SetPoint("TOPLEFT", f.hold, "TOPLEFT", 0, -(math.max(14, f.hold:GetStringHeight() or 14) + 8))
+    f.who:SetPoint("RIGHT", f, "RIGHT", -14, 0)
     -- (85.4) a buy you can act on: onto the auction house tab's Buy list
     local cv = call and FT.Verdict(call.kind)
     local canShop = (cv == "BUY" or cv == "STOCK") and FT.Shop and FT.Shop.Add and true or false

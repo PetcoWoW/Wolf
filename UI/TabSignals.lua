@@ -353,100 +353,8 @@ local sellView, farmView, craftView -- the Sell yours, Farm Board and Craft for 
 -- paid on the item's page).
 ---------------------------------------------------------------------------
 T.flipMode = "mats" -- (Update 84) Deals went: Invest first
-local matsShow = "level" -- (Update 72) Flip's materials are the leveling ones (what your professions use: the Craft tab)
-local MAT_SUBS = { [9] = true, [7] = true, [5] = true, [6] = true, [12] = true, [10] = true }
-
-local function YourProfs()
-    local out = {}
-    for name, lv in pairs(FT.Me and FT.Me.Profs() or {}) do if (lv or 0) > 0 then out[FT.ProfKey(name)] = true end end
-    return out
-end
-
--- (Update 77) Sells to levelers is the investing list: every material the leveling routes burn, what raid potions and
--- flasks are made of, turn-ins and smelting skill-ups - each with the brain's call and a price. Buys first, then the
--- ones with a price to buy in at, then the rest; one route's materials when Level it up sent you here. Before 77 it
--- showed only dips and came up nearly empty (a vendor mix-up also left out ~500 items).
-local LEVEL_MAX = 80
-local RANK = { BUY = 0, WAIT = 2, HOLD = 3, SELL = 4 }
-local function LevelMatRows()
-    local match = FT.NameMatcher(T.search)
-    local out = {}
-    local prof = T.levelProf
-    local B = FT.Brain
-    if not B then return out end
-    for _, id in ipairs(B.Candidates()) do
-        local profs = B.Profs(id)
-        -- (Update 82, the audit) leveling materials only: the raid-only ones live in Raid & PvP (and the tag filter
-        -- brings them up anywhere)
-        local raidDriven = false
-        if not prof then
-            local imp = B.Importance(id, nil)
-            for _, t in ipairs(imp and imp.tags or {}) do if t == "raid" or t == "tier" then raidDriven = true end end
-        end
-        -- (Update 84, Jay) levelers only: what raiders drive (Cured Rugged Hide) is Raid & PvP's Stock ahead
-        if next(profs) ~= nil and not raidDriven and (not prof or profs[prof]) and (not match or match(id)) then
-            local s = FT.An.Stats(id)
-            local b = s and s.price and B.Call(id, s)
-            -- (Update 132, Jay: "Levelers had more recommendations before") an item the robot doesn't read (under 10
-            -- sales a day) has no engine call: it's listed anyway, at today's price against its usual, so the lane
-            -- shows everything the routes burn again - the study's buys still come first
-            if s and s.price and not (b and b.market) and not (b and b.verdict == "SKIP") then
-                local normal = s.fair or s.avg or s.price
-                b = { verdict = "HOLD", tag = "thin", plain = L["sells under 10 a day: no call, today's price"], say = nil,
-                    market = { now = s.price, normal = normal, perDay = s.sales and s.sales.perDay or 0 }, strength = 1 }
-            end
-            -- (Update 131) the engine's call is the call (the old rulebook's veto went with it)
-            if b and b.verdict ~= "SKIP" and b.market and not FT.VendorSkip(id, s.price) then
-                local mk = b.market
-                local verdict = b.verdict
-                local rank = RANK[verdict] or 3
-                if verdict ~= "BUY" and b.entry then rank = 1 end
-                local names = {}
-                for p in pairs(profs) do names[#names + 1] = p end
-                table.sort(names)
-                local who = #names > 0 and table.concat(names, ", ", 1, math.min(2, #names)) .. (#names > 2 and " +" .. (#names - 2) or "")
-                    or L["raid crafting"]
-                -- (Update 84) a row that isn't a buy says the price to buy under, so every row says something to do
-                -- (Update 85) the brain's buy the buy rules held back says why (it was always "too small")
-                -- (Update 118, Jay: a price to buy under that never comes is useless) no buy-under prices: the call
-                -- and why, at today's price
-                -- (Update 134, its picture: "BUY" on the tag and "Buy ·" again in the line) the line without the verb
-                local line = (verdict == "BUY" and ((b.where and (b.where .. "  ·  ") or "") .. (b.plain or ""))) or (verdict == "STOCK" and (b.none .. "  ·  " .. (b.plain or "")))
-                    or b.plain or b.say
-                local perDay = mk.perDay or 0
-                out[#out + 1] = {
-                    id = id, fit = true,
-                    reason = (verdict == "BUY" and FT.C("up", line) or line) .. FT.C("dim", "  ·  " .. who .. "  ·  " ..
-                        string.format(L["sells %s a day"], FT.Num(math.floor(perDay + 0.5)))),
-                    value = FT.C(verdict == "BUY" and "up" or "text", FT.Money(mk.now, "short")) .. FT.C("dim", "  " ..
-                        string.format(L["normal %s"], FT.Money(math.floor(mk.normal), "short"))),
-                    -- (Update 134, Jay: "you have a watch it market, but the other one already is markets to watch...
-                    -- careful doesn't make any sense") one tag: Buy, where the price study backs it; the rest say their
-                    -- call in their line. (What the market is doing is Markets to watch's job.)
-                    signal = verdict == "BUY" and "BUY" or nil,
-                    strength = b.strength or 1, why = b.why,
-                    rank = rank, cheap = mk.normal and mk.normal > 0 and (mk.now or mk.normal) / mk.normal or 1,
-                }
-                -- (85.5) cheaper for you to gather, farm or craft than to buy at this price: that's the call
-                local row = out[#out]
-                if (row.signal == "EXPENSIVE" or row.signal == "STOCK") and FT.Farm and FT.Farm.Way then
-                    local w = FT.Farm.Way(id)
-                    if w then row.signal, row.reason = w.kind, w.text .. FT.C("dim", "  ·  ") .. row.reason end
-                end
-            end
-        end
-    end
-    -- (Update 134) cheapest against its usual first
-    table.sort(out, function(a, b)
-        if a.cheap ~= b.cheap then return a.cheap < b.cheap end
-        return a.id < b.id
-    end)
-    for i = #out, (prof and 80 or LEVEL_MAX) + 1, -1 do out[i] = nil end
-    return out
-end
-
-T.LevelMatRows = LevelMatRows
-
+-- (Update 135, Jay's signed pictures) Invest's old lists (Markets to watch, Levelers, Materials) went: Invest's pages
+-- are Extra\UI21.lua, their numbers Extra\Logic24.lua (the old code: tools/archive/update-135).
 
 -- (Update 112, the paper-trading study) Invest is cases: what passed the lab on honest prices (crafting what sells
 -- 15%+ over its materials after the cut; selling raid stock at the right point of the raids), each with why, how in,
@@ -517,183 +425,19 @@ local function CraftLaneRows()
 end
 T.CraftLaneRows = CraftLaneRows
 
--- Markets to watch: a group that's moving (falling, piling up, settling), your watchlist with each item's call, the
--- buys the study backs right now, and what you hold that's falling for a reason
-local GROUP_WORD = { falling = "falling", watching = "listings piling up", settling = "settled at a new price" }
-local function WatchLaneRows()
-    local out, seen = {}, {}
-    local E, F = FT.Engine, FT.Feed
-    if not E then return out end
-    local match = FT.NameMatcher(T.search)
-    local function Row(id, rank)
-        if seen[id] or (match and not match(id)) then return end
-        local c = E.Call(id)
-        if not (c and c.market) then return end
-        seen[id] = true
-        local mk = c.market
-        -- (Update 132, Jay: "remove Keep, Pass and Not yet from Markets to watch") what it's doing, in its own words
-        local sig = (c.verdict == "BUY" and "BUY") or ((c.trap or c.tag:find("^group_")) and "FALLING") or (c.verdict == "WAIT" and "WATCHING") or "STEADY"
-        local pd = FT.Sales.PerDayText(FT.Sales.Rate(id))
-        out[#out + 1] = { id = id, fit = true, signal = sig, strength = c.strength or 1, rank = rank,
-            reason = (sig == "BUY" and FT.C("up", c.plain) or c.plain) .. (c.where and FT.C("dim", "  ·  " .. c.where) or "")
-                .. (pd and FT.C("dim", "  ·  " .. pd) or ""),
-            value = FT.C(sig == "BUY" and "up" or "text", FT.Money(mk.now or mk.normal, "short")) .. FT.C("dim", "  " .. string.format(L["usual %s"], FT.Money(math.floor(mk.normal), "short"))) }
-    end
-    for _, a in ipairs(E.Alerts()) do
-        out[#out + 1] = { id = a.sample, title = string.format("%s: %s", a.name or L["a group"], L[GROUP_WORD[a.state]]), fit = true, rank = -1,
-            signal = a.state == "settling" and "SETTLED" or (a.state == "watching" and "WATCHING") or "FALLING", strength = 2,
-            reason = a.p24 and string.format(L["price %+d%% on its last 24 hours, listings %+d%%"], math.floor((a.p24 - 1) * 100 + 0.5), math.floor(((a.l24 or 1) - 1) * 100 + 0.5)) or "" }
-    end
-    for _, h in ipairs(FT.Port and FT.Port.Rows and FT.Port.Rows() or {}) do
-        local c = E.Call(h.id)
-        if c and (c.trap or (c.tag or ""):find("^group_")) then Row(h.id, 0) end
-    end
-    for id in pairs(FT.db.watch or {}) do Row(id, 1) end
-    -- (Update 132, Jay: "Markets to watch is really good... a very default list, expand on it") beyond the buys: the
-    -- day's biggest moves on busy items, what's selling far faster than usual at a steady price, and books thinning
-    -- out under a steady price (the study's one mild up sign: 27% rose 5%+ against 16%) - each with what it means
-    local moved, fast, thin = {}, {}, {}
-    for id in pairs(F and F.ReadIDs and F.ReadIDs() or {}) do
-        local r = F.Read(id)
-        local now = r and FT.Price(id)
-        if r and now and (now <= r.usual * 0.8 or (r.vwap and r.vwap <= r.usual * 0.85)) then
-            local c = E.Call(id)
-            if c and c.verdict == "BUY" then Row(id, 2) end
-        end
-        if r and r.vwap and r.usual > 0 then
-            local dev = r.vwap / r.usual - 1
-            if math.abs(dev) >= 0.10 then moved[#moved + 1] = { id = id, dev = dev } end
-            if r.salesx and r.salesx >= 1.8 and math.abs(dev) < 0.05 then fast[#fast + 1] = { id = id, x = r.salesx } end
-            if r.l24 and r.l24 <= 0.7 and r.p24 and r.p24 >= 0.98 then thin[#thin + 1] = { id = id, l = r.l24 } end
-        end
-    end
-    table.sort(moved, function(a, b) return math.abs(a.dev) > math.abs(b.dev) end)
-    for i = 1, math.min(12, #moved) do Row(moved[i].id, 3) end
-    local function Plain(id, rank, sig, reason)
-        if seen[id] or (match and not match(id)) then return end
-        local c = E.Call(id)
-        if not (c and c.market) then return end
-        seen[id] = true
-        local mk = c.market
-        out[#out + 1] = { id = id, fit = true, signal = sig, strength = 1, rank = rank, reason = reason,
-            value = FT.C("text", FT.Money(mk.now or mk.normal, "short")) .. FT.C("dim", "  " .. string.format(L["usual %s"], FT.Money(math.floor(mk.normal), "short"))) }
-    end
-    table.sort(fast, function(a, b) return a.x > b.x end)
-    for i = 1, math.min(8, #fast) do
-        Plain(fast[i].id, 4, "WATCHING", string.format(L["selling %.1fx its usual at a steady price: buyers are in"], fast[i].x))
-    end
-    table.sort(thin, function(a, b) return a.l < b.l end)
-    for i = 1, math.min(8, #thin) do
-        Plain(thin[i].id, 5, "WATCHING", string.format(L["listings down %d%% on the day at a steady price: a mild up sign"], math.floor((1 - thin[i].l) * 100 + 0.5)))
-    end
-    table.sort(out, function(a, b) return a.rank < b.rank end)
-    return out
-end
-T.WatchLaneRows = WatchLaneRows
-
-local function MatRows()
-    if matsShow == "level" then
-        if T.levelProf then return LevelMatRows() end
-        if T.investLane == "level" then return LevelMatRows() end
-        return WatchLaneRows()
-    end
-    local profs = YourProfs()
-    local th = (FT.S.buyBelow or 15) / 100
-    local match = FT.NameMatcher(T.search)
-    local out = {}
-    for _, r in ipairs(FT.Market.Rows() or {}) do
-        if r.cls == 7 and MAT_SUBS[r.sub] and r.price and (not match or match(r.id)) and not FT.VendorSkip(r.id, r.price) then
-            local rate = FT.Sales.Rate(r.id)
-            local perDay = rate and rate.perDay or 0
-            local yours = false
-            for _, rc in ipairs(FT.Craft.UsedIn(r.id) or {}) do if profs[rc.prof] then yours = true break end end
-            if perDay >= 3 and (matsShow == "all" or yours) then
-                local s = FT.An.Stats(r.id)
-                local sig, _, why = FT.An.BuySignal(s)
-                local below = s.avg and s.avg * (1 - th) or nil
-                local label, signal, strength
-                if sig == "BUY" then label, signal, strength = L["BUY"], "BUY", 3
-                elseif sig == "EXPENSIVE" or sig == "WATCH" then label, signal, strength = nil, "WAIT", 2
-                elseif sig == "FAIR" then label, signal, strength = nil, "WAIT", 1
-                else label, signal, strength = nil, "NODATA", 0 end
-                local bits = {}
-                if below then bits[#bits + 1] = string.format(L["buy below %s"], FT.Money(math.floor(below), "short")) end
-                if sig == "WATCH" or sig == "EXPENSIVE" then bits[#bits + 1] = FT.C("dim", why) end
-                local paid = FT.PaidText(r.id)
-                if paid then bits[#bits + 1] = paid end
-                bits[#bits + 1] = FT.C("dim", FT.Sales.PerDayText(rate))
-                out[#out + 1] = {
-                    id = r.id, fit = true, reason = table.concat(bits, FT.C("dim", "  ·  ")),
-                    value = FT.C(sig == "BUY" and "up" or "text", FT.Money(r.price, "short")) .. FT.C("dim", " " .. L["now"]),
-                    signal = signal, label = label, strength = strength,
-                    rank = (sig == "BUY" and 0 or (sig == "FAIR" and 1 or 2)), dev = s.dev or 0, vol = perDay * r.price,
-                }
-            end
-        end
-    end
-    table.sort(out, function(a, b)
-        if a.rank ~= b.rank then return a.rank < b.rank end
-        if a.rank == 0 and a.dev ~= b.dev then return a.dev < b.dev end
-        return a.vol > b.vol
-    end)
-    return out
-end
-T.MatRows = MatRows
-
--- (Update 69) Materials' Show: "yours", "all" or "level" (Leveling mats)
-function T.SetMatsShow(v)
-    matsShow = v
-    if T.matsView and T.matsView.show then T.matsView.show:SetValue(v) end
-    T.RefreshMats()
-end
-
 function T.SetFlipMode(v)
-    -- (Update 72) "level": Leveling mats, Flip's second section
-    if v == "level" or v == "deals" then v = "mats" end -- (Update 84: Deals went; Invest takes its place)
-    -- (Update 118) an old Hold link: Invest's Hold lane
-    if v == "hold" then v = "mats"; T.investLane = "watch" end
-    local key = nil
-    matsShow = "level"
-    T.levelProf = nil -- (Update 76) a section click: every route again
+    -- (Update 135) Enchanting is the one mode left; every old one ("level", "mats", "deals", "hold") opens Invest:
+    -- Levelers for the leveling ones, Dips for the rest
+    if v ~= "de" then
+        T.flipMode = nil
+        T.SetView((v == "level" or v == "mats") and "invest:level" or "invest:dips")
+        return
+    end
     T.flipMode = v
-    if FT.GroupShows then FT.GroupShows("make", key or (v == "mats" and "levelmats") or (v == "de" and "de") or "levelmats") end
-    if T.matsView and T.matsView.mode then T.matsView.mode:SetValue(v) end
+    if FT.GroupShows then FT.GroupShows("make", "de") end
     T.SetView("make")
-    if v == "mats" then T.RefreshMats() elseif v == "de" then FT.EnchantView.Refresh() else T.RefreshDeals() end
+    FT.EnchantView.Refresh()
     if FT.NavNote then FT.NavNote() end
-end
-
-function T.RefreshMats()
-    local f = T.matsView
-    if not (f and f:IsShown()) then return end
-    local rows = MatRows()
-    -- (Update 118, Jay: "change that back to the invest tab") Invest's lanes again: no market essay, no crafts, items only
-    -- (Update 134, its picture: no lane picked yet read as the Crafts lane 132 took out) Markets to watch first
-    local lane = T.investLane or "watch"
-    f.list:SetEmptyText((lane == "watch" and L["Nothing moving right now: no group falling, no buy the study backs."])
-        or L["No prices for leveling materials yet: they come with the next price update."])
-    if f.lane then f.lane:SetValue(lane) end
-    f.hint:SetText((lane == "watch" and L["Groups on the move, your watchlist, and the buys the price study backs."])
-        or L["What the leveling routes burn, cheapest against its normal price first."])
-    -- the count is the rows that show Buy. (Update 134: Levelers stays cheapest first - Buy first went with the tag
-    -- sections; Markets to watch keeps its own order)
-    local now = FT.BuyCount(rows)
-    -- (Update 128) prices arriving while it's open don't reshuffle it: once a minute at most
-    rows = FT.Steady("invest:" .. lane .. ":" .. (T.levelProf or ""), rows)
-    f.list:SetItems(rows, true)
-    f.count:SetText(now > 0 and FT.C("up", string.format(L["%d to buy now"], now)) or "")
-    -- (Update 77) the old line counting why each material wasn't a dip went with the dip-only list
-    local line
-    -- (Update 76) one route's materials (from Level it up)
-    if T.levelProf then
-        line = string.format(L["%s's route: what it eats - a buy now, or the price to get in at."], L[T.levelProf] or T.levelProf)
-    end
-    if f.allRoutes then f.allRoutes:SetShown(T.levelProf ~= nil) end
-    if line then
-        f.hint.allBits = true -- (it explains the list: every count)
-        UI.FitBits(f.hint, line)
-        f.count:SetText("")
-    end
 end
 
 function T.SetView(view)
@@ -704,18 +448,30 @@ function T.SetView(view)
         return
     end
     if view == "deals" or view == "HOUSES" or view == "RESELL" or view == "VENDOR" or view == "signals" then view = "make" end
+    -- (Update 135) Invest's pages: "invest:dips", "invest:level", "invest:raiders", "invest:yours"; "make" is Enchanting
+    -- now (any other old mode opens Dips)
+    local lane = view:match("^invest:(%a+)$")
+    if view == "farm" and T.FarmMode and T.FarmMode() == "spots" then lane = "farm" end
+    if view == "make" and T.flipMode ~= "de" then lane = "dips" end
+    if lane then
+        view = "invest"
+        T.flipMode = nil
+        FT.Invest.lane = lane
+        if FT.GroupShows then FT.GroupShows("make", FT.INVEST_KEY[lane] or "dips") end
+    end
     T.view = view
     if T.viewSeg then T.viewSeg:SetValue(view) end
     -- (Update 116, Jay: "best right now and hold have the exact same information") Hold keeps its own button: setting the
     -- bar back to Best right now ran Best's click and undid the filter
-    if FT.GroupShows and view == "make" then FT.GroupShows("make", (T.flipMode == "mats" and "levelmats") or (T.flipMode == "de" and "de") or "levelmats") end
+    if FT.GroupShows and view == "make" then FT.GroupShows("make", "de") end
     if FT.GroupShows and view == "farm" and FT.FARM_KEY then FT.GroupShows("make", FT.FARM_KEY[T.FarmMode and T.FarmMode() or "all"] or "spots") end
     local deals = DEAL_VIEWS[view]
-    if dealsView then
-        dealsView:SetShown((deals and T.flipMode ~= "mats" and T.flipMode ~= "de") or false)
-    end
-    if T.matsView then T.matsView:SetShown((deals and T.flipMode == "mats") or false) end
+    if dealsView then dealsView:SetShown(false) end
     if T.enchView then T.enchView:SetShown((deals and T.flipMode == "de") or false) end
+    if T.investView then
+        T.investView:SetShown(view == "invest")
+        if view == "invest" then FT.Invest.Show(FT.Invest.lane) end
+    end
     if sellView then sellView:SetShown(view == "sell") end
     if farmView then farmView:SetShown(view == "farm") end
     if craftView then craftView:SetShown(view == "craft") end
@@ -1169,6 +925,13 @@ local function BuildFarmView(p)
         farmMode = v
         if v ~= "drops" then dropDungeon = nil end
         f.kind:SetValue(v)
+        -- (Update 135) Spots are Invest's Farm page (the split view); drops and dungeons keep this list
+        if v == "spots" then
+            if not (T.view == "invest" and FT.Invest.lane == "farm") then T.SetView("invest:farm") end
+            return
+        elseif T.view ~= "farm" then
+            T.SetView("farm")
+        end
         if FT.GroupShows and FT.FARM_KEY then FT.GroupShows("make", FT.FARM_KEY[v] or "spots") end
         T.RefreshFarm()
         if FT.NavNote then FT.NavNote() end
@@ -1655,88 +1418,15 @@ function T.Build(p)
         T.Refresh()
     end)
     -- one way to make gold per view; Signals: the four columns
-    T.view = T.view or "make"
+    T.view = T.view or "invest"
     T.viewSeg = UI.GroupBar(head, "make")
     T.viewSeg:SetPoint("TOPLEFT", head, "TOPLEFT", 4, 0)
     T.viewSeg:SetValue(T.view)
     dealsView = BuildDeals(p)
     farmView = BuildFarmView(p)
     T.farmView = farmView
-    -- (v0.62) Flip it > Materials
-    do
-        local f = ListView(p, function(x)
-            -- (Update 115) a Best row does its own thing: a craft opens the recipe, a bag sale the Sell page
-            local b = x.best
-            if x.click then return x.click() end
-            if b and b.case and b.case.recipe and FT.Make and FT.Make.Open then return FT.Make.Open(b.case.recipe) end
-            if b and b.pointer then return FT.Print and FT.Print(L["Open the auction house: the Wolf tab there has Snipe."]) end
-            if x.id then FT.PeekItem(x.id) end
-        end, function(row, x)
-            if x and x.id then
-                UI.TipItem(row, x.id)
-                -- (Update 77) the brain's reasons, short
-                if x.why and #x.why > 0 then
-                    GameTooltip:AddLine(" ")
-                    for _, w in ipairs(x.why) do UI.TipWords(w, true) end
-                    GameTooltip:Show()
-                end
-            end
-        end)
-        f:Hide()
-        if f.kind then f.kind:Hide() end
-        -- (Update 72) Leveling mats only (what your professions use is in the Craft tab; the long "All" list went),
-        -- picked from the section row: nothing of its own on top but its hint, and a way to the routes
-        f.toRoutes = UI.Button(f, L["Level it up"], 10, 22, "default", function()
-            FT.SelectTab("craft"); if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("level") end
-        end)
-        f.toRoutes:FitText(20)
-        f.toRoutes:SetPoint("TOPRIGHT", 0, -2)
-        f.toRoutes:SetTip(L["Level it up"], L["The routes these come from: each profession to 300 at today's prices, in the Craft tab."])
-        -- (Update 76) back from one route's materials to every route's buys
-        f.allRoutes = UI.Button(f, L["Every route"], 10, 22, "default", function() T.levelProf = nil; T.RefreshMats() end)
-        f.allRoutes:FitText(20)
-        f.allRoutes:SetPoint("RIGHT", f.toRoutes, "LEFT", -8, 0)
-        f.allRoutes:Hide()
-        f.count:ClearAllPoints()
-        f.count:SetPoint("RIGHT", f.toRoutes, "LEFT", -12, 0)
-        f.hint:ClearAllPoints()
-        f.hint:SetPoint("TOPLEFT", 190, -6)
-        f.hint:SetPoint("RIGHT", f.count, "LEFT", -12, 0)
-        f.hint:SetText(L["What the leveling routes burn, cheapest against its normal price first."])
-        -- (Update 84, back in 118) Invest's lanes: what levelers burn now, Hold. (Update 128, Jay: "Hold for later tab
-        -- useless": gone)
-        -- (Update 132, Jay: "Crafts that pay is a little redundant... could just go to Craft") two lanes: the ready
-        -- cooldowns and profit crafts are the Craft tab's
-        f.lane = UI.Segmented(f, {
-            { "watch", L["Markets to watch"], tip = L["Groups on the move (falling, piling up, settled), your watchlist, and the buys the price study backs right now."] },
-            { "level", L["Levelers"], tip = L["What the leveling routes use up now: the materials people buy to level their professions, each with Wolf's call."] } }, function(v)
-            T.investLane = v
-            T.RefreshMats()
-        end, 22)
-        f.lane:SetPoint("TOPLEFT", 0, -2)
-        if T.investLane == "futures" or T.investLane == "hold" or T.investLane == "crafts" then T.investLane = "watch" end
-        f.lane:SetValue(T.investLane or "watch")
-        f.hint:ClearAllPoints()
-        f.hint:SetPoint("LEFT", f.lane, "RIGHT", 12, 0)
-        f.hint:SetPoint("RIGHT", f.count, "LEFT", -12, 0)
-        f.box:ClearAllPoints()
-        f.box:SetPoint("TOPLEFT", 0, -28)
-        f.box:SetPoint("BOTTOMRIGHT", 0, 0)
-        T.matsView = f
-        -- (Update 91) the guide look, the Guide | List switch top right (Level it up moves left of it)
-        UI.ListGuide(f.list, "levelmats", function(sw)
-            sw:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -2)
-            f.toRoutes:ClearAllPoints()
-            f.toRoutes:SetPoint("RIGHT", sw, "LEFT", -8, 0)
-        end, {
-            -- (Update 134) Levelers: one list, cheapest against usual first (no sections by tag); Markets to watch keeps
-            -- its own
-            group = function() if T.investLane == "level" then return "all", L["What the leveling routes burn, cheapest first"] end end,
-        })
-        f:HookScript("OnShow", function() T.RefreshMats() end)
-        FT.On("FT_BRAIN_READY", function() if f:IsShown() then T.RefreshMats() end end)
-        FT.On("FT_CRAFTS_READY", function() if f:IsShown() then T.RefreshMats() end end)
-    end
+    -- (Update 135) Invest's pages (Dips, Levelers, Raiders, Yours: Extra\UI21.lua); the old lists went
+    T.investView = FT.Invest.Build(p)
     craftView = BuildCraftView(p)
     -- (Update 75) Enchanting: its own page (investing / disenchanting), UI\Enchanting.lua
     T.enchView = FT.EnchantView.Build(p)
@@ -1748,13 +1438,10 @@ end
 
 function T.Refresh()
     FT.Deals.Ensure()
+    if T.view == "invest" then return FT.Invest.Refresh() end
     if DEAL_VIEWS[T.view] or T.view == "sell" or T.view == "farm" or T.view == "craft" then
         -- (Update 75: the hidden "best move" line isn't worked out any more)
-        if DEAL_VIEWS[T.view] then
-            if T.flipMode == "mats" then T.RefreshMats()
-            elseif T.flipMode == "de" then FT.EnchantView.Refresh()
-            else T.RefreshDeals() end
-        end
+        if DEAL_VIEWS[T.view] and T.flipMode == "de" then FT.EnchantView.Refresh() end
         if T.view == "sell" then T.RefreshSell() end
         if T.view == "farm" then T.RefreshFarm() end
         if T.view == "craft" then T.RefreshCraft() end

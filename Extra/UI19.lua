@@ -25,7 +25,8 @@ local RANGES = { "1D", "1W" } -- (Update 135, Jay: "1 month is kind of pointless
 
 local function Pct(v)
     if not v then return "" end
-    local p = math.floor(v * 100 + (v < 0 and -0.5 or 0.5))
+    -- (Update 135) rounded half away from zero: −18.2% is −18% (it read −19% before)
+    local p = math.floor(math.abs(v) * 100 + 0.5) * (v < 0 and -1 or 1)
     if p == 0 then return "+0%" end
     return (p > 0 and "+" or "−") .. math.abs(p) .. "%"
 end

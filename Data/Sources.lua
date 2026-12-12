@@ -5,7 +5,8 @@
 local _, FT = ...
 
 local TABLES = { "SRC_BUILT", "SRC", "SRC_N", "SRC_O", "SRC_Q", "SRC_H", "SRC_LIST_FAIRE", "SRC_LIST_PVP", "SRC_LIST_PVPMATS",
-    "SRC_PVP", "SRC_EVENTS", "SRC_DEAD", "SRC_MF", "SRC_WORLD", "SRC_FEW", "SRC_GRAY", "SRC_GEAR", "DNG", "SPOTS" }
+    "SRC_PVP", "SRC_EVENTS", "SRC_DEAD", "SRC_MF", "SRC_WORLD", "SRC_FEW", "SRC_GRAY", "SRC_GEAR", "DNG", "SPOTS",
+    "SPOTS_REFRESH" } -- (Update 135: which spot refresh this is - Farm's NEW)
 
 local function Take()
     local data = WolfData

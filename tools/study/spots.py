@@ -123,5 +123,25 @@ for name, zone, lv, needs, kinds in NODES:
     out.append("    { n = %s, zone = %s, lv = \"%s\", kind = \"nodes\", needs = %s, kph = %d, coin = 0, vend = 0, items = \"%s\", src = \"both\", note = %s }," % (
         lstr(name), lstr(zone), lv, lstr(needs), nph, enc(per_hour), lstr("about %d nodes an hour along a loop" % nph)))
 out.append("}")
+# (Update 135) NEW on the Farm page: a spot the last refresh added. With a refresh number and the file before it
+# (spots.py study.json Spots.lua 135 Spots_before.lua), a spot the old file lacked gets added = 135; one the old file
+# had keeps its own added; and the file says which refresh it is (FT.SPOTS_REFRESH).
+if len(sys.argv) > 4:
+    import re
+    refresh = int(sys.argv[3])
+    before = open(sys.argv[4]).read()
+    had = {}
+    for m in re.finditer(r'\{ n = "((?:[^"\\]|\\.)*)"[^\n]*', before):
+        a = re.search(r", added = (\d+)", m.group(0))
+        had[m.group(1)] = int(a.group(1)) if a else None
+    for i, line in enumerate(out):
+        m = re.match(r'    \{ n = "((?:[^"\\]|\\.)*)"', line)
+        if not m:
+            continue
+        name = m.group(1)
+        added = had.get(name, refresh) if name in had else refresh
+        if added:
+            out[i] = line[:-3] + ", added = %d }," % added
+    out.append("FT.SPOTS_REFRESH = %d" % refresh)
 open(sys.argv[2], "w").write("\n".join(out) + "\n")
 print("spots:", len(out) - 9)

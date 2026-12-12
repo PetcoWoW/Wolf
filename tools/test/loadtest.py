@@ -193,9 +193,10 @@ step("the engine: the study's rule table", function()
     assert(V(990003) == "WAIT:risky", "one flag: risky: " .. V(990003))
     assert(V(990004) == "HOLD:fair", "at its usual: nothing to do: " .. V(990004))
     assert(V(990006) == "BUY:snipe", "a lone cheap listing: a snipe: " .. V(990006))
-    -- the pages' kinds: a trap is AVOID to who hasn't got it, WATCH to who has
+    -- the pages' kinds: a trap is FALLING to who hasn't got it (Update 135, Jay: it read OVERPRICED), WATCH to who has
     local s = { id = 990002, price = 700 }
-    assert(FT.An.Call(s, 0).kind == "AVOID" and FT.An.Call(s, 5).kind == "WATCH", "a trap's kinds")
+    assert(FT.An.Call(s, 0).kind == "FALLING" and FT.An.Call(s, 5).kind == "WATCH", "a trap's kinds")
+    assert(FT.SignalText(FT.An.Call(s, 0).kind) == FT.L["FALLING"], "it says FALLING, never OVERPRICED")
     assert(FT.An.Call({ id = 990001, price = 800 }, 0).kind == "BUY", "a dip's kind")
     -- the whole group falls: every herb waits, the snipe too
     for id in pairs(ids) do reads[id].p24, reads[id].l24, reads[id].p6, reads[id].fell = 0.88, 1.4, 0.95, 0.88 end
@@ -2551,11 +2552,10 @@ step("guide everywhere", function()
   end
   FT.ShowSub("make", "de"); mock.run(1); check("Enchanting", FT.EnchantView.Frame().list, true); tags("Enchanting", FT.EnchantView.Frame().list)
   FT.ShowSub("make", "crates"); mock.run(1); tags("Crates", FT.Tabs.craft.cratesBox.view.list)
-  FT.ShowSub("make", "levelmats"); mock.run(1); tags("Invest", FT.Tabs.signals.matsView.list)
+  -- (Update 135) Invest's old list went: its pages have no guide view (Extra\UI21.lua)
   FT.ShowSub("make", "crates"); mock.run(1); check("Crates", FT.Tabs.craft.cratesBox.view.list, true)
   FT.ShowSub("make", "spots"); mock.run(1); check("Spots", FT.Tabs.signals.farmView.list, true)
   FT.ShowSub("make", "dungeons"); mock.run(1); check("Dungeons", FT.Tabs.signals.farmView.list, true)
-  FT.ShowSub("make", "levelmats"); mock.run(1); check("Invest", FT.Tabs.signals.matsView.list, true)
   -- (Update 109) the guide and the list in one: a click opens a row in place (the one before closes), it stays open
   -- across refreshes; "How it works" on top until it's clicked away, then one line that brings it back
   local list = FT.EnchantView.Frame().list
@@ -3608,21 +3608,16 @@ step("tag order", function()
   assert(FT.BuyCount(rows) == 1, "the BUY count")
   local only = FT.TagOrder({ { signal = "WAIT", n = 1 }, { signal = "PASS", n = 2 } })
   assert(#only == 1 and only[1].n == 2, "nothing to do: off; overpriced: on")
-  -- the lists: Invest's Levelers in that order, the count only what shows BUY
+  -- (Update 135) Invest's Levelers: buys, held, risky, falling - in that order (FT.Invest.LevelRows)
   FT.Show("signals"); FT.ShowSub("make", "levelmats")
-  local S = FT.Tabs.signals
-  if S.matsView and S.matsView.list then
-    local last, waits = 0, 0
-    for _, x in ipairs(S.matsView.list.items) do
-      -- (Update 115) Best right now is ranked by the gold it should bring, not by tag: its rows aren't checked here
-      if not x.divider and not x.best then
-        local r = FT.TagRank(x.signal, x.label, x.id)
-        assert(r >= last, "Levelers out of tag order at " .. tostring(x.id))
-        last = r
-        if r > 5 then waits = waits + 1 end
-      end
+  do
+    local order = { BUY = 1, HELD = 2, RISKY = 3, FALLING = 4 }
+    local last = 0
+    for _, x in ipairs(FT.Invest.LevelRows("all") or {}) do
+      assert(order[x.tag], "Levelers: no Normal rows (" .. tostring(x.tag) .. ")")
+      assert(order[x.tag] >= last, "Levelers out of tag order at " .. tostring(x.id))
+      last = order[x.tag]
     end
-    assert(waits == 0, "every row a call: " .. waits .. " without one")
   end
   -- a WAIT stays out of tooltips
   local id
@@ -3850,33 +3845,45 @@ step("make gold lanes", function()
   CR.ReadyCooldowns = keepReady
   assert(rows[1] and rows[1].id == 14342 and rows[1].reason:find("Aggrend", 1, true), "Crafts that pay: the ready cooldown first, on its character")
   for _, x in ipairs(rows) do assert(x.signal == "CRAFT", "only crafts") end
-  -- Markets to watch: a group falling, and a clean dip the study backs
-  local saveRead, saveIDs, savePrice = F.Read, F.ReadIDs, FT.Price
+  -- (Update 135) Dips: a clean dip the study backs (busy, its cheapest listing agreeing); none in a falling group
+  local saveRead, saveIDs, savePrice, saveRate = F.Read, F.ReadIDs, FT.Price, FT.Sales.Rate
   local reads, ids = {}, {}
   for k = 1, 9 do if k % 5 ~= 0 then reads[991000 + k] = { usual = 1000, vwap = 1000, swing = 0.2, thru = 0.7, salesx = 1 }; ids[991000 + k] = true end end
   reads[991001].vwap = 800
   F.Read = function(id) return reads[id] end
   F.ReadIDs = function() return ids end
   FT.Price = function(id) return reads[id] and reads[id].vwap, time() - 60, "mine", 10 end
+  FT.Sales.Rate = function(id) if reads[id] then return { perDay = 150 } end return saveRate(id) end
   local ok, err = pcall(function()
-    E.Forget(); F.House().t = (F.House().t or 0) + 1
-    local w = T.WatchLaneRows()
+    local I = FT.Invest
+    local function Pass()
+      E.Forget(); F.House().t = (F.House().t or 0) + 1
+      local got
+      I.Scan(function(acc) got = acc end)
+      for _ = 1, 40 do if got then break end; mock.run(0.05, 0.01) end
+      return got or I.Scan()
+    end
+    local acc = Pass()
     local dip
-    for _, x in ipairs(w) do if x.id == 991001 then dip = x end end
-    assert(dip and dip.signal == "BUY", "Markets to watch: the clean dip")
+    for _, x in ipairs(acc.buys) do if x.id == 991001 then dip = x end end
+    assert(dip, "Dips: the clean dip")
+    assert(acc.dips >= 1 and not acc.wide, "one dip isn't a wide drop")
+    -- not busy enough: off
+    FT.Sales.Rate = function(id) if reads[id] then return { perDay = 40 } end return saveRate(id) end
+    acc = Pass()
+    for _, x in ipairs(acc.buys) do assert(x.id ~= 991001, "Dips: under 100 a day isn't a clean buy") end
+    FT.Sales.Rate = function(id) if reads[id] then return { perDay = 150 } end return saveRate(id) end
+    -- its group falls: no buys in it
     for id in pairs(ids) do reads[id].p24, reads[id].l24 = 0.88, 1.4 end
-    F.House().t = F.House().t + 1
-    w = T.WatchLaneRows()
-    assert(w[1] and w[1].title and w[1].title:find("falling", 1, true) and w[1].signal == "FALLING", "a falling group leads")
-    for _, x in ipairs(w) do assert(x.signal ~= "BUY", "no buys in a falling group") end
-    -- the lanes draw
-    FT.ShowSub("make", "levelmats"); mock.run(0.3)
-    for _, lane in ipairs({ "crafts", "watch", "level" }) do T.investLane = lane; T.RefreshMats(); mock.run(0.2) end
+    acc = Pass()
+    for _, x in ipairs(acc.buys) do assert(not ids[x.id], "no buys in a falling group") end
+    -- the pages draw
+    for _, key in ipairs({ "dips", "levelmats", "raiders", "yours" }) do FT.ShowSub("make", key); mock.run(0.3, 0.02) end
+    assert(I.pages.dips and I.pages.level and I.pages.raiders and I.pages.yours, "Invest's four pages")
   end)
-  F.Read, F.ReadIDs, FT.Price = saveRead, saveIDs, savePrice
+  F.Read, F.ReadIDs, FT.Price, FT.Sales.Rate = saveRead, saveIDs, savePrice, saveRate
   F.House().t = (F.House().t or 0) + 1
   E.Forget()
-  T.investLane = "watch"
   assert(ok, err)
 end)
 
@@ -3974,13 +3981,9 @@ step("update 132", function()
   F.House().t = (F.House().t or 0) + 1
   E.LiveCheck(); E.Forget()
   assert(ok, err)
-  -- the plain words: never Keep, Overpriced or a blank on Markets to watch and Levelers
-  local T = FT.Tabs.signals
-  for _, lane in ipairs({ T.WatchLaneRows(), T.LevelMatRows() }) do
-    for _, x in ipairs(lane) do
-      local v = FT.Verdict(FT.ForYou(x.signal, x.id))
-      assert(v ~= "PASS" and v ~= "HOLD" and v ~= "WAIT", "no Keep / Pass / Not yet: " .. tostring(x.signal))
-    end
+  -- the plain words: Invest's tags are one set (Buy, Held, Risky, Falling, Normal) - never Keep, Pass or Not yet
+  for _, x in ipairs(FT.Invest.LevelRows("all")) do
+    assert(FT.Invest.TAG_COLOR[x.tag] and x.tag ~= "KEEP" and x.tag ~= "PASS", "Invest's tag words: " .. tostring(x.tag))
   end
   assert(FT.SignalText("FALLING") ~= "" and FT.SignalText("WATCHING") == FT.L["WATCH"], "the words")
   -- your money: a vendor's item counts at what a vendor pays
@@ -5127,10 +5130,10 @@ step("layout", function()
       c.profs = c.profs or { Alchemy = 280, Tailoring = 250, Engineering = 260, Blacksmithing = 270, Leatherworking = 260 }
       FT.Tabs.craft.SetView("level")
     end },
-    { "make: leveling mats", "signals", function()
-      FT.Tabs.signals.SetView("make"); FT.Tabs.signals.SetFlipMode("mats"); FT.Tabs.signals.SetMatsShow("level")
-    end },
-    { "make: dips again", "signals", function() FT.Tabs.signals.SetMatsShow("all"); FT.Tabs.signals.SetFlipMode("deals") end },
+    { "invest: levelers", "signals", function() FT.ShowSub("make", "levelmats") end },
+    { "invest: dips", "signals", function() FT.ShowSub("make", "dips") end },
+    { "invest: raiders", "signals", function() FT.ShowSub("make", "raiders") end },
+    { "invest: yours", "signals", function() FT.ShowSub("make", "yours") end },
     { "craft again", "craft", function() FT.Tabs.craft.SetView("recipes") end },
     -- (Update 133) Craft's cart with a batch in it (C3)
     { "craft: cart", "craft", function()
@@ -5228,16 +5231,9 @@ step("layout", function()
       local view = FT.Tabs.signals.farmKindBar:GetParent()
       for _, b in ipairs(view.trash.buttons) do if b.value == "trash" then b.onClick() end end
     end },
-    { "money: flip it, materials", "signals", function()
-      -- (v0.62) Flip it > Materials: buy-below lines and BUY NOW / WAIT / FAIR
-      FT.ShowSub("make", "make")
-      FT.Tabs.signals.SetFlipMode("mats")
-      local rows = FT.Tabs.signals.MatRows()
-      local below = 0
-      for _, x in ipairs(rows) do if (x.reason or ""):find("buy below", 1, true) then below = below + 1 end end
-      print(string.format("flip materials: %d rows, %d with a buy-below line, first %s", #rows, below, rows[1] and (rows[1].label or "?") or "-"))
-    end },
-    { "money: flip it, deals", "signals", function() FT.Tabs.signals.SetFlipMode("deals") end },
+    -- (Update 135) Flip it's Materials and Deals went with Invest's old list: their old links open Invest
+    { "money: old materials link", "signals", function() FT.ShowSub("make", "make"); FT.Tabs.signals.SetFlipMode("mats") end },
+    { "money: old deals link", "signals", function() FT.Tabs.signals.SetFlipMode("deals") end },
     { "money: dungeons, solo", "signals", function()
       -- (v0.57) solo: the whole run's loot, slower, only well under your level; hard ones marked and below
       local f = FT.Tabs.signals
@@ -8312,13 +8308,16 @@ step("v0.43", function()
   FT.ShowSub("make", "craft")
   assert(FT.currentTab == "craft", "Craft it: the Craft tab")
   FT.ShowSub("make", "make")
-  assert(FT.currentTab == "signals" and FT.Tabs.signals.view == "make", "Flip it: Dips")
+  assert(FT.currentTab == "signals" and FT.Tabs.signals.view == "invest" and FT.Invest.lane == "dips", "Flip it: Dips")
   -- two clicks: every section of Make gold straight from its row
   for _, e in ipairs(FT.GROUPS.make) do
     FT.ShowSub("make", e[1])
     -- (Update 75: Farm keeps its Show - spots or mob drops)
     if e.farm then local m = FT.Tabs.signals.FarmMode(); assert(m == e.farm or (e.farm == "spots" and m == "drops"), e[1] .. ": its farm mode") end
-    if e.flip then assert(FT.Tabs.signals.flipMode == (e.flip == "level" and "mats" or e.flip == "de" and "de" or e.flip == "crates" and "crates" or "deals"), e[1] .. ": its flip mode") end
+    if e.flip then assert(FT.Tabs.signals.flipMode == e.flip, e[1] .. ": its flip mode") end
+    -- (Update 135) Invest's pages: each its own
+    local lane = type(e[4]) == "string" and e[4]:match("^invest:(%a+)$")
+    if lane then assert(FT.Tabs.signals.view == "invest" and FT.Invest.lane == lane, e[1] .. ": its Invest page") end
   end
   -- the Craft tab: always there, on Level it up, the route for a character, each way
   FT.SelectTab("craft")
@@ -8729,7 +8728,8 @@ step("v0.51", function()
   -- (Update 75) five: Spots, Drops and Gathering are one Farm. (Update 83) and your runs (were Sessions) after the farming
   -- (Update 85) and Mass craft. (88.1, Jay) last, after Dungeons
   -- (Update 118) Invest (levelmats) first; Enchanting and Dungeons off the bar, reachable by link
-  assert(table.concat(keys, ",") == "levelmats,de,spots,dungeons", "Make gold's sections (Update 134: Crafts that pay out again; Crates and Mass craft went to Craft): " .. table.concat(keys, ","))
+  -- (Update 135, Jay's signed pictures) Invest: Dips, Levelers, Raiders, Yours, then Farm; Enchanting and Dungeons by link
+  assert(table.concat(keys, ",") == "dips,levelmats,raiders,yours,de,spots,dungeons", "Invest's sections: " .. table.concat(keys, ","))
   -- (Update 75) Raid & PvP is one tab; Holdings last
   assert(table.concat(FT.TAB_ORDER, ",") == "today,market,make,craft,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
   FT.ShowSub("make", "raid"); assert(FT.currentTab == "radar", "the old Make gold > Raids opens the Raids tab")
@@ -8822,23 +8822,19 @@ step("v0.51", function()
 
   -- (Update 77) Sells to levelers: the investing list - buys first, 80 at most, no vendor mats, the list and the
   -- item's own call agree
+  -- (Update 77, 135) Levelers: no vendor materials, and a BUY row is the item's own call
   do
-    local S = FT.Tabs.signals
-    if S.LevelMatRows then -- (Lite: no leveling routes)
-      local rows = S.LevelMatRows()
-      assert(#rows <= 80, "leveling mats: 80 at most: " .. #rows)
-      local buys, seenOther = 0, false
-      for i, x in ipairs(rows) do
-        assert(not FT.VendorSkip(x.id, FT.Price(x.id)), "leveling mats: no vendor mats")
-        if x.signal == "BUY" then
-          buys = buys + 1
-          assert(not seenOther, "leveling mats: buys first")
-          assert(FT.An.BuySignal(FT.An.Stats(x.id)) == "BUY", "the list and the item's call agree: " .. x.id)
-        else seenOther = true end
-        if i > 1 then assert((rows[i - 1].score or 0) >= (x.score or 0), "leveling mats: in order") end
+    local rows = FT.Invest.LevelRows("all")
+    local buys = 0
+    for _, x in ipairs(rows) do
+      assert(not FT.VendorSkip(x.id, FT.Price(x.id)), "Levelers: no vendor mats")
+      if x.tag == "BUY" then
+        buys = buys + 1
+        local c = FT.Engine.Call(x.id)
+        assert(c and c.verdict == "BUY", "Levelers: the row and the item's call agree: " .. x.id)
       end
-      print("leveling mats: " .. #rows .. " rows, " .. buys .. " buys")
     end
+    print("levelers: " .. #rows .. " rows, " .. buys .. " buys")
   end
 
   -- (Update 73) Raids: the phase, the ceiling, the kit, the basket, the fire list, the raid-only material
@@ -9275,12 +9271,8 @@ step("level up route", function()
   assert(T.growLeft.crates:IsShown(), "Waylaid Crates, on Grow")
   local mats = FT.Level.Mats()
   print("leveling mats: " .. #mats .. ", first " .. tostring(mats[1] and mats[1].call))
-  FT.ShowSub("make", "make")
-  FT.Tabs.signals.SetFlipMode("mats")
-  FT.Tabs.signals.SetMatsShow("level")
+  FT.ShowSub("make", "levelmats")
   mock.run(2)
-  FT.Tabs.signals.SetMatsShow("all")
-  FT.Tabs.signals.SetFlipMode("deals")
   c.profs = saved
   T.SetView("recipes")
 end)
@@ -9532,14 +9524,13 @@ end)
 -- (Update 84) Make gold's Invest: levelers only, and Futures; Raid & PvP's Stock ahead with the raid enchants
 step("invest and stock ahead", function()
   local S = FT.Tabs.signals
-  for _, x in ipairs(S.LevelMatRows()) do
+  for _, x in ipairs(FT.Invest.LevelRows("all")) do
     local imp = FT.Brain.Importance(x.id, nil)
     for _, t in ipairs(imp and imp.tags or {}) do assert(t ~= "raid" and t ~= "tier", "Levelers: nothing raiders drive (" .. x.id .. ")") end
   end
   -- (Update 128, Jay: "Hold for later tab useless") gone
   assert(S.FutureRows == nil, "no Hold for later")
   FT.ShowSub("make", "levelmats")
-  S.investLane = "level"; S.RefreshMats()
   assert(FT.RAID_ENCHANT_MATS[16203] and FT.RAID_ENCHANT_MATS[16203].per > 10, "Greater Eternal Essence: the raid enchants' backbone")
   local roles = FT.Playbook.Roles(16203)
   assert(roles and roles.raidenchant, "a raid enchant material pulls with the opening")
@@ -9962,7 +9953,8 @@ step("calm and hooked", function()
   -- the ticker is off unless asked for; the status bar says how fresh the prices are
   assert(FT.S.ticker == false, "no ticker")
   -- plain words
-  assert(FT.L["Dips"] == "Cheap right now" or FT.Words() == "trader", "plain words: " .. tostring(FT.L["Dips"]))
+  -- (Update 135) "Dips" is Invest's first page by that name (Jay's signed picture): not renamed
+  assert(FT.L["Dips"] == "Dips", "Dips stays Dips: " .. tostring(FT.L["Dips"]))
   assert(FT.Plainify("Cheaper than usual (-20%)") == "Cheaper than normal (-20%)" and FT.Plainify("its usual") == "its normal price", "usual is normal")
   -- a row line: three bits at most
   local fs = UIParent:CreateFontString()
@@ -9977,7 +9969,7 @@ step("every way to make gold", function()
   FT.ShowSub("make", "de")
   assert(FT.Tabs.signals.flipMode == "de", "Disenchant: its section")
   FT.ShowSub("make", "dips")
-  assert(FT.Tabs.signals.flipMode == "mats", "Deals went (Update 84): Invest takes its place")
+  assert(FT.Tabs.signals.view == "invest" and FT.Invest.lane == "dips", "Deals went (Update 84): Invest's Dips (Update 135)")
   -- who else buys it
   local d = FT.DemandLines(14047)
   assert(#d >= 1 and d[1]:find("Runecloth", 1, true), "Runecloth: reputation grinders")
@@ -10008,7 +10000,7 @@ step("every way to make gold", function()
     local e = FT.Craft.Eval(r)
     if e.profit and e.profit > 0 then
       assert(#ready == 1 and ready[1].recipe == r, "Arcanite ready: a move")
-      assert(FT.Tabs.today.Cooldown().what:find("ready", 1, true), "said on Today")
+      -- (Update 135: Today's line for it went with Your moves - Jay told)
     end
     FT.Craft.NoteCooldown(r, 47 * 3600)
     assert(#FT.Craft.ReadyCooldowns() == 0, "not ready: no move")
@@ -10042,10 +10034,13 @@ step("hot right now", function()
     end
   end
   assert(who, "a mob with trade loot")
-  local realT, realR = FT.Hist.Typical, FT.Sales.Rate
+  local realT, realR, realRead = FT.Hist.Typical, FT.Sales.Rate, FT.Feed.Read
   local px = FT.Price(best)
   FT.Hist.Typical = function(id, n) if id == best then return px / 4 end return realT(id, n) end
   FT.Sales.Rate = function(id, ...) if id == best then return { sold = 50, perDay = 400, hours = 72, avgPrice = px } end return realR(id, ...) end
+  -- (Update 135, Jay: bait) the rise is on what sold - the robot's trading price - not on a listing
+  FT.Feed.Read = function(id, ...) if id == best then return { usual = px / 4, vwap = px } end return realRead(id, ...) end
+  if not (FT.Feed.House() or {}).t then FT.Feed.House().t = time() end
   local hot = function() local n = 0 for _ in pairs(FT.Hot.List()) do n = n + 1 end return n end
   -- (a read already under way finishes first: it keeps the table it started with)
   for _ = 1, 400 do if not FT.Hot.Busy() then break end mock.run(10, 0.05) end
@@ -10069,7 +10064,12 @@ step("hot right now", function()
   FT.db.hot.seen[best].at = time() - 25 * 3600
   FT.Hot.Build(); for _ = 1, 400 do if not FT.Hot.Busy() then break end mock.run(10, 0.05) end
   for _, x in ipairs(FT.Hot.List()) do assert(x.what[1].id ~= best, "a day-old rise isn't hot now") end
-  FT.Hist.Typical, FT.Sales.Rate = realT, realR
+  -- (Update 135) a listing four times its usual with no trading price behind it (a green, a manual): never hot
+  FT.Feed.Read = function(id, ...) if id == best then return nil end return realRead(id, ...) end
+  FT.db.hot = nil
+  FT.Hot.Build(); for _ = 1, 400 do if not FT.Hot.Busy() then break end mock.run(10, 0.05) end
+  assert(not FT.db.hot.seen[best], "a listing alone isn't a rise")
+  FT.Hist.Typical, FT.Sales.Rate, FT.Feed.Read = realT, realR, realRead
   FT.db.hot = nil
 end)
 -- (the standalone rewrite) the settings page is data: every row a known setting with a saved default, every
