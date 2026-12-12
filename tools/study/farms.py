@@ -64,7 +64,9 @@ def worth(i):
         v = min(p, soldv[i] / soldn[i])
         how = "sold"
     elif it.get("class") in (2, 4, 9):
-        v, how = p * 0.6, "listed (no sale seen)"
+        # (Update 135, Jay: "no way any of these greens actually sell for that much") gear and patterns nobody's seen
+        # sell count at the vendor: a listing alone is bait, not a price
+        return vendor, "vendor"
     else:
         v, how = p, "listed"
     v = v * (1 - CUT)
@@ -215,7 +217,8 @@ for k, v in D.obj.items():
         continue
     key = "o%s" % k
     zp = zone_points(key)
-    drops = odrop_of.get(int(k), [])
+    # (Update 135) gear among a node's drops is ForeverDB catching other loot, not what a node gives
+    drops = [(i, ch) for i, ch in odrop_of.get(int(k), []) if (cm.items.get(int(i)) or {}).get("class") not in (2, 4)]
     per_node = 0.0
     for i, ch in drops:
         w, _ = worth(int(i))
