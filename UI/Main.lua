@@ -846,7 +846,8 @@ local function ShowOnly(name)
 end
 
 -- a section of a group: its page, then its view; every bar of the group shows it
-function FT.ShowSub(group, key)
+-- (Update 135) reopen: the tab coming back where it was (the window reopened, the tab clicked) - a drops list stays
+function FT.ShowSub(group, key, reopen)
     -- (Update 133) Mass craft and Waylaid Crates moved to Craft: the cart, and Grow's crate route
     -- (Update 134) and Crafts that pay: Craft > Make
     if group == "make" and key == "crafts" then
@@ -902,12 +903,15 @@ function FT.ShowSub(group, key)
             if FT.db then FT.db.ui = FT.db.ui or {}; FT.db.ui.groupLast = groupLast end
             FT.SelectTab(e[3])
             local tab = FT.Tabs[e[3]]
-            if e[4] and tab and tab.SetView then tab.SetView(e[4]) end
-            -- (Update 72) the section is a mode of its page: Flip's Dips or Leveling mats, Farm's four
-            if e.flip and tab and tab.SetFlipMode then tab.SetFlipMode(e.flip) end
             -- (Update 75: Farm holds spots and mob drops; either one is Farm)
             local cur = tab and tab.FarmMode and tab.FarmMode()
             local same = cur == e.farm or (e.farm == "spots" and cur == "drops")
+            -- (Update 135) Farm's page is the split view; a drops list open (from a link) stays open, as before
+            local view = e[4]
+            if reopen and e.farm and same and cur ~= e.farm then view = "farm" end
+            if view and tab and tab.SetView then tab.SetView(view) end
+            -- (Update 72) the section is a mode of its page: Flip's Dips or Leveling mats, Farm's four
+            if e.flip and tab and tab.SetFlipMode then tab.SetFlipMode(e.flip) end
             if e.farm and tab and tab.SetFarmMode and not same then tab.SetFarmMode(e.farm) end
             for _, b in ipairs(groupBars[group]) do b:SetValue(key) end
             return
@@ -985,7 +989,7 @@ function FT.SelectTabNow(name)
         if name == "make" and (OLD_MAKE[groupLast.make or ""] or groupLast.make == "raid" or groupLast.make == "pvp") then
             groupLast.make = groupLast.make == "farm" and "spots" or "dips"
         end
-        return FT.ShowSub(name, groupLast[name])
+        return FT.ShowSub(name, groupLast[name], true)
     end
     if not FT.Tabs[name] or name == "desk" then name = "today" end
     FT.currentTab = name

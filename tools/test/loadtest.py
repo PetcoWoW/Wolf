@@ -2554,7 +2554,8 @@ step("guide everywhere", function()
   FT.ShowSub("make", "crates"); mock.run(1); tags("Crates", FT.Tabs.craft.cratesBox.view.list)
   -- (Update 135) Invest's old list went: its pages have no guide view (Extra\UI21.lua)
   FT.ShowSub("make", "crates"); mock.run(1); check("Crates", FT.Tabs.craft.cratesBox.view.list, true)
-  FT.ShowSub("make", "spots"); mock.run(1); check("Spots", FT.Tabs.signals.farmView.list, true)
+  -- (Update 135) Spots are Farm's split view (Jay's signed picture: no guide view); the drops list keeps it
+  FT.ShowSub("make", "drops"); mock.run(1); check("Drops", FT.Tabs.signals.farmView.list, true)
   FT.ShowSub("make", "dungeons"); mock.run(1); check("Dungeons", FT.Tabs.signals.farmView.list, true)
   -- (Update 109) the guide and the list in one: a click opens a row in place (the one before closes), it stays open
   -- across refreshes; "How it works" on top until it's clicked away, then one line that brings it back
@@ -8303,7 +8304,7 @@ step("v0.43", function()
   FT.Show("market"); WolfOfBootyBayFrame:Hide(); FT.Toggle()
   assert(FT.currentTab == "market", "opens where you left off: " .. tostring(FT.currentTab))
   FT.ShowSub("make", "drops"); WolfOfBootyBayFrame:Hide(); FT.Toggle()
-  assert(FT.currentTab == "signals" and FT.Tabs.signals.view == "farm" and FT.Tabs.signals.FarmMode() == "drops", "the section too: " .. tostring(FT.currentTab))
+  assert(FT.currentTab == "signals" and FT.Tabs.signals.view == "farm" and FT.Tabs.signals.FarmMode() == "drops", "the section too: " .. tostring(FT.currentTab) .. " " .. tostring(FT.Tabs.signals.view) .. " " .. tostring(FT.Tabs.signals.FarmMode()))
   -- (Update 72) the old names land on the new homes: Craft it is the Craft tab, Flip it is Dips
   FT.ShowSub("make", "craft")
   assert(FT.currentTab == "craft", "Craft it: the Craft tab")
@@ -9657,6 +9658,8 @@ step("craft 133", function()
   local opts = {}
   for _, b in ipairs(T.viewSeg and T.viewSeg.buttons or {}) do if b.value then opts[#opts + 1] = b.value end end
   if #opts > 0 then assert(table.concat(opts, ",") == "make,grow", "Craft's two: " .. table.concat(opts, ",")) end
+  -- (Update 135, Jay: "Grow should be Train")
+  for _, b in ipairs(T.viewSeg and T.viewSeg.buttons or {}) do if b.value == "grow" then assert(b.label:GetText() == FT.L["Train"], "Grow is Train") end end
   -- the chips: every crafting profession, yours with your skill
   local c = FT.db.chars[FT.charKey]
   local saved = c.profs
@@ -9683,26 +9686,31 @@ step("craft 133", function()
   -- Make on Engineering: every recipe, by profit a craft; sells a day and listed now beside it
   T.SetProf("Engineering"); T.Refresh(); mock.run(0.3)
   -- (a recipe opened from elsewhere earlier turned Pays off to show it: on again)
-  for _, ch in ipairs(T.growChips()) do if ch.key == "pays" and not ch.on then ch:GetScript("OnClick")(ch) end end
+  for _, ch in ipairs(T.growChips()) do if (ch.key == "pays" or ch.key == "sells") and not ch.on then ch:GetScript("OnClick")(ch) end end
   local rows, total = T.MakeRows()
   assert(total > 50, "Engineering's recipes: " .. total)
   for i = 2, #rows do
     assert((rows[i - 1].profit or -math.huge) >= (rows[i].profit or -math.huge), "by profit a craft")
     assert(rows[i].daily == nil, "no gold a day")
   end
-  for _, x in ipairs(rows) do assert(x.profit and x.profit > 0, "Pays: only what pays") end
-  -- Pays off: all of them; New in Forever: Forever's own
+  for _, x in ipairs(rows) do assert(x.profit and x.profit > 0, "Makes a profit: only what pays") end
+  -- (Update 135, Jay's signed Make picture) Sells on the auction house and Makes a profit, both on: everything shown
+  -- sells (1+ a day) and makes a profit; both off: every recipe. ("New in Forever" went; the NEW tag stays on rows.)
   local chips = T.growChips()
-  local pays, newOnly
-  for _, ch in ipairs(chips) do if ch.key == "pays" then pays = ch end if ch.key == "newOnly" then newOnly = ch end end
-  pays:GetScript("OnClick")(pays)
+  local pays, sells
+  for _, ch in ipairs(chips) do if ch.key == "pays" then pays = ch end if ch.key == "sells" then sells = ch end end
+  assert(pays and sells, "the two filters")
+  for _, ch in ipairs(chips) do assert(ch.key ~= "newOnly", "no New in Forever filter") end
+  if not sells.on then sells:GetScript("OnClick")(sells) end
+  local shown, _, counts = T.MakeRows()
+  for _, x in ipairs(shown) do assert(x.where == "sells" and x.profit and x.profit > 0, "shown: sells and pays") end
+  assert(counts and counts.loss and counts.never and counts.hardly, "what's left out, counted")
+  assert((T.makeSum:GetText() or ""):find(FT.L["Not shown:"], 1, true), "the line says what isn't shown")
+  T.allLink:GetScript("OnClick")(T.allLink, "LeftButton")
   local all = T.MakeRows()
-  assert(#all == total, "Pays off: every recipe of it: " .. #all .. " of " .. total)
-  newOnly:GetScript("OnClick")(newOnly)
-  for _, x in ipairs(T.MakeRows()) do assert(x.new, "New in Forever only") end
-  newOnly:GetScript("OnClick")(newOnly)
-  pays:GetScript("OnClick")(pays)
-  -- the row's button: + Mass craft on a recipe you know; one you don't: no button, where it's learned under its name
+  assert(#all == total, "show: every recipe of it: " .. #all .. " of " .. total)
+  pays:GetScript("OnClick")(pays); sells:GetScript("OnClick")(sells)
+  -- the picked card: + Mass craft for a recipe you know (a third of a day's sales), how many against what sells
   T.SetProf("Engineering"); T.Refresh(); mock.run(0.3)
   local list = T.makeList
   local knownX, unknownX
@@ -9714,22 +9722,20 @@ step("craft 133", function()
   if not knownX and list.items[1] then knownX = list.items[1]; knownX.known = true end
   if unknownX == knownX then unknownX = list.items[2] end
   FT.Queue.Clear()
+  -- nothing picked: the best for you
+  T.ClearPick()
+  assert(T.pick.title:GetText() == FT.L["BEST FOR YOU NOW"], "nothing picked: the best for you")
   if knownX then
-    for i, x in ipairs(list.items or {}) do if x == knownX then list:ScrollTo(i) end end
-    list:Refresh()
-    local row
-    for _, r in ipairs(list.rows or {}) do if r.item == knownX or (r.cells and r.cells.act and r.cells.act.btn.x == knownX) then row = r end end
-    assert(row, "its row on screen: rows " .. #(list.rows or {}) .. " items " .. #(list.items or {}) .. " shown " .. tostring(list:IsVisible()) .. " first " .. tostring(list.rows and list.rows[1] and list.rows[1].cells.act.btn.x and list.rows[1].cells.act.btn.x.r.key) .. " want " .. tostring(knownX.r.key))
-    local b = row.cells.act.btn
-    assert(b.label:GetText() == FT.L["+ Mass craft"], "known: + Mass craft")
-    b:GetScript("OnClick")(b, "LeftButton")
-    assert(FT.Queue.Count(knownX.r.key) == T.BatchOf(knownX), "in Mass craft, a day's batch")
-    -- the picked panel: what it takes for the batch
     T.Select(knownX.r.key)
     local d = T.pick
     assert(d.x == knownX and d.name:IsShown(), "picked on the right")
-    assert((d.for1:GetText() or ""):find(tostring(T.BatchOf(knownX)), 1, true), "for the batch: " .. tostring(d.for1:GetText()))
-    assert((d.add.label:GetText() or ""):find(FT.L["Mass craft"], 1, true), "Add N to Mass craft")
+    assert(d.howN:GetText() == tostring(T.BatchOf(knownX)), "how many: " .. tostring(d.howN:GetText()))
+    if knownX.perDay then assert((d.howWhy:GetText() or ""):find("of a day's sales", 1, true), "against what sells: " .. tostring(d.howWhy:GetText())) end
+    d.plus:GetScript("OnClick")(d.plus, "LeftButton")
+    assert(d.n == T.BatchOf(knownX) + 1 and (d.make.label:GetText() or ""):find(tostring(d.n), 1, true), "+ one: Make " .. tostring(d.n))
+    assert((d.add.label:GetText() or ""):find(FT.L["Mass craft"], 1, true), "+ Mass craft")
+    d.add:GetScript("OnClick")(d.add, "LeftButton")
+    assert(FT.Queue.Count(knownX.r.key) == d.n, "in Mass craft, how many it says")
     -- the cart: the batch, its profit, the shopping list for all
     T.ToggleCart(true)
     assert(#(T.cart.list.items or {}) == 1, "one batch in the cart")
@@ -9742,9 +9748,7 @@ step("craft 133", function()
     for i, x in ipairs(list.items or {}) do if x == unknownX then list:ScrollTo(i) end end
     list:Refresh()
     for _, r in ipairs(list.rows or {}) do
-      local b = r.cells and r.cells.act and r.cells.act.btn
-      if b and b.x == unknownX then
-        assert(not b:IsShown(), "unknown: no Mass craft button")
+      if r.item == unknownX then
         local learn = r.cells.name.learn
         if unknownX.learn then
           assert(learn:IsShown() and (learn:GetText() or ""):find(FT.L["Learn:"], 1, true), "where it's learned: " .. tostring(learn:GetText()))
@@ -10040,7 +10044,8 @@ step("hot right now", function()
   FT.Sales.Rate = function(id, ...) if id == best then return { sold = 50, perDay = 400, hours = 72, avgPrice = px } end return realR(id, ...) end
   -- (Update 135, Jay: bait) the rise is on what sold - the robot's trading price - not on a listing
   FT.Feed.Read = function(id, ...) if id == best then return { usual = px / 4, vwap = px } end return realRead(id, ...) end
-  if not (FT.Feed.House() or {}).t then FT.Feed.House().t = time() end
+  local realHouseT = FT.Feed.House().t
+  FT.Feed.House().t = time() -- (the robot's read: today's)
   local hot = function() local n = 0 for _ in pairs(FT.Hot.List()) do n = n + 1 end return n end
   -- (a read already under way finishes first: it keeps the table it started with)
   for _ = 1, 400 do if not FT.Hot.Busy() then break end mock.run(10, 0.05) end
@@ -10070,6 +10075,7 @@ step("hot right now", function()
   FT.Hot.Build(); for _ = 1, 400 do if not FT.Hot.Busy() then break end mock.run(10, 0.05) end
   assert(not FT.db.hot.seen[best], "a listing alone isn't a rise")
   FT.Hist.Typical, FT.Sales.Rate, FT.Feed.Read = realT, realR, realRead
+  FT.Feed.House().t = realHouseT
   FT.db.hot = nil
 end)
 -- (the standalone rewrite) the settings page is data: every row a known setting with a saved default, every

@@ -56,7 +56,7 @@ local function Go(p)
         if p.item then
             FT.OpenItem(p.item)
         elseif p.group then
-            FT.ShowSub(p.group, p.sub)
+            FT.ShowSub(p.group, p.sub, true) -- (Update 135: a place coming back - an open drops list stays)
             if p.sub == "make" then
                 local want = p.farm == "mats" and "mats" or "deals"
                 if FT.Tabs.signals.flipMode ~= want then FT.Tabs.signals.SetFlipMode(want) end
