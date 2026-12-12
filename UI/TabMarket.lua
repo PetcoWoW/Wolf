@@ -1981,6 +1981,20 @@ function T.Focus(id)
     T.Select(id)
 end
 
+-- (Update 135, Jay's Today picture: "Open in Market ›") a group from Today: the list filtered to its category and
+-- subcategory (a group's key is the two of them: class * 100 + sub), its chip in the header to clear it
+function T.OpenGroup(g)
+    if not g then return end
+    if not page then FT.Show("market") end
+    FromEverything()
+    state.search, state.only, state.onlySearch, state.focusFor = "", nil, nil, nil
+    if T.searchBox then T.searchBox:SetValue("") end
+    state.cls, state.sub = math.floor(g / 100), g % 100
+    if T.clsDD then T.clsDD:SetValue(state.cls) end
+    T.MirrorHeader()
+    T.RefreshList()
+end
+
 -- (Update 77) the header's box shows what the list is filtered by (its x clears it), and typing there filters it
 function T.MirrorHeader()
     local box = FT.MainRefs and FT.MainRefs.search

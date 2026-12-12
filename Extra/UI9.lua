@@ -326,17 +326,6 @@ function T.WeekLine()
     return string.format(L["%d of %d made money"], r.right, n)
 end
 
--- "My sell calls: 8 of 10 right in two weeks" (nil: under 3 graded)
-function T.KindLine(kind)
-    local r = T.Record(14)
-    local bk = r.byKind[kind]
-    if not bk or bk.n < 3 then return nil end
-    local word = kind == "SELL" and L["My sell calls"] or kind == "BUY" and L["My buy calls"] or L["My craft calls"]
-    return string.format(L["%s: %d of %d right in two weeks"], word, bk.right, bk.n)
-end
-
-
--- a move's hover: the four answers - what, why, how sure (and the proof), the worst case - and the record on its kind
 -- (Update 109, "does it sell at that price?") the proof under a sell price, from the robot's sales by price band:
 -- "31 of 40 sold at 4g 80s or more this week". Few of them that high: said plainly ("only 2 of 40 sold that high").
 -- nil: the feed doesn't know (under 3 sales in the week, or the robot's feed from before)
@@ -360,54 +349,6 @@ local function SellPrice(id)
     if v == "SELL" then return b.act elseif v == "HOLD" then return b.sellAt end
 end
 T.SellPrice = SellPrice
-
-function T.CallTip(owner, x)
-    if x.id then UI.TipItem(owner, x.id) else GameTooltip:SetOwner(owner, "ANCHOR_RIGHT") end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(L["What I'd do"], 0.6, 0.64, 0.7)
-    UI.TipWords((x.what or "") .. ((x.gold and x.gold ~= "") and ("  ·  " .. x.gold) or ""), true)
-    local why = x.tip and x.tip:gsub("%s*Click:.*$", "")
-    if why and why ~= "" then
-        GameTooltip:AddLine(L["Why"], 0.6, 0.64, 0.7)
-        UI.TipWords(why, true)
-    end
-    if x.sure or x.id then
-        GameTooltip:AddLine(L["How sure"], 0.6, 0.64, 0.7)
-        local proof = x.id and T.Proof(x.id, x.id and FT.Call(x.id)) or {}
-        local line = (x.sure and x.sure ~= false) and x.sure or ""
-        local sells = x.id and FT.Sales and FT.Sales.Rate and FT.Sales.Rate(x.id)
-        local sp = x.id and SellPrice(x.id)
-        local at = sp and FT.SellsAtLine(x.id, sp)
-        if at then
-            line = line .. (line ~= "" and ":  " or "") .. at
-        elseif sells and sells.perDay and sells.perDay >= 1 then
-            line = line .. (line ~= "" and ":  " or "") .. string.format(L["about %s sell a day"], FT.Num(math.floor(sells.perDay + 0.5)))
-        elseif proof[1] then
-            line = line .. (line ~= "" and ":  " or "") .. proof[1]
-        end
-        UI.TipWords(line, true)
-    end
-    GameTooltip:AddLine(L["Worst case"], 0.6, 0.64, 0.7)
-    local kind = KindOf(x)
-    if x.worst and x.worst > 0 then
-        UI.TipWords(string.format(L["You lose %s"], FT.Money(math.floor(x.worst), "short")), true)
-    elseif kind == "SELL" then
-        UI.TipWords(L["If it doesn't sell, it comes back: you lose only the deposit."], true)
-    elseif kind == "CRAFT" then
-        UI.TipWords(L["The materials are worth about the same as what they make: little to lose."], true)
-    else
-        UI.TipWords(L["Small: it's sized to your gold, and never below your floor."], true)
-    end
-    local rec = kind and T.KindLine(kind)
-    if rec then GameTooltip:AddLine(" "); GameTooltip:AddLine(rec, 0.85, 0.75, 0.45, true) end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddLine(L["Click: its card"], 0.58, 0.55, 0.5)
-    GameTooltip:Show()
-end
-
-function T.ShowCall(x)
-    if x and x.id then FT.PeekItem(x.id) end
-end
 
 -- "How my calls did": every call Today showed this week, graded, what you did with it, misses included
 local recordWin

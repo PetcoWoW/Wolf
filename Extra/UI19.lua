@@ -11,13 +11,17 @@ local L = FT.L
 local T = FT.Tabs and FT.Tabs.today
 if not T then return end
 
-local ROWS, MOVES = 3, 2
 local STATE = {
     falling = { "FALLING", "down" }, watching = { "WATCH", "orange" }, settling = { "SETTLED", "up" }, quiet = { "STEADY", "dim" },
+    rising = { "RISING", "up" }, -- (Update 135, Jay: "rising tag would be good") a group 15%+ up on the day
 }
-local KIND = { WARN = { "FALLING", "down" }, READY = { "READY", "purple" }, CRAFT = { "CRAFT", "purple" }, SELL = { "SELL", "up" },
-    BUY = { "BUY", "up" }, FLIP = { "BUY", "up" }, FARM = { "FARM", "orange" }, HOLD = { "HOLD", "dim" }, KEEP = { "KEEP", "dim" } }
-local RANGES = { "1D", "1W", "1M" }
+-- what a group shows: the robot's state, but a group that climbed 15%+ in a day says so
+local function Shown(m, ch)
+    if not m then return "quiet" end
+    if m.state ~= "falling" and m.state ~= "watching" and (ch or m.change or 0) >= 0.15 then return "rising" end
+    return m.state
+end
+local RANGES = { "1D", "1W" } -- (Update 135, Jay: "1 month is kind of pointless... you can remove it")
 
 local function Pct(v)
     if not v then return "" end
@@ -28,6 +32,7 @@ end
 local function ChangeColor(state, ch)
     if state == "falling" then return "down" end
     if state == "watching" then return "orange" end
+    if state == "rising" then return "up" end
     if ch and ch <= -0.03 then return "down" elseif ch and ch >= 0.03 then return "up" end
     return "dim"
 end
@@ -252,88 +257,54 @@ end
 ---------------------------------------------------------------------------
 -- Right now, with your moves inside it
 ---------------------------------------------------------------------------
-local function MoveRow(parent)
-    local m = CreateFrame("Button", nil, parent)
-    m:SetHeight(UI.RowH(52))
-    m.sep = UI.HLine(m, "line", 0.7)
-    m.sep:SetPoint("TOPLEFT", 0, 0)
-    m.sep:SetPoint("TOPRIGHT", 0, 0)
-    m.hl = UI.RoundTex(m, "BACKGROUND", "bg2", 0)
-    m.hl:SetAllPoints()
-    m.chip = Chip(m, 78)
-    m.chip:SetPoint("LEFT", 0, 0)
-    m.icon = UI.Icon(m, 30)
-    m.icon:SetPoint("LEFT", 92, 0)
-    m.go = UI.Button(m, L["Show me"], 96, 26, "default", function() m:Do() end)
-    m.go:SetPoint("RIGHT", 0, 0)
-    m.value = Coins(m, 15, "up", "RIGHT")
-    m.value:SetPoint("TOPRIGHT", m.go, "TOPLEFT", -16, 2)
-    m.meta = UI.Text(m, 10, "dim", "RIGHT")
-    m.meta:SetPoint("TOPRIGHT", m.go, "BOTTOMLEFT", -16, 2)
-    m.meta:SetWidth(150)
-    m.title = UI.Text(m, 14, "text")
-    m.title:SetPoint("TOPLEFT", m.icon, "TOPRIGHT", 12, 1)
-    m.title:SetPoint("RIGHT", m, "RIGHT", -290, 0)
-    m.line = UI.Text(m, 11, "muted")
-    m.line:SetPoint("TOPLEFT", m.title, "BOTTOMLEFT", 0, -4)
-    m.line:SetPoint("RIGHT", m, "RIGHT", -290, 0)
-    for _, t in ipairs({ m.title, m.line }) do if t.SetWordWrap then t:SetWordWrap(false) end end
-    function m:Do()
-        local x = self.move
-        if not x then return end
-        if FT.Trust and FT.Trust.Took then FT.Trust.Took(x) end
-        if x.click then return x.click() end
-        if x.id and not UI.ItemClick(x.id) then
-            if FT.Trust and FT.Trust.ShowCall and not x.case then FT.Trust.ShowCall(x) else FT.PeekItem(x.id) end
+-- (Update 135, Jay's signed picture) Right now: the big three pinned (Herbs, Leather, Metal & Stone), the groups moving
+-- most under them (yours marked), the chart of the one picked; then the news where Your moves was
+local BIG = { 709, 706, 707 }
+-- (their names when the robot has nothing on one yet: the game's own subcategory names)
+local BIG_NAME = { [709] = L["Herb"], [706] = L["Leather"], [707] = L["Metal & Stone"] }
+local MOVERS = 3
+local function GroupRow(parent)
+    local r = CreateFrame("Button", nil, parent)
+    r:SetHeight(28)
+    r.bg = UI.RoundTex(r, "BACKGROUND", "accent", 0)
+    r.bg:SetAllPoints()
+    r.edge = UI.Border(r, "line")
+    r.chip = Chip(r, 70)
+    r.chip:SetPoint("LEFT", 6, 0)
+    r.go = UI.Text(r, 12, "dim", "RIGHT")
+    r.go:SetPoint("RIGHT", -6, 0)
+    r.go:SetText("›")
+    r.pct = UI.Text(r, 13, "dim", "RIGHT")
+    r.pct:SetPoint("RIGHT", r.go, "LEFT", -8, 0)
+    r.pct:SetWidth(46)
+    r.spark = UI.GlowChart(r, { compact = true })
+    r.spark.canvas:SetSize(84, 20)
+    r.spark.canvas:SetPoint("RIGHT", r.pct, "LEFT", -8, 0)
+    r.hold = UI.Text(r, 10, "accent")
+    r.name = UI.Text(r, 13, "text")
+    r.name:SetPoint("LEFT", r.chip, "RIGHT", 10, 0)
+    if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+    r.hold:SetPoint("LEFT", r.name, "RIGHT", 8, 0)
+    r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    r:SetScript("OnClick", function(self, button)
+        if not self.key then return end
+        -- (the signed picture) a click charts it here; the › opens it in Market
+        if button == "RightButton" or (self.goHit and self.go:IsMouseOver()) then
+            if FT.Tabs.market and FT.Tabs.market.OpenGroup then FT.Show("market"); FT.Tabs.market.OpenGroup(self.key) end
+            return
         end
-    end
-    m:SetScript("OnClick", function(self) self:Do() end)
-    m:SetScript("OnEnter", function(self)
-        UI.SetTexColor(self.hl, "bg2", 0.6)
-        local x = self.move
-        if not x then return end
-        -- the whole case on hover: every reason, the proof (the old row's long line lives here now)
-        if FT.Trust and FT.Trust.CallTip and not x.case then return FT.Trust.CallTip(self, x) end
-        if x.id then UI.TipItem(self, x.id) else GameTooltip:SetOwner(self, "ANCHOR_RIGHT") end
-        if x.what and x.what ~= "" then GameTooltip:AddLine(" "); UI.TipWords(x.what, true) end
-        GameTooltip:Show()
+        T.heroKey = self.key; T.FillRightNow()
     end)
-    m:SetScript("OnLeave", function(self) UI.SetTexColor(self.hl, "bg2", 0); GameTooltip:Hide() end)
-    function m:Fill(x)
-        self.move = x
-        local k = KIND[x.best and x.best.kind or ""] or { x.label or x.tag or "MOVE", "accent" }
-        self.chip:Paint(k[1], k[2])
-        if x.id then self.icon:SetItem(x.id) elseif x.icon then self.icon:SetIcon(x.icon) end
-        self.icon:SetShown(x.id ~= nil or x.icon ~= nil)
-        local head = tostring(x.head or x.name or (x.id and FT.Name(x.id)) or ""):gsub("|H.-|h", ""):gsub("|h", "")
-        UI.FitBits(self.title, head)
-        local line = x.short or tostring(x.what or ""):match("^[^.]+") or ""
-        UI.FitBits(self.line, line)
-        local bits = {}
-        if x.warn then
-            self.value:Show()
-            self.value:Set(x.worth or x.raw or 0, "", "", "up")
-            bits[1] = L["worth now"]
-        else
-            local raw = x.raw or (type(x.amount) == "number" and x.amount) or nil
-            self.value:SetShown(raw ~= nil and raw > 0)
-            if raw then self.value:Set(raw, "+", "", "up") end
-            local mins = T.Minutes and T.Minutes(x)
-            if mins then bits[#bits + 1] = mins end
-        end
-        if x.sure and x.sure ~= "" then bits[#bits + 1] = x.sure end
-        self.meta:SetText(table.concat(bits, "  ·  "))
-        self.go:SetLabel(x.go or L["Show me"])
-        self.go:SetActive(x.best and x.best.kind == "READY" or false)
-    end
-    return m
+    r.goHit = true
+    return r
 end
 
 function T.BuildPage(p)
     BuildMoney(p)
     local box = UI.Panel(p, "bg1", "line")
     box:SetPoint("TOPLEFT", T.own, "BOTTOMLEFT", 0, -10)
-    box:SetPoint("BOTTOMRIGHT", -12, 12)
+    box:SetPoint("RIGHT", -12, 0)
+    box:SetHeight(UI.RowH(300))
     T.rightNow = box
     box.label = UI.Text(box, 11, "muted")
     box.label:SetPoint("TOPLEFT", 18, -12)
@@ -352,6 +323,10 @@ function T.BuildPage(p)
     hero.name:SetPoint("LEFT", hero.chip, "RIGHT", 12, 0)
     hero.change = UI.Text(hero, 14, "down")
     hero.change:SetPoint("LEFT", hero.name, "RIGHT", 10, 0)
+    hero.market = UI.Button(hero, L["Open in Market ›"], 120, 20, "ghost", function()
+        if T.heroKey and FT.Tabs.market and FT.Tabs.market.OpenGroup then FT.Show("market"); FT.Tabs.market.OpenGroup(T.heroKey) end
+    end)
+    hero.market:SetPoint("TOPRIGHT", 0, 0)
     hero.ranges = {}
     for i = #RANGES, 1, -1 do
         local r = RANGES[i]
@@ -363,7 +338,7 @@ function T.BuildPage(p)
         b.text = UI.Text(b, 10, "dim", "CENTER")
         b.text:SetPoint("CENTER")
         b.text:SetText(r)
-        if i == #RANGES then b:SetPoint("TOPRIGHT", 0, 0) else b:SetPoint("RIGHT", hero.ranges[i + 1], "LEFT", -4, 0) end
+        if i == #RANGES then b:SetPoint("RIGHT", hero.market, "LEFT", -10, 0) else b:SetPoint("RIGHT", hero.ranges[i + 1], "LEFT", -4, 0) end
         b:SetScript("OnClick", function() T.heroRange = r; T.FillRightNow() end)
         hero.ranges[i] = b
     end
@@ -372,75 +347,26 @@ function T.BuildPage(p)
     hero.chart.canvas:SetPoint("BOTTOMRIGHT", 0, 18)
     hero.legend = UI.Text(hero, 10, "dim")
     hero.legend:SetPoint("BOTTOMLEFT", 0, 2)
-    hero.legend:SetText(FT.C("accent", "—") .. " " .. L["group price"] .. "    " .. FT.C("purple", "- -") .. " " .. L["usual"] .. "    " .. FT.C("blue", "▮") .. " " .. L["sold"])
     hero.empty = UI.Text(hero, 12, "muted", "CENTER")
     hero.empty:SetPoint("CENTER", hero.chart.canvas, "CENTER")
     hero.empty:SetText(L["The group lines come with the next price file."])
 
-    -- the right: three groups on one scale, then the news
+    -- the right: the big three, then the groups moving most
     local side = CreateFrame("Frame", nil, box)
     box.side = side
+    side.bigLabel = UI.Text(side, 10, "dim")
+    side.bigLabel:SetPoint("TOPLEFT", 0, 0)
+    side.bigLabel:SetText(L["THE BIG THREE"])
+    side.moveLabel = UI.Text(side, 10, "dim")
+    side.moveLabel:SetText(L["MOVING MOST TODAY"])
     side.hint = UI.Text(side, 10, "dim")
-    side.hint:SetPoint("TOPLEFT", 0, 0)
-    side.hint:SetText(L["Tap a group to chart it"])
+    side.hint:SetText(L["Click a group: its chart here  ·  › opens it in Market"])
     side.rows = {}
-    for i = 1, ROWS do
-        local r = CreateFrame("Button", nil, side)
-        r:SetHeight(32)
-        r.bg = UI.RoundTex(r, "BACKGROUND", "accent", 0)
-        r.bg:SetAllPoints()
-        r.edge = UI.Border(r, "line")
-        r.chip = Chip(r, 74)
-        r.chip:SetPoint("LEFT", 8, 0)
-        r.pct = UI.Text(r, 13, "dim", "RIGHT")
-        r.pct:SetPoint("RIGHT", -8, 0)
-        r.pct:SetWidth(46)
-        r.spark = UI.GlowChart(r, { compact = true })
-        r.spark.canvas:SetSize(90, 22)
-        r.spark.canvas:SetPoint("RIGHT", r.pct, "LEFT", -8, 0)
-        r.name = UI.Text(r, 13, "text")
-        r.name:SetPoint("LEFT", r.chip, "RIGHT", 10, 0)
-        r.name:SetPoint("RIGHT", r.spark.canvas, "LEFT", -6, 0)
-        if r.name.SetWordWrap then r.name:SetWordWrap(false) end
-        r:SetScript("OnClick", function(self) if self.key then T.heroKey = self.key; T.FillRightNow() end end)
-        side.rows[i] = r
-    end
-    local card = CreateFrame("Button", nil, side)
-    side.news = card
-    UI.Fill(card, "bg0", 0.6)
-    UI.Border(card, "line")
-    card.tag = Chip(card, 46)
-    card.tag:Paint("NEWS", "accent")
-    card.tag:SetPoint("TOPLEFT", 10, -10)
-    card.head = UI.Text(card, 12, "text")
-    card.head:SetPoint("TOPLEFT", card.tag, "TOPRIGHT", 10, 1)
-    card.head:SetPoint("RIGHT", -10, 0)
-    card.head:SetJustifyV("TOP")
-    if card.head.SetWordWrap then card.head:SetWordWrap(true) end
-    if card.head.SetMaxLines then card.head:SetMaxLines(2) end
-    card.means = UI.Text(card, 11, "muted")
-    card.means:SetPoint("BOTTOMLEFT", 10, 9)
-    card.means:SetPoint("RIGHT", -10, 0)
-    if card.means.SetWordWrap then card.means:SetWordWrap(true) end
-    if card.means.SetMaxLines then card.means:SetMaxLines(2) end
-    card:SetScript("OnClick", function(self)
-        local e = self.e
-        if e and e.url and FT.ShowLink then FT.ShowLink(T.Headline and T.Headline(e) or e.text or "", e.text or "", e.url) end
-    end)
-
-    -- your moves, inside the panel
-    box.movesLabel = UI.Text(box, 11, "muted")
-    box.movesLabel:SetText(L["YOUR MOVES"])
-    T.moveRows = {}
-    for i = 1, MOVES do T.moveRows[i] = MoveRow(box) end
-    box.quiet = UI.Text(box, 12, "dim")
-    box.quiet:SetText(L["No move worth making right now."])
+    for i = 1, #BIG + MOVERS do side.rows[i] = GroupRow(side) end
 
     UI.OnSize(box, function(self, w, h)
-        local rowH = UI.RowH(52)
-        local movesH = 22 + MOVES * (rowH + 4)
-        local topH = math.max(120, h - 36 - movesH - 18)
-        local heroW = math.floor((w - 36 - 22) * 0.6)
+        local heroW = math.floor((w - 36 - 22) * 0.57)
+        local topH = h - 34 - 14
         hero:ClearAllPoints()
         hero:SetPoint("TOPLEFT", 18, -34)
         hero:SetSize(heroW, topH)
@@ -448,26 +374,23 @@ function T.BuildPage(p)
         side:SetPoint("TOPLEFT", hero, "TOPRIGHT", 22, 0)
         side:SetPoint("RIGHT", -18, 0)
         side:SetHeight(topH)
+        local y = -16
         for i, r in ipairs(side.rows) do
+            if i == #BIG + 1 then
+                side.moveLabel:ClearAllPoints()
+                side.moveLabel:SetPoint("TOPLEFT", side, "TOPLEFT", 0, y - 8)
+                y = y - 24
+            end
             r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -(18 + (i - 1) * 38))
+            r:SetPoint("TOPLEFT", side, "TOPLEFT", 0, y)
             r:SetPoint("RIGHT", side, "RIGHT", 0, 0)
+            y = y - 32
         end
-        card:ClearAllPoints()
-        card:SetPoint("TOPLEFT", side, "TOPLEFT", 0, -(18 + ROWS * 38 + 8))
-        card:SetPoint("RIGHT", side, "RIGHT", 0, 0)
-        card:SetHeight(UI.RowH(70))
-        self.movesLabel:ClearAllPoints()
-        self.movesLabel:SetPoint("TOPLEFT", hero, "BOTTOMLEFT", 0, -14)
-        for i, m in ipairs(T.moveRows) do
-            m:ClearAllPoints()
-            m:SetPoint("TOPLEFT", self, "TOPLEFT", 18, -(34 + topH + 14 + 18 + (i - 1) * (rowH + 4)))
-            m:SetPoint("RIGHT", self, "RIGHT", -18, 0)
-        end
-        self.quiet:ClearAllPoints()
-        self.quiet:SetPoint("TOPLEFT", self.movesLabel, "BOTTOMLEFT", 0, -12)
+        side.hint:ClearAllPoints()
+        side.hint:SetPoint("TOPLEFT", side, "TOPLEFT", 0, y - 6)
         FT.Debounce("todayRightNow", 0.05, function() if T.FillRightNow then T.FillRightNow() end end)
     end)
+    T.BuildNews(p, box)
 end
 
 -- the newest price anyone saw (yours, a Wolf's, the feed's)
@@ -518,11 +441,90 @@ local function Since(sec)
     return h == 1 and L["in an hour"] or string.format(L["in %d hours"], h)
 end
 
+-- the groups on the right: the big three (always, in their order), then the three others that moved most today.
+-- (Update 135) "today" is one number everywhere - the 1D line's own change over its last 24 hours, so the rows, the
+-- title and the chart agree (Jay saw them disagree). Working out a group's line is heavy, so the movers' are worked
+-- out one group a frame after the page opens (the page opens on what's known; the order settles a moment later).
+-- Moving most: trade goods and consumables (class 7 and 0) - what Wolf's reads were tested on, and armour's
+-- "Leather" isn't the leather market.
+local dayOf, dayAt, queue, working = {}, nil, {}, false
+local function DayOf(m)
+    local v = dayOf[m.key]
+    if v ~= nil then return v or nil end
+    return nil
+end
+T.DayOf = function(key) local v = dayOf[key]; return v or nil end
+local function Work()
+    local E = FT.Engine
+    local k = table.remove(queue, 1)
+    if not k then
+        working = false
+        if T.FillRightNow then T.FillRightNow() end
+        return
+    end
+    local sr = E and E.Series and E.Series(k, "1D")
+    dayOf[k] = (sr and sr.day) or false
+    C_Timer.After(0.03, Work)
+end
+function T.Groups()
+    local E = FT.Engine
+    local all = E and E.Movers and E.Movers() or {}
+    local h = FT.Feed and FT.Feed.House and FT.Feed.House()
+    local stamp = (h and h.t or 0) .. ":" .. #all
+    if stamp ~= dayAt then wipe(dayOf); wipe(queue); dayAt = stamp end
+    local byKey, big, rest = {}, {}, {}
+    for _, m in ipairs(all) do byKey[m.key] = m end
+    for _, k in ipairs(BIG) do big[#big + 1] = byKey[k] or { key = k, name = BIG_NAME[k], state = "quiet", missing = true } end
+    local isBig = {}
+    for _, k in ipairs(BIG) do isBig[k] = true end
+    local todo = false
+    for _, m in ipairs(all) do
+        local cls = math.floor(m.key / 100)
+        if not isBig[m.key] and (cls == 0 or cls == 7) and m.change then
+            rest[#rest + 1] = m
+            if dayOf[m.key] == nil then
+                local queued = false
+                for _, q in ipairs(queue) do if q == m.key then queued = true end end
+                if not queued then queue[#queue + 1] = m.key end
+                todo = true
+            end
+        end
+    end
+    if todo and not working then working = true; C_Timer.After(0.03, Work) end
+    local function Ch(m) return DayOf(m) or m.change or 0 end
+    table.sort(rest, function(a, b) return math.abs(Ch(a)) > math.abs(Ch(b)) end)
+    for i = #rest, MOVERS + 1, -1 do rest[i] = nil end
+    return big, rest
+end
+
+-- how many of a group's items you hold (your holdings, by the engine's groups)
+local function Held()
+    local E, out = FT.Engine, {}
+    if not (E and E.Group and FT.Port and FT.Port.Holdings) then return out end
+    for id, h in pairs(FT.Port.Holdings()) do
+        local g = E.Group(id)
+        if g and (h.total or 0) > 0 then out[g] = (out[g] or 0) + h.total end
+    end
+    return out
+end
+T.Held = Held
+
+-- a series with no week of its own (every day at its usual, a flat line): no line drawn, a word instead
+local function Flat(s)
+    if not s then return true end
+    local lo, hi, k = nil, nil, 0
+    for i = 1, s.n or 0 do
+        local v = s.values[i]
+        if v then k = k + 1; lo = lo and math.min(lo, v) or v; hi = hi and math.max(hi, v) or v end
+    end
+    return k < 2 or (hi - lo) < 0.002
+end
+
 function T.FillRightNow()
     local box = T.rightNow
     if not (box and box:IsVisible()) then return end
     local E = FT.Engine
-    local movers = E and E.Movers and E.Movers(ROWS) or {}
+    local big, rest = T.Groups()
     local n = FT.Net and FT.Net.WolfsHere and FT.Net.WolfsHere() or 1
     local onChan = FT.Net and FT.Net.ChanID and FT.Net.ChanID()
     local t = Fresh()
@@ -533,9 +535,22 @@ function T.FillRightNow()
     UI.SetTexColor(box.netDot, onChan and "up" or "dim", 1)
     box.netDot:SetShown(#bits > 0)
 
+    -- the chart: the one picked, else the big three's biggest mover
+    local shown = {}
+    for _, m in ipairs(big) do shown[#shown + 1] = m end
+    for _, m in ipairs(rest) do shown[#shown + 1] = m end
     local pick
-    for _, m in ipairs(movers) do if m.key == T.heroKey then pick = m end end
-    pick = pick or movers[1]
+    for _, m in ipairs(shown) do if m.key == T.heroKey and not m.missing then pick = m end end
+    if not pick then
+        local most
+        for _, m in ipairs(big) do
+            if not m.missing then
+                local sr = E.Series(m.key, "1D")
+                local ch = math.abs((sr and sr.day) or m.change or 0)
+                if not most or ch > most then pick, most = m, ch end
+            end
+        end
+    end
     T.heroKey = pick and pick.key or nil
     local range = T.heroRange or "1D"
     local hero = box.hero
@@ -544,45 +559,41 @@ function T.FillRightNow()
         UI.SetTexColor(b.bg, on and "accent" or "bg2", on and 0.22 or 1)
         UI.SetTextColor(b.text, on and "accent" or "dim")
     end
+    hero.legend:SetText(FT.C("accent", "—") .. " " .. L["group price"] .. "    " .. FT.C("purple", "- -") .. " " .. L["normal"] .. "    "
+        .. "|cff6f8fd0▮|r " .. (range == "1D" and L["sold an hour"] or L["sold a day"]))
     if pick then
-        hero.chip:Set(pick.state)
-        hero.chip:Show()
-        hero.name:SetText(pick.name or "")
         local raw = E.Series(pick.key, range)
-        local s = Smooth(raw)
+        local sm = Smooth(raw)
         local d1 = E.Series(pick.key, "1D")
         local ch = (d1 and d1.day) or pick.change
+        local st = Shown(pick, ch)
+        hero.chip:Set(st)
+        hero.chip:Show()
+        hero.name:SetText(pick.name or "")
         local headline = Pct(ch) .. " " .. L["today"]
         local turnText
-        -- falling: how far since the fall began, and over how long ("−18% in 9 hours"); the mark says when, and how much
-        -- listings grew when they did
         if d1 and d1.turn and d1.values[d1.turn] and d1.times[d1.turn] then
             local lastV, lastT
             for i = d1.n, 1, -1 do if d1.values[i] then lastV, lastT = d1.values[i], d1.times[i] break end end
             if lastV and lastT then
                 headline = Pct(lastV / d1.values[d1.turn] - 1) .. " " .. Since(lastT - d1.times[d1.turn])
-                -- (the turn is the last point at its level: the fall shows from the next hour)
                 local at = (T.Clock and T.Clock(d1.times[math.min(d1.n, d1.turn + 1)] or d1.times[d1.turn])) or ""
                 local up = pick.l24 and pick.l24 >= 1.15 and math.floor((pick.l24 - 1) * 100 + 0.5)
                 turnText = up and string.format(L["listings up %d%%  ·  %s"], up, at) or string.format(L["fell from %s"], at)
             end
         end
         hero.change:SetText(headline)
-        UI.SetTextColor(hero.change, ChangeColor(pick.state, ch))
-        local ok = s and s.n and s.n >= 2
-        if ok then
-            local any = 0
-            for i = 1, s.n do if s.values[i] then any = any + 1 end end
-            ok = any >= 2
-        end
-        if ok then
-            hero.chart:SetData({ values = s.values, n = s.n, times = s.times, sold = s.sold, usual = 1,
-                turn = range == "1D" and s.turn or nil, turnText = range == "1D" and turnText or nil,
-                fmt = function(v) return Pct(v - 1) end, timeFmt = TimeFmt, range = range, nowWord = L["now"],
+        UI.SetTextColor(hero.change, ChangeColor(st, ch))
+        if sm and not Flat(sm) then
+            -- (Update 135, Jay's pick) the line's end says it's against the usual: the title is the day's change
+            hero.chart:SetData({ values = sm.values, n = sm.n, times = sm.times, sold = sm.sold, usual = 1,
+                turn = range == "1D" and sm.turn or nil, turnText = range == "1D" and turnText or nil,
+                fmt = function(v) return Pct(v - 1) end, endWord = L["vs normal"], usualWord = L["normal"], timeFmt = TimeFmt, range = range, nowWord = L["now"],
                 name = pick.name, soldUnit = range == "1D" and L["an hour"] or L["a day"] })
             hero.empty:Hide()
         else
             hero.chart:Clear()
+            hero.empty:SetText(range == "1W" and L["No week of prices for this group yet."] or L["The group lines come with the next price file."])
             hero.empty:Show()
         end
     else
@@ -593,29 +604,34 @@ function T.FillRightNow()
         hero.empty:Show()
     end
 
-    -- three groups, one scale: a group's 2% wiggle looks small beside another's 25% fall
+    -- the rows: the big three, then the movers - each its own day on one shared scale
+    local held = Held()
     local lines, lo, hi = {}, nil, nil
-    for i = 1, ROWS do
-        local m = movers[i]
-        local s = m and Smooth(E.Series(m.key, "1D"))
-        lines[i] = s
-        for j = 1, s and s.n or 0 do
-            local v = s.values[j]
+    for i, m in ipairs(shown) do
+        local sr = not m.missing and Smooth(E.Series(m.key, "1D")) or nil
+        lines[i] = sr
+        for j = 1, sr and sr.n or 0 do
+            local v = sr.values[j]
             if v then lo = lo and math.min(lo, v) or v; hi = hi and math.max(hi, v) or v end
         end
     end
     if lo then local pad = math.max(0.01, (hi - lo) * 0.1); lo, hi = lo - pad, hi + pad end
     for i, r in ipairs(box.side.rows) do
-        local m = movers[i]
-        r.key = m and m.key or nil
+        local m = shown[i]
+        r.key = m and not m.missing and m.key or nil
         if m then
-            r.chip:Set(m.state)
+            local sr = lines[i]
+            local ch = (sr and sr.day) or DayOf(m) or m.change
+            local st = Shown(m, ch)
+            r.chip:Set(st)
             r.name:SetText(m.name or "")
-            local s = lines[i]
-            local ch = (s and s.day) or m.change
-            r.pct:SetText(Pct(ch))
-            UI.SetTextColor(r.pct, ChangeColor(m.state, ch))
-            if s then r.spark:SetData({ values = s.values, n = s.n, lo = lo, hi = hi }) else r.spark:Clear() end
+            r.pct:SetText(m.missing and FT.C("dim", "—") or Pct(ch))
+            UI.SetTextColor(r.pct, ChangeColor(st, ch))
+            if sr then r.spark:SetData({ values = sr.values, n = sr.n, lo = lo, hi = hi }) else r.spark:Clear() end
+            local h = i > #BIG and held[m.key]
+            r.hold:SetText(h and string.format(L["you hold %s"], FT.Num(h)) or "")
+            local nameW = math.max(40, (r:GetWidth() or 300) - 70 - 16 - 84 - 46 - 30 - (h and (r.hold:GetStringWidth() + 10) or 0))
+            r.name:SetWidth(nameW)
             local sel = m.key == T.heroKey
             UI.SetTexColor(r.bg, "accent", sel and 0.08 or 0)
             r:SetBorderColor(sel and "line" or "bg1", sel and 1 or 0)
@@ -624,64 +640,352 @@ function T.FillRightNow()
             r:Hide()
         end
     end
-    box.side.hint:SetShown(#movers > 1)
-
-    -- the news card: the story that touches the charted group, else the newest this week
-    local story, first
-    for _, x in ipairs(T.NewsRows and T.NewsRows(7) or {}) do
-        first = first or x
-        for _, gk in ipairs(type(x.e.groups) == "table" and x.e.groups or {}) do
-            if pick and gk == pick.key then story = x break end
-        end
-        if story then break end
-    end
-    local card = box.side.news
-    local x = story or first
-    card.e = x and x.e or nil
-    if x then
-        local src = FT.Intel and FT.Intel.Source(x.e.src)
-        local ago = x.seen == FT.Day() and L["today"] or x.seen == FT.Day() - 1 and L["yesterday"] or string.format(L["%d days ago"], FT.Day() - x.seen)
-        card.head:SetText((T.Headline and T.Headline(x.e) or x.e.text or "") .. FT.C("dim", "  ·  " .. ((src and src.name) or "") .. ", " .. ago))
-        if story and pick and pick.state == "falling" then
-            card.means:SetText(FT.C("down", L["Not a dip: a new price."]) .. " " .. L["Crashes like this grind for a day or two."])
-        else
-            card.means:SetText("")
-        end
-    else
-        card.head:SetText(FT.C("dim", L["No news that moves prices this week."]))
-        card.means:SetText("")
-    end
-end
-
-function T.FillMoves2()
-    -- the brain's best moves first; room left: Wolf's other moves (a crate to fill, a listing to post) - as before
-    local moves = T.BestMoves and T.BestMoves(MOVES) or {}
-    local seen = {}
-    for _, x in ipairs(moves) do if x.id then seen[x.id] = true end end
-    for _, x in ipairs(T.Tonight and T.Tonight() or {}) do
-        if #moves >= MOVES then break end
-        if x.from ~= "cooldown" and not (x.id and seen[x.id]) then
-            moves[#moves + 1] = x
-            if x.id then seen[x.id] = true end
-        end
-    end
-    T.tonightMoves = moves
-    for i, m in ipairs(T.moveRows or {}) do
-        local x = moves[i]
-        if x then m:Fill(x); m:Show() else m:Hide() end
-    end
-    T.rightNow.quiet:SetShown(#moves == 0)
-    if FT.Trust and FT.Trust.Shown then
-        for _, x in ipairs(moves) do if not x.case then FT.Trust.Shown(x) end end
-    end
+    box.side.moveLabel:SetShown(#rest > 0)
+    T.FillNews()
 end
 
 function T.FillPage()
     T.FillMoneyLine()
-    T.FillMoves2()
     T.FillRightNow()
 end
 
 for _, ev in ipairs({ "FT_GROUPS_CHANGED", "FT_NET_CHANNEL", "FT_PRICES_CHANGED" }) do
     FT.On(ev, function() FT.Debounce("todayRightNow", 2, function() if T.FillRightNow then T.FillRightNow() end end) end)
+end
+
+---------------------------------------------------------------------------
+-- (Update 135, Jay's signed picture) the news, where Your moves was: only stories that moved a market. The one that
+-- moved it most leads - its groups as pills with today's change, what you hold in them beside it; a click opens it in
+-- place (each group before it and now, against usual; what you hold and Wolf's call; the story's link in a box,
+-- selected - Ctrl+C copies it, and the box says so). The others are a line each, newest first.
+---------------------------------------------------------------------------
+local OTHERS = 3
+local function Pill(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetHeight(18)
+    UI.Border(f, "line")
+    f.text = UI.Text(f, 11, "text")
+    f.text:SetPoint("LEFT", 6, 0)
+    function f:Set(word)
+        self.text:SetText(word)
+        self:SetWidth(math.ceil(self.text:GetStringWidth()) + 12)
+    end
+    return f
+end
+local function Pills(parent, n)
+    local t = {}
+    for i = 1, n do t[i] = Pill(parent) end
+    return t
+end
+local function LayPills(pills, anchor, words, x, y, rightAlign)
+    local prev
+    for i, p in ipairs(pills) do
+        local w = words[i]
+        p:SetShown(w ~= nil)
+        if w then
+            p:Set(w)
+            p:ClearAllPoints()
+            if rightAlign then
+                if prev then p:SetPoint("RIGHT", prev, "LEFT", -6, 0) else p:SetPoint("RIGHT", anchor, "RIGHT", x, y) end
+            else
+                if prev then p:SetPoint("LEFT", prev, "RIGHT", 6, 0) else p:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", x, y) end
+            end
+            prev = p
+        end
+    end
+end
+
+function T.BuildNews(p, above)
+    local box = UI.Panel(p, "bg1", "line")
+    box:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
+    box:SetPoint("BOTTOMRIGHT", -12, 12)
+    T.newsBox = box
+    box.label = UI.Text(box, 11, "muted")
+    box.label:SetPoint("TOPLEFT", 18, -12)
+    box.label:SetText(L["NEWS"])
+    box.hint = UI.Text(box, 10, "dim", "RIGHT")
+    box.hint:SetPoint("TOPRIGHT", -18, -12)
+    box.hint:SetText(L["stories that moved a market  ·  Wowhead, checked every 10 minutes"])
+    box.empty = UI.Text(box, 12, "dim")
+    box.empty:SetPoint("TOPLEFT", 18, -40)
+    box.empty:SetText(L["No story moved a market this week."])
+
+    local lead = CreateFrame("Button", nil, box)
+    box.lead = lead
+    lead:SetPoint("TOPLEFT", 18, -32)
+    lead:SetPoint("RIGHT", -18, 0)
+    lead.bg = UI.RoundTex(lead, "BACKGROUND", "accent", 0.06)
+    lead.bg:SetAllPoints()
+    lead.edge = UI.Border(lead, "line")
+    lead.tag = Chip(lead, 46)
+    lead.tag:Paint("NEWS", "accent")
+    lead.tag:SetPoint("TOPLEFT", 10, -10)
+    lead.ago = UI.Text(lead, 10, "dim")
+    lead.ago:SetPoint("LEFT", lead.tag, "RIGHT", 10, 0)
+    lead.close = UI.Button(lead, L["Close"], 60, 18, "ghost", function() T.newsOpen = false; T.FillNews() end)
+    lead.close:SetPoint("TOPRIGHT", -10, -8)
+    lead.head = UI.Text(lead, 14, "text")
+    lead.head:SetPoint("TOPLEFT", lead.tag, "BOTTOMLEFT", 0, -8)
+    lead.head:SetPoint("RIGHT", lead, "RIGHT", -290, 0)
+    lead.head:SetJustifyV("TOP")
+    if lead.head.SetWordWrap then lead.head:SetWordWrap(true) end
+    if lead.head.SetMaxLines then lead.head:SetMaxLines(2) end
+    lead.pills = Pills(lead, 4)
+    -- beside it: what you hold in it
+    lead.rule = UI.Tex(lead, "ARTWORK", "line", 1)
+    lead.rule:SetWidth(1)
+    lead.rule:SetPoint("TOPRIGHT", -270, -10)
+    lead.rule:SetPoint("BOTTOMRIGHT", -270, 10)
+    lead.holdLabel = UI.Text(lead, 10, "dim")
+    lead.holdLabel:SetPoint("TOPLEFT", lead, "TOPRIGHT", -256, -12)
+    lead.holdLabel:SetText(L["WHAT YOU HOLD IN IT"])
+    lead.hold = {}
+    for i = 1, 3 do
+        local t = UI.Text(lead, i == 1 and 13 or 11, i == 1 and "text" or "muted")
+        t:SetPoint("TOPLEFT", lead.holdLabel, "BOTTOMLEFT", 0, -6 - (i - 1) * 18)
+        t:SetPoint("RIGHT", lead, "RIGHT", -12, 0)
+        if t.SetWordWrap then t:SetWordWrap(false) end
+        lead.hold[i] = t
+    end
+    -- opened: each group before and now, and the link
+    lead.movedLabel = UI.Text(lead, 10, "dim")
+    lead.movedLabel:SetText(L["WHAT IT MOVED  ·  BEFORE IT → NOW, VS NORMAL"])
+    lead.moved = {}
+    for i = 1, 4 do
+        local t = UI.Text(lead, 12, "text")
+        if t.SetWordWrap then t:SetWordWrap(false) end
+        lead.moved[i] = t
+    end
+    lead.linkLabel = UI.Text(lead, 10, "dim")
+    lead.linkLabel:SetText(L["THE STORY"])
+    local link = CreateFrame("EditBox", nil, lead)
+    lead.link = link
+    link:SetHeight(UI.ControlH(22))
+    link:SetAutoFocus(false)
+    link:SetFont(UI.FONT, UI.Size(11), "")
+    link:SetTextColor(UI.RGB("text"))
+    link:SetTextInsets(6, 6, 0, 0)
+    UI.Fill(link, "bg2")
+    UI.Border(link, "accent", 0.7)
+    lead.copied = UI.Text(lead, 11, "up")
+    -- read only: whatever is typed, the link comes back, selected; Ctrl+C: said beside it (nothing in chat)
+    link:SetScript("OnTextChanged", function(self, typed)
+        if typed then self:SetText(self.url or ""); self:HighlightText() end
+    end)
+    link:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+    link:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    link:SetScript("OnKeyDown", function(self, key)
+        if key == "C" and IsControlKeyDown and IsControlKeyDown() then
+            T.newsCopied = self.url
+            C_Timer.After(0, function() lead.copied:SetText("✓ " .. L["Copied - paste it in your browser"]) end)
+        end
+    end)
+    lead:SetScript("OnClick", function()
+        T.newsOpen = not T.newsOpen
+        T.newsCopied = nil
+        T.FillNews()
+        if T.newsOpen and lead.link:IsShown() then lead.link:SetFocus(); lead.link:HighlightText() end
+    end)
+
+    box.rows = {}
+    for i = 1, OTHERS do
+        local r = CreateFrame("Button", nil, box)
+        r:SetHeight(26)
+        r.rule = UI.HLine(r, "line", 0.7)
+        r.rule:SetPoint("TOPLEFT", 0, 0)
+        r.rule:SetPoint("TOPRIGHT", 0, 0)
+        r.ago = UI.Text(r, 10, "dim")
+        r.ago:SetPoint("LEFT", 0, 0)
+        r.ago:SetWidth(64)
+        r.head = UI.Text(r, 12, "text")
+        r.head:SetPoint("LEFT", 70, 0)
+        if r.head.SetWordWrap then r.head:SetWordWrap(false) end
+        r.pills = Pills(r, 3)
+        r:SetScript("OnClick", function(self) if self.x then T.newsLead = self.x.e; T.newsOpen = true; T.FillNews() end end)
+        box.rows[i] = r
+    end
+end
+
+-- the stories this week that touched a group Wolf reads (by today's move, biggest first: that one leads)
+function T.BigStories()
+    local E = FT.Engine
+    local byKey = {}
+    for _, m in ipairs(E and E.Movers and E.Movers() or {}) do byKey[m.key] = m end
+    local out = {}
+    for _, x in ipairs(T.NewsRows and T.NewsRows(7) or {}) do
+        local moved, most = {}, 0
+        for _, gk in ipairs(type(x.e.groups) == "table" and x.e.groups or {}) do
+            local m = byKey[gk]
+            if m and m.change then moved[#moved + 1] = m; most = math.max(most, math.abs((T.DayOf(m.key)) or m.change)) end
+        end
+        if #moved > 0 then
+            table.sort(moved, function(a, b) return math.abs(a.change) > math.abs(b.change) end)
+            out[#out + 1] = { e = x.e, seen = x.seen, moved = moved, most = most }
+        end
+    end
+    return out
+end
+
+-- how long ago: from when it was posted (the news watcher stamps it, Update 135), else from the day it was seen.
+-- short: "12 min", "4 hr" (the lines); long: "3 hours ago" (the lead)
+local function Ago(x, short)
+    local at = tonumber(x.e.at)
+    local sec = at and (time() - at)
+    if sec and sec >= 0 and sec < 2 * 86400 then
+        if sec < 3600 then
+            local m = math.max(1, math.floor(sec / 60))
+            return short and string.format(L["%d min"], m) or string.format(L["%d min ago"], m)
+        end
+        local h = math.floor(sec / 3600)
+        if short then return string.format(L["%d hr"], h) end
+        return h == 1 and L["an hour ago"] or string.format(L["%d hours ago"], h)
+    end
+    local d = FT.Day() - (x.seen or FT.Day())
+    if d <= 0 then return L["today"] end
+    if d == 1 then return L["yesterday"] end
+    return string.format(short and L["%d days"] or L["%d days ago"], d)
+end
+local function DayChange(m)
+    local sr = FT.Engine.Series(m.key, "1D")
+    return (sr and sr.day) or m.change or 0, sr
+end
+local function PillWord(m)
+    local ch = DayChange(m)
+    return (m.name or "") .. "  " .. FT.C(ch >= 0.005 and "up" or (ch <= -0.005 and "down" or "dim"), Pct(ch))
+end
+
+function T.FillNews()
+    local box = T.newsBox
+    if not (box and box:IsVisible()) then return end
+    local stories = T.BigStories()
+    local lead
+    for _, x in ipairs(stories) do if T.newsLead and x.e == T.newsLead then lead = x end end
+    if not lead then
+        for _, x in ipairs(stories) do if not lead or x.most > lead.most then lead = x end end
+    end
+    box.empty:SetShown(lead == nil)
+    local L_ = box.lead
+    L_:SetShown(lead ~= nil)
+    for _, r in ipairs(box.rows) do r:Hide() end
+    if not lead then return end
+    local open = T.newsOpen and true or false
+    local src = FT.Intel and FT.Intel.Source and FT.Intel.Source(lead.e.src)
+    L_.ago:SetText(((src and src.name) or "") .. "  ·  " .. Ago(lead))
+    L_.head:SetText(lead.e.text or (T.Headline and T.Headline(lead.e)) or "")
+    local words = {}
+    for i = 1, math.min(4, #lead.moved) do words[i] = PillWord(lead.moved[i]) end
+    if open then words = {} end
+    LayPills(L_.pills, L_.head, words, 0, -8)
+    L_.close:SetShown(open)
+    -- what you hold in its groups: the biggest by worth
+    local E, P = FT.Engine, FT.Port
+    local best, bestV
+    local inGroup = {}
+    for _, m in ipairs(lead.moved) do inGroup[m.key] = m end
+    for id, h in pairs(P and P.Holdings and P.Holdings() or {}) do
+        local g = E and E.Group and E.Group(id)
+        if g and inGroup[g] and (h.total or 0) > 0 then
+            local v = (P.UnitValue and P.UnitValue(id) or 0) * h.total
+            if not bestV or v > bestV then best, bestV = { id = id, n = h.total, g = inGroup[g] }, v end
+        end
+    end
+    if best then
+        L_.hold[1]:SetText(FT.Num(best.n) .. " " .. (FT.Name(best.id) or "?"))
+        L_.hold[2]:SetText(L["worth"] .. " " .. FT.C("text", FT.Money(math.floor(bestV or 0), "short")) .. " " .. L["now"]
+            .. (open and "" or ("  ·  " .. PillWord(best.g) .. " " .. L["today"])))
+        local c = open and E and E.Call and E.Call(best.id)
+        if open then
+            L_.hold[3]:SetText(c and c.have and (L["Wolf:"] .. " " .. FT.C(c.verdict == "BUY" and "up" or (c.verdict == "WAIT" and "down" or "accent"), c.have)
+                .. ((c.short and c.short ~= "") and FT.C("muted", " - " .. c.short) or "")) or "")
+        else
+            L_.hold[3]:SetText(FT.C("accent", L["Click: the story, before → now, Wolf's call"]))
+        end
+    else
+        L_.hold[1]:SetText(FT.C("dim", L["Nothing of yours in it."]))
+        L_.hold[2]:SetText("")
+        L_.hold[3]:SetText(open and "" or FT.C("accent", L["Click: the story, before → now"]))
+    end
+    -- opened: before and now for each group, and the link
+    local movedShown = open and math.min(4, #lead.moved) or 0
+    L_.movedLabel:SetShown(open)
+    for i, t in ipairs(L_.moved) do
+        local m = i <= movedShown and lead.moved[i]
+        t:SetShown(m and true or false)
+        if m then
+            -- before: the line a day back; now: its end - both against normal; then the day's change (the same numbers the
+            -- rows and the chart show)
+            local ch, d1 = DayChange(m)
+            local before, now
+            if d1 and d1.n then
+                local li
+                for j = d1.n, 1, -1 do if d1.values[j] then now, li = d1.values[j], j break end end
+                if li then for j = li - 24, 1, -1 do if d1.values[j] then before = d1.values[j] break end end end
+            end
+            t:SetText((m.name or "") .. "   " .. (before and (FT.C("dim", Pct(before - 1)) .. FT.C("dim", "  →  ")) or "") .. (now and Pct(now - 1) or "")
+                .. "   " .. FT.C(ch >= 0 and "up" or "down", "(" .. Pct(ch) .. ")"))
+        end
+    end
+    local url = lead.e.url
+    L_.linkLabel:SetShown(open and url ~= nil)
+    L_.link:SetShown(open and url ~= nil)
+    L_.copied:SetShown(open and url ~= nil)
+    if open and url then
+        L_.link.url = url
+        L_.link:SetText(url)
+        L_.copied:SetText(T.newsCopied == url and ("✓ " .. L["Copied - paste it in your browser"]) or FT.C("dim", L["Ctrl+C to copy"]))
+    end
+    -- the lead's height: closed, its headline and pills; opened, the groups and the link under them
+    local y = -10 - 18 - 8 - (L_.head:GetStringHeight() or 16) - (open and 0 or (8 + 18))
+    L_.holdLabel:ClearAllPoints()
+    L_.holdLabel:SetPoint("TOPLEFT", L_, "TOPRIGHT", -256, open and (y - 10) or -12)
+    L_.rule:ClearAllPoints()
+    L_.rule:SetPoint("TOPRIGHT", L_, "TOPRIGHT", -270, open and (y - 10) or -10)
+    if open then
+        L_.movedLabel:ClearAllPoints()
+        L_.movedLabel:SetPoint("TOPLEFT", L_, "TOPLEFT", 10, y - 10)
+        for i = 1, movedShown do
+            L_.moved[i]:ClearAllPoints()
+            L_.moved[i]:SetPoint("TOPLEFT", L_.movedLabel, "BOTTOMLEFT", 0, -4 - (i - 1) * 17)
+            L_.moved[i]:SetPoint("RIGHT", L_, "RIGHT", -280, 0)
+        end
+        y = y - 10 - 14 - movedShown * 17
+        if url then
+            L_.linkLabel:ClearAllPoints()
+            L_.linkLabel:SetPoint("TOPLEFT", L_, "TOPLEFT", 10, y - 14)
+            L_.rule:SetPoint("BOTTOMRIGHT", L_, "TOPRIGHT", -270, y - 6)
+            L_.link:ClearAllPoints()
+            L_.link:SetPoint("LEFT", L_.linkLabel, "RIGHT", 10, 0)
+            L_.link:SetPoint("RIGHT", L_, "RIGHT", -240, 0)
+            L_.copied:ClearAllPoints()
+            L_.copied:SetPoint("LEFT", L_.link, "RIGHT", 10, 0)
+            L_.copied:SetPoint("RIGHT", L_, "RIGHT", -10, 0)
+            y = y - 14 - 22
+        end
+    end
+    local leadH = math.max(open and 120 or 76, -y + 10)
+    L_:SetHeight(leadH)
+    if not (open and url) then L_.rule:SetPoint("BOTTOMRIGHT", L_, "BOTTOMRIGHT", -270, 10) end
+    -- the other stories, a line each, newest first (as many as fit)
+    local others = {}
+    for _, x in ipairs(stories) do if x ~= lead then others[#others + 1] = x end end
+    table.sort(others, function(a, b) return a.seen > b.seen end)
+    local room = math.floor(((box:GetHeight() or 0) - 32 - leadH - 8) / 28)
+    for i, r in ipairs(box.rows) do
+        local x = i <= room and others[i]
+        r.x = x or nil
+        r:SetShown(x and true or false)
+        if x then
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", L_, "BOTTOMLEFT", 0, -6 - (i - 1) * 28)
+            r:SetPoint("RIGHT", box, "RIGHT", -18, 0)
+            r.ago:SetText(Ago(x, true))
+            local w = {}
+            for k = 1, math.min(3, #x.moved) do w[k] = PillWord(x.moved[k]) end
+            LayPills(r.pills, r, w, 0, 0, true)
+            local pillsW = 0
+            for k, pp in ipairs(r.pills) do if w[k] then pillsW = pillsW + pp:GetWidth() + 6 end end
+            r.head:SetText(x.e.text or "")
+            r.head:SetWidth(math.max(60, (r:GetWidth() or 600) - 70 - pillsW - 12))
+        end
+    end
 end

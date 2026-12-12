@@ -277,11 +277,9 @@ step("trust record", function()
   if mock.reloaded then return end
   local TT = FT.Tabs.today
   FT.Show("today")
-  -- (Update 134, Jay's signed C2) your money, then Right now with your moves inside it - nothing else on the page
-  assert(TT.own and TT.own:IsShown() and TT.rightNow and TT.rightNow:IsShown() and #TT.moveRows == 2, "Today as signed")
-  local moves = TT.Tonight()
-  assert(#moves <= 4, "four moves at most")
-  for _, x in ipairs(moves) do assert(x.what or x.id, "a move says what") end
+  -- (Update 135, Jay's signed picture) your money, Right now, then the news where Your moves was
+  assert(TT.own and TT.own:IsShown() and TT.rightNow and TT.rightNow:IsShown() and TT.newsBox and TT.newsBox:IsShown(), "Today as signed")
+  assert(TT.moveRows == nil and TT.Tonight == nil, "no Your moves")
   local R = FT.Trust
   local savedCalls, savedPrice = FT.db.calls, FT.Price
   local ok, err = pcall(function()
@@ -3954,13 +3952,21 @@ step("update 132", function()
       TT.FillRightNow()
       assert(TT.rightNow.hero.chart.pts and #TT.rightNow.hero.chart.pts >= 2, "the hero chart has its line")
       assert(TT.rightNow.side.rows[1]:IsShown(), "the group is listed")
-      for _, r in ipairs({ "1W", "1M" }) do TT.heroRange = r; TT.FillRightNow() end
-      -- (Update 132.1, Jay: "all these old tiles the mock-up didn't have") C2 as drawn: the money line, Right now,
-      -- two moves - no old tiles
+      -- (Update 135, Jay: "1 month is kind of pointless") 1D and 1W only; the big three first, always
+      assert(#TT.rightNow.hero.ranges == 2, "1D and 1W")
+      TT.heroRange = "1W"; TT.FillRightNow()
+      local k1, k2, k3 = TT.rightNow.side.rows[1].key, TT.rightNow.side.rows[2].key, TT.rightNow.side.rows[3].key
+      local big = {}
+      for _, r in ipairs({ TT.rightNow.side.rows[1], TT.rightNow.side.rows[2], TT.rightNow.side.rows[3] }) do big[#big + 1] = r.name:GetText() end
+      assert(big[1] ~= "" and big[2] ~= "" and big[3] ~= "", "the big three named: " .. table.concat(big, ", "))
+      assert((k1 == nil or k1 == 709) and (k2 == nil or k2 == 706) and (k3 == nil or k3 == 707), "herbs, leather, metal & stone in that order")
+      local others = {}
+      for i = 4, 6 do local r = TT.rightNow.side.rows[i]; if r:IsShown() and r.key then others[#others + 1] = r.key end end
+      for _, k in ipairs(others) do assert(k ~= 709 and k ~= 706 and k ~= 707, "moving most: the other groups") end
+      assert(TT.rightNow.side.rows[4].key == g or k1 == g or k2 == g or k3 == g, "the falling group is on the page")
       -- (Update 134) the old tiles aren't hidden any more: they're gone (built fresh to the signed picture)
       assert(TT.moneyLine and TT.moneyLine:IsVisible() and (TT.moneyLine.worth.parts[1].t:GetText() or "") ~= "", "the money line")
       assert(TT.newsTile == nil and TT.auctions == nil and TT.coming2 == nil and TT.tonight == nil, "no old tiles")
-      assert(#TT.moveRows == 2, "two moves")
       TT.heroRange = nil
     end
   end)
@@ -8876,28 +8882,7 @@ step("v0.51", function()
     local _, ony = F.Kit("melee", "onyxia")
     local _, hy3 = F.Kit("melee", "all")
     assert(ony < hy3, "a one-hour Onyxia night costs less than a three-hour one")
-    -- (Update 114) a ready cooldown on any character is Today's first card, named with its character; a craft only the
-    -- other character knows is a line, not a card
-    do
-      local TT = FT.Tabs.today
-      FT.Show("today")
-      local CR = FT.Craft
-      local keepReady, keepCases = CR.ReadyCooldowns, FT.Cases.Crafts
-      CR.ReadyCooldowns = function() return { { who = "Aggrend", name = "Mooncloth", recipe = { output = 14342 }, profit = 61000, days = 4, at = time() - 50000 } } end
-      local me = TT.MyName()
-      FT.Cases.Crafts = function() return {
-        { kind = "CRAFT", id = 15994, recipe = { knownBy = { ["Someone Else"] = true } }, make = 3, cost = 7800, gold = 33000, who = "Someone Else", why = "x" },
-        { kind = "CRAFT", id = 13444, recipe = { knownBy = { [me or "?"] = true } }, make = 12, cost = 14000, gold = 68000, who = me, why = "x" } } end
-      TT.FillMoves2()
-      local c1, c2 = TT.tonightMoves[1], TT.tonightMoves[2]
-      assert(c1 and c1.label == "READY" and c1.name:find("Aggrend", 1, true), "the ready cooldown leads, on its character")
-      assert(c2 and c2.id == 13444, "then this character's own craft")
-      for _, x in ipairs(TT.tonightMoves) do assert(x.id ~= 15994, "not another character's craft as a card") end
-      -- (Update 134, the signed C2: two moves, no alt line) the row: the title once, one short line
-      local row = TT.moveRows[1]
-      assert(row.title:GetText():find("Aggrend", 1, true) and row.line:GetText():find("cooldown is ready", 1, true), "Mooncloth on Aggrend: its cooldown is ready")
-      CR.ReadyCooldowns, FT.Cases.Crafts = keepReady, keepCases
-    end
+    -- (Update 114's ready-cooldown card on Today went with Your moves in Update 135: tools/archive/update-135)
     -- (Update 115, 131) Make gold's Best right now: a ready cooldown first and sure; every row says how sure (by what
     -- it is: no odds)
     do
@@ -8971,22 +8956,47 @@ step("v0.51", function()
       FT.FEED.intel = { v = 1, entries = { { id = "t-news", kind = "rule", lean = "down", strength = 3, src = "wowhead",
         text = "A test story.", items = { 13926 }, seen = date("%Y-%m-%d", time()), scope = "all", url = "https://www.wowhead.com/x" } } }
       FT.Intel.Changed()
-      -- (Update 130, M1) one story: it leads - its headline, where it's from, its moves (or that there are none yet)
-      -- (other news this week - the recipe changes above - may lead: it's the story that moved prices most; ours is
-      -- the lead or a line under it)
-      -- (Update 132.1, Jay's C2 as drawn) Today's news is Right now's one card: the story, where it's from, what it
-      -- means; a click: its source to copy
+      -- (Update 135, Jay's signed picture) the news: only stories that moved a market. One with no group that moved
+      -- isn't on Today; once its group moves, it leads - the story, its groups, a click opens it in place with its
+      -- link selected, and Ctrl+C says "Copied" beside the box (nothing in chat)
       if true then
         FT.Show("today"); TT.Refresh(); TT.FillRightNow()
-        local card = TT.rightNow.side.news
-        assert(card:IsShown() and card.head:GetText():find("A test", 1, true) and card.head:GetText():find("Wowhead", 1, true), "the news card: the story and where it's from")
-        assert(TT.newsTile == nil, "no old news tile")
-        local shown
-        local keepLink = FT.ShowLink
-        FT.ShowLink = function(_, _, url) shown = url end
-        card:GetScript("OnClick")(card)
-        FT.ShowLink = keepLink
-        assert(shown == "https://www.wowhead.com/x", "a click: its source")
+        local function Ours() for _, x in ipairs(TT.BigStories()) do if x.e.id == "t-news" then return x end end end
+        assert(not Ours(), "a story that moved nothing: not on Today")
+        -- (a group that moved: the test's market has none this early, so one is given)
+        local keepMovers = FT.Engine.Movers
+        local mv = { key = 709, name = "Herb", state = "falling", change = -0.18 }
+        FT.Engine.Movers = function() return { mv } end
+        do
+          FT.FEED.intel.entries[1].groups = { mv.key }
+          FT.Intel.Changed()
+          TT.newsLead, TT.newsOpen = FT.FEED.intel.entries[1], nil
+          for _, x in ipairs(TT.BigStories()) do if x.e.id == "t-news" then TT.newsLead = x.e end end
+          TT.FillRightNow()
+          local lead = TT.newsBox.lead
+          assert(Ours(), "it moved a group: it's news")
+          assert(lead:IsShown() and lead.head:GetText():find("A test", 1, true), "the story leads")
+          assert(lead.pills[1]:IsShown() and lead.pills[1].text:GetText():find(mv.name, 1, true), "its group as a pill")
+          assert(not lead.link:IsShown(), "closed: no link yet")
+          lead:GetScript("OnClick")(lead)
+          assert(TT.newsOpen and lead.link:IsShown() and lead.link:GetText() == "https://www.wowhead.com/x", "opened: its link in the box")
+          assert(lead.moved[1]:IsShown() and lead.close:IsShown(), "what it moved, and Close")
+          local keepCtrl = IsControlKeyDown
+          IsControlKeyDown = function() return true end
+          local chat = 0
+          local keepPrint = FT.Print
+          FT.Print = function() chat = chat + 1 end
+          lead.link:GetScript("OnKeyDown")(lead.link, "C")
+          mock.run(1, 0.05)
+          IsControlKeyDown, FT.Print = keepCtrl, keepPrint
+          assert(lead.copied:GetText():find("Copied", 1, true) and chat == 0, "Ctrl+C: said beside the box, not in chat")
+          lead.close:GetScript("OnClick")(lead.close)
+          assert(not TT.newsOpen and not lead.link:IsShown(), "Close folds it back")
+          TT.newsLead = nil
+          print("update 135: news opens in place, " .. mv.name)
+        end
+        FT.Engine.Movers = keepMovers
+        assert(TT.newsTile == nil and TT.rightNow.side.news == nil, "no old news tile or card")
       end
       FT.FEED.intel = keepIntel
       FT.Intel.Changed()
@@ -9043,19 +9053,7 @@ step("v0.51", function()
 
   -- (Update 134) Today's calendar went with the old page (tools/archive/update-134)
 
-  -- what to post tonight: a row of Wolf's other moves (the undercut row went with the old moves list, Update 134)
-  local TT = FT.Tabs.today
-  local realWhen, realRows = FT.WhenSummary, FT.Port.Rows
-  local hour = tonumber(date("%H"))
-  FT.Port.Rows = function() return { { id = 12363, value = 900000, signal = "SELL" } } end
-  FT.WhenSummary = function() return { timed = true, sellAt = (hour + 3) % 24, sell = "later" } end
-  local pt = TT.PostTonight()
-  assert(pt and pt.id == 12363 and pt.label == "POST", "what to post tonight")
-  print("post tonight: " .. Plain(pt.what))
-  FT.WhenSummary = function() return { timed = true, sellAt = (hour + 12) % 24, sell = "later" } end
-  assert(not TT.PostTonight(), "not in the next few hours: no row")
-  FT.WhenSummary, FT.Port.Rows = realWhen, realRows
-  TT.FillMoves2()
+  -- (Update 135) "what to post tonight" went with Your moves (tools/archive/update-135)
 end)
 -- v0.52: compact by default (sizes in Settings), Today about you, the market's own lists, lighter
 step("v0.52", function()
@@ -9838,7 +9836,7 @@ step("today on an alt", function()
   local T = FT.Tabs.today
   T.Refresh()
   local ok, err = pcall(function()
-    assert(T.own:IsShown() and T.rightNow:IsShown() and T.moveRows[1], "the same Today on an alt")
+    assert(T.own:IsShown() and T.rightNow:IsShown() and T.newsBox:IsShown(), "the same Today on an alt")
   end)
   me.role, me.level = wasRole, wasLevel
   T.Refresh()
@@ -9923,10 +9921,7 @@ step("calm and hooked", function()
   TT.Refresh()
   -- (Update 134, the signed C2) your gold first; two moves at most; no calendar on Today
   assert(TT.moneyLine.worth.parts[1].t.__text and TT.moneyLine.worth.parts[1].t.__text ~= "", "your gold, first")
-  TT.FillMoves2()
-  local shown = 0
-  for _, m in ipairs(TT.moveRows) do if m:IsShown() then shown = shown + 1 end end
-  assert(shown <= 2, "two moves at most: " .. shown)
+  assert(TT.moveRows == nil, "no moves list (Update 135: the news is in its place)")
   assert(TT.ToggleCalendar == nil, "no calendar on Today")
   -- your first flip: someone who never sold sees it; a sale ends it for good
   local savedEvents, savedFF = FT.Journal.Events, FT.db.firstFlip

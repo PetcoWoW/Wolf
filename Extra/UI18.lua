@@ -8,6 +8,7 @@
 --   data.values  { [i] = v or nil }, n = how many points; times { [i] = t } (labels, the hover)
 --   data.sold    { [i] = n } (bars), usual (a value: the dashed line), turn (an index: the red mark), turnText
 --   data.fmt     function(v) -> text (the end label, the hover, the bounds); timeFmt function(t) -> text
+--   data.endWord a word under the end label ("vs usual")
 --   data.lo, data.hi  the scale, when it's shared (Today's three groups on one scale, Update 134)
 --   data.name    the hover's word before the value ("Herbs −18% vs usual"); data.soldUnit: "an hour" / "a day"
 --   opts.compact a sparkline: no labels, bars, bounds or hover
@@ -265,7 +266,7 @@ function UI.GlowChart(parent, opts)
                     local v = d.sold[i]
                     if v and v > 0 then
                         local t = Tex(self, "BACKGROUND")
-                        t:SetVertexColor(0.44, 0.50, 0.63, 0.30)
+                        t:SetVertexColor(0.435, 0.561, 0.816, 0.42) -- #6f8fd0, the legend's "sold" (Update 135)
                         local bh = math.max(1, v / mx * ph * 0.28)
                         local bx = math.max(left, math.min(left + pw - bw, X(i) - bw / 2))
                         t:SetPoint("BOTTOMLEFT", self.canvas, "BOTTOMLEFT", bx, bottom)
@@ -293,7 +294,7 @@ function UI.GlowChart(parent, opts)
             -- newest value's label sits right there)
             local lastV
             for i = n, 1, -1 do if d.values[i] then lastV = d.values[i] break end end
-            if not lastV or math.abs(Y(lastV) - Y(d.usual)) > 13 then Text(self, W - 2, Y(d.usual), FT.L["usual"], "RIGHT", "purple", 10) end
+            if not lastV or math.abs(Y(lastV) - Y(d.usual)) > 13 then Text(self, W - 2, Y(d.usual), d.usualWord or FT.L["usual"], "RIGHT", "purple", 10) end
         end
         -- the line: solid runs through seen points, a faint dash over a gap. (Update 134) d.color: { r, g, b } for it;
         -- d.halo: a soft wide line under it instead of the fill below it
@@ -335,7 +336,11 @@ function UI.GlowChart(parent, opts)
             local ds = compact and 5 or 7
             dot:SetSize(ds, ds)
             dot:SetPoint("CENTER", self.canvas, "BOTTOMLEFT", last.x, last.y)
-            if not compact and d.fmt then Text(self, last.x + 8, last.y, d.fmt(last.v), "LEFT", GOLD, 11) end
+            if not compact and d.fmt then
+                -- (Update 135, Jay's pick) the end can say what it's against: "+35%" and "vs usual" under it
+                Text(self, last.x + 8, last.y + (d.endWord and 6 or 0), d.fmt(last.v), "LEFT", GOLD, 11)
+                if d.endWord then Text(self, last.x + 8, last.y - 7, d.endWord, "LEFT", "dim", 9) end
+            end
         end
         if not compact then
             -- the top and bottom of the scale, unless the newest value's label sits there (a short chart: none)

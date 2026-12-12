@@ -99,19 +99,6 @@ T.TitleIcon = TitleIcon
 ---------------------------------------------------------------------------
 
 
--- (Update 74, the methods study) a cooldown of yours that's ready and pays: the closest thing to free gold
-local function Cooldown()
-    local list = FT.Craft and FT.Craft.ReadyCooldowns and FT.Craft.ReadyCooldowns() or {}
-    local x = list[1]
-    if not x then return nil end
-    local r = x.recipe
-    return { id = r.output, kind = "CRAFT", label = L["CRAFT IT"], gold = "+" .. FT.Money(math.floor(x.profit), "short"), amount = 1e8, from = "cooldown",
-        what = string.format(L["%s's %s is ready: about +%s"], x.who, L[x.name] or x.name, FT.Money(math.floor(x.profit), "short")),
-        tip = string.format(L["A cooldown craft: once every %s, so each one counts. What it makes sells for more than its materials at today's prices."],
-            x.days >= 1.5 and string.format(L["%d days"], math.floor(x.days + 0.5)) or L["day"]) }
-end
-T.Cooldown = Cooldown
-
 -- (Update 74) a Waylaid Crate in your bags (WoW Forever): what fills it, what that costs now, the Favor it brings
 local function Crate()
     if not FT.CrateNamed then return nil end
@@ -132,30 +119,6 @@ local function Crate()
     return nil
 end
 T.Crate = Crate
-
--- (v0.51) what to post tonight: what you hold that sells best in the next few hours (its price by the hour)
-local function PostTonight()
-    local now = tonumber(date("%H")) or 0
-    local best
-    for _, r in ipairs(FT.Port and FT.Port.Rows and (FT.Port.Rows()) or {}) do
-        if r.value and r.value >= 10000 and r.signal ~= "HOLD" then
-            local w = FT.WhenSummary and FT.WhenSummary(r.id)
-            local at = w and (w.timed and w.sellAt or w.busyAt)
-            if at then
-                local wait = (at - now) % 24
-                if wait >= 1 and wait <= 6 and (not best or r.value > best.r.value) then best = { r = r, w = w, at = at } end
-            end
-        end
-    end
-    if not best then return nil end
-    local w = best.w
-    return { id = best.r.id, kind = "SELL", label = L["POST"], gold = FT.Money(math.floor(best.r.value), "gold"), amount = best.r.value,
-        what = string.format(L["%s: post before %s, it sells best %s"], FT.ItemText(best.r.id, 22), date("%I%p", time() + ((best.at - now) % 24) * 3600):gsub("^0", ""):lower(),
-            w.timed and w.sell or w.busy),
-        tip = L["From its price by the hour: post a little before its best hours."] }
-end
-
-T.PostTonight = PostTonight
 
 -- (Update 80) crates filling again (their empty crates up a quarter this week): the cheapest fill with the most room
 local function CrateBuzz()
@@ -341,56 +304,8 @@ function T.FirstFlip()
     return ff, bought or posted, posted, sold
 end
 
----------------------------------------------------------------------------
--- (Update 109, the Trust update. Jay: "I really don't like the full list of stuff... keep it simple") Today in three
--- parts: your money (the strip at the top), what happened while you were away, and what I'd do tonight - only what's
--- worth your time, and some days that's nothing (no filler). The old middle (the book, the calendar, your first flip)
--- and In your bags stay built for whoever calls them, hidden.
----------------------------------------------------------------------------
-local TONIGHT = 4          -- moves at most
-local WORTH_IT = 100000    -- a market move that isn't yours (a flip, a farm, a craft...) only from 10g
-local SURE_WORD = { sure = "Sure", likely = "Likely", guess = "Long shot" }
-
--- how sure Wolf is of its call on an item, in plain words (nil: no call)
-function T.Sure(id)
-    local ok, c = pcall(FT.Call, id)
-    return ok and c and c.conf and L[SURE_WORD[c.conf] or "Likely"] or nil
-end
-
--- what I'd do tonight: your own moves (the wolf's for you, a cooldown, a crate, what's in your bags, what to post
--- tonight), then the market's only where it pays 10g or more; under the drawdown guard no new buys
-function T.Tonight()
-    local okTop, cards, _, personal = pcall(FT.TopMoves, 8)
-    if not okTop then cards, personal = {}, 0 end
-    local out, seen = {}, {}
-    local function Add(x)
-        if x and not (x.id and seen[x.id]) and #out < TONIGHT then
-            out[#out + 1] = x
-            if x.id then seen[x.id] = true end
-        end
-    end
-    -- (Update 114, Jay: "It says recipe found. I don't know what that even means") the recipe-found card is gone
-    for _, x in ipairs({ SellSmart() or false, Cooldown() or false, Crate() or false,
-        CrateBuzz() or false, PostTonight() or false }) do
-        if x then Add(x) end
-    end
-    for i, x in ipairs(cards or {}) do
-        if i <= (personal or 0) or (x.amount or 0) >= WORTH_IT then Add(x) end
-    end
-    if FT.Fund and FT.Fund.Paused and FT.Fund.Paused() then
-        local BUYS = { BUY = true, RESELL = true, DE = true, VENDOR = true }
-        for i = #out, 1, -1 do if BUYS[out[i].kind or ""] then table.remove(out, i) end end
-    end
-    for _, x in ipairs(out) do
-        if x.sure == nil and x.id then x.sure = T.Sure(x.id) or false end
-    end
-    return out
-end
-
-
-
--- the cases (crafting the spread, selling raid stock at the right time) as tonight's moves: the lab's winners first
--- the character you're on, by name
+-- (Update 135) Today's moves went with Your moves (the news is in its place, Jay's signed picture): the helpers
+-- above stay for the pages that call them (Invest's lines, the login offer). The 134 file: tools/archive/update-135.
 function T.MyName()
     local c = FT.db and FT.db.chars and FT.charKey and FT.db.chars[FT.charKey]
     return c and c.name or (UnitName and UnitName("player")) or nil
@@ -443,51 +358,6 @@ end
 -- the others are a line each, their moves as small pills. A click opens a story in place - what it said, each item it
 -- moved (then and now, how much you hold, Wolf's call), its source to copy - and Close folds it back.
 
-
--- (Update 117, Jay: "Everything should be connected") Today's cards are the brain's best moves: the same scored list
--- as Make gold's Best right now (FT.Best), this character's, the top three - one brain, so the two pages agree
-local CARD = { READY = { "CRAFT", "READY", "Make it" }, CRAFT = { "CRAFT", "CRAFT IT", "Make it" }, SELL = { "SELL", "SELL", "Sell it" },
-    FLIP = { "BUY", "FLIP IT", "Show me" }, HOLD = { "BUY", "HOLD", "Show me" }, BUY = { "BUY", "BUY", "Show me" }, FARM = { "FARM", "FARM", "Show me" },
-    KEEP = { "HOLD", "KEEP IT", "Show me" }, WARN = { "SELL", "FALLING", "Show me" } }
-function T.BestMoves(n)
-    local out = {}
-    for _, x in ipairs(FT.Best and FT.Best.Rows() or {}) do
-        if #out >= n then break end
-        if not x.pointer then
-            local c = CARD[x.kind] or CARD.BUY
-            local item = x.id and FT.ItemText(x.id, 30) or nil
-            out[#out + 1] = { id = x.id, kind = c[1], label = L[c[2]], best = x, case = x.case, amount = x.score,
-                name = (x.kind == "READY" or not item) and x.title or item,
-                price = (x.kind == "READY" or not item) and nil or x.title,
-                what = (x.reasons and x.reasons[1]) and table.concat(x.reasons, ". ") or x.why,
-                -- (Update 132.1) a warning about what you hold says what it's worth now, not a "+" like a gain
-                gold = x.kind == "WARN" and (FT.C("muted", L["worth"] .. " ") .. FT.C("text", FT.Money(math.floor(x.shown or x.gold or 0), "short")))
-                    or ("+" .. FT.Money(math.floor(x.shown or x.gold or 0), "short")), warn = x.kind == "WARN" or nil, go = L[c[3]], mins = x.mins,
-                sure = L[x.sure or "maybe"],
-                click = x.click or (x.case and x.case.recipe and FT.Make and FT.Make.Open and function() FT.Make.Open(x.case.recipe) end) or nil,
-                -- (Update 134) the row's own words: a title, one reason, what it's worth now (a warning) or brings
-                head = x.head or x.title, short = x.short, worth = x.worth, raw = x.shown or x.gold, tag = c[2] }
-        end
-    end
-    -- an alt's better craft: the line under the cards
-    T.altMove = nil
-    local me = T.MyName()
-    for _, c in ipairs(FT.Cases and FT.Cases.Crafts() or {}) do
-        if me and c.recipe and c.recipe.knownBy and not c.recipe.knownBy[me] then T.altMove = c break end
-    end
-    return out
-end
-
--- (v0.52) while you were away: what your auction mail said since you last played (sold, came back, bought);
--- the total sold for the title
-local awayFrom
-FT.On("FT_READY", function()
-    local last = FT.db and FT.db.lastSeen
-    awayFrom = (last and last > time() - 14 * 86400) and last or (time() - 86400)
-    -- remembered as you play (a crash keeps the last), so next time knows when you left
-    FT.Ticker(300, function() FT.db.lastSeen = time() end)
-end)
-FT.On("PLAYER_LOGOUT", function() if FT.db then FT.db.lastSeen = time() end end)
 
 -- what this character carries, priced, the most valuable first, with what to do with each
 -- (Update 83) what in your bags wants doing (sell it, sell some down, take a profit, vendor it): the rest is kept and
@@ -567,7 +437,6 @@ end
 T.OnShow = T.Refresh
 T.FillWorth = function() if built and T.FillMoneyLine then return T.FillMoneyLine() end end
 
-function T.OnItems() if built and T.moveRows then T.FillMoves2() end end
 
 local function IfShown() if built and T.page:IsVisible() then T.Refresh() end end
 FT.On("FT_WORTH_CHANGED", function() if built and T.page:IsVisible() then T.FillWorth() end end)

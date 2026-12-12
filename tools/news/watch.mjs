@@ -62,7 +62,8 @@ export function toEntry(it, now = Date.now()) {
   for (const [re, gs] of GROUPS) if (re.test(it.title)) for (const g of gs) groups.add(g);
   const title = it.title.replace(/\s+/g, " ").trim();
   return { id: `wh-${m[1]}`, kind: "rule", text: title.slice(0, 400), title: title.length <= 60 ? title : undefined,
-    src: "wowhead", url: it.link, seen: day, strength: Math.min(3, strength + (groups.size ? 1 : 0)), scope: "all",
+    // (Update 135) when Wowhead posted it (unix seconds): Today says "3 hours ago" from it
+    src: "wowhead", url: it.link, seen: day, at: Number.isFinite(t) ? Math.floor(t / 1000) : undefined, strength: Math.min(3, strength + (groups.size ? 1 : 0)), scope: "all",
     groups: [...groups] };
 }
 
