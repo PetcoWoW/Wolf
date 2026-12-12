@@ -132,6 +132,71 @@ for n, c in cm.ctpl.items():
         "skin_h": round(skin * kph * 0.85), "items": {i: round(e, 5) for i, e in trade.items() if e >= 0.0005}, "skin": skin_items, "notable": [(cm.items.get(i, {}).get("name"), round(v), round(e, 4), how) for v, i, e, how in notable[:4]],
     })
 
+# ---- (Update 135, the refresh) Forever's own mobs: the ones cMaNGOS has never heard of (Mount Hyjal, the new
+# zones' creatures), from ForeverDB's drop tables (item -> { npc, chance per 10000, ... }), its respawns and coin
+drop_of = collections.defaultdict(list)
+for k, v in (F.drop.items() if F.drop is not None else []):
+    for npc, ch in pairs_list(v):
+        drop_of[int(npc)].append((int(k), ch))
+seen_ids = {m["id"] for m in mobs}
+resp_of = {str(k): int(v) for k, v in (D.resp.items() if D.resp is not None else [])}
+forever_mobs = 0
+for k, v in D.npc.items():
+    n = int(k)
+    c = T(v) or {}
+    name = c.get(1) or ""
+    if n in seen_ids or n in cm.ctpl or c.get(2) or not drop_of.get(n) or BAD.search(name):
+        continue
+    lv = c.get(3) or 1
+    if lv > 63:
+        continue
+    zp = zone_points("c%d" % n)
+    if not zp:
+        continue
+    zone, pts = zp[0]
+    if pts < 6:
+        continue
+    elite = (c.get(5) or 0) > 0
+    resp = resp_of.get("c%d" % n) or 300
+    kph = min(30 if elite else 90, pts * 3600.0 / max(resp, 60))
+    g = F.gold[n] if F.gold else None
+    coin = (T(g).get(1) or 0) if g is not None else 0
+    vendor_loot, steady_trade, jackpot, notable, trade = 0.0, 0.0, 0.0, [], {}
+    for i, ch in drop_of[n]:
+        e = ch / 10000.0
+        # (ForeverDB's drop counts come from few kills on a new mob: a weapon or armour piece "dropping every kill" is
+        # one kill seen, not a rate) gear counts at most 2% a kill
+        if (cm.items.get(i) or {}).get("class") in (2, 4) and e > 0.02:
+            e = 0.02
+        w, how = worth(i)
+        if how == "vendor":
+            vendor_loot += w * e
+            continue
+        trade[i] = e
+        val = w * e
+        if e < JACKPOT_P and w >= JACKPOT:
+            jackpot += val
+        else:
+            steady_trade += val
+        if val * kph >= 5000:
+            notable.append((val * kph, i, e, how))
+    notable.sort(reverse=True)
+    skin, skin_items = 0.0, {}
+    for i, ch in skin_of.get(n, []):
+        w, _ = worth(i)
+        skin += w * ch / 10000.0
+        skin_items[i] = round(ch / 10000.0 * 0.85, 4)
+    iname = lambda i: (cm.items.get(i, {}).get("name") or (T(D.item[i]) or {}).get(1) if D.item[i] is not None else None)
+    mobs.append({
+        "id": n, "name": name, "level": "%d-%d" % (lv, c.get(4) or lv), "lv": lv, "elite": elite, "forever": True,
+        "zone": zone, "points": pts, "respawn": resp, "kph": round(kph),
+        "coin_h": round(coin * kph), "vendor_h": round(vendor_loot * kph), "trade_h": round(steady_trade * kph),
+        "steady_h": round((coin + vendor_loot + steady_trade) * kph), "rare_h": round(jackpot * kph),
+        "skin_h": round(skin * kph * 0.85), "items": {i: round(e, 5) for i, e in trade.items() if e >= 0.0005}, "skin": skin_items,
+        "notable": [(iname(i), round(val), round(e, 4), how) for val, i, e, how in notable[:4]],
+    })
+    forever_mobs += 1
+
 # ---- nodes --------------------------------------------------------------------------------------------------
 nodes = []
 # ForeverDB's object drops: item -> { object, chance, ... }; turned around: object -> [(item, chance)]
@@ -139,9 +204,14 @@ odrop_of = collections.defaultdict(list)
 for k, v in (F.odrop.items() if F.odrop is not None else []):
     for obj, ch in pairs_list(v):
         odrop_of[int(obj)].append((int(k), ch))
+# (a node gives a few: ~2.5 ore a vein, ~1.6 herbs a plant, besides its gems - but a Black Lotus is one)
+def Many(name, ch):
+    if ch < 5000 or name == "Black Lotus":
+        return 1
+    return 2.5 if re.search(r"(?i)vein|deposit", name) else 1.6
 for k, v in D.obj.items():
     name = T(v).get(1) or ""
-    if not re.search(r"(?i)vein|deposit|^(peacebloom|silverleaf|earthroot|mageroyal|briarthorn|stranglekelp|bruiseweed|wild steelbloom|grave moss|kingsblood|liferoot|fadeleaf|goldthorn|khadgar's whisker|wintersbite|firebloom|purple lotus|arthas' tears|sungrass|blindweed|ghost mushroom|gromsblood|golden sansam|dreamfoil|mountain silversage|plaguebloom|icecap|black lotus)$", name):
+    if not re.search(r"(?i)vein|deposit|^(peacebloom|silverleaf|earthroot|mageroyal|briarthorn|stranglekelp|bruiseweed|wild steelbloom|grave moss|kingsblood|liferoot|fadeleaf|goldthorn|khadgar's whisker|wintersbite|firebloom|purple lotus|arthas' tears|sungrass|blindweed|ghost mushroom|gromsblood|golden sansam|dreamfoil|mountain silversage|plaguebloom|icecap|black lotus|demonsage|hyjal silphium)$", name):
         continue
     key = "o%s" % k
     zp = zone_points(key)
@@ -150,13 +220,23 @@ for k, v in D.obj.items():
     for i, ch in drops:
         w, _ = worth(int(i))
         # (a node gives a few: ~2.5 ore a vein, ~1.6 herbs a plant, besides its gems)
-        per_node += w * ch / 10000.0 * ((2.5 if re.search(r"(?i)vein|deposit", name) else 1.6) if ch >= 5000 else 1)
+        per_node += w * ch / 10000.0 * Many(name, ch)
     items = {}
     for i, ch in drops:
-        items[int(i)] = round(ch / 10000.0 * ((2.5 if re.search(r"(?i)vein|deposit", name) else 1.6) if ch >= 5000 else 1), 4)
-    for zone, pts in zp[:3]:
+        items[int(i)] = round(ch / 10000.0 * Many(name, ch), 4)
+    for zone, pts in zp[:6]:  # (Update 135: six zones a node, so Eastern Plaguelands keeps its Black Lotus)
         if pts >= 8:
             nodes.append({"node": name, "zone": zone, "points": pts, "per_node": round(per_node), "items": items})
 
+# (Update 135) a Forever copy of an old node (Mount Hyjal's Dreamfoil, Mountain Silversage) can come with no drops of
+# its own in ForeverDB: it gives what the same node gives elsewhere
+best_of = {}
+for x in nodes:
+    if x["per_node"] > best_of.get(x["node"], {"per_node": 0})["per_node"]:
+        best_of[x["node"]] = x
+for x in nodes:
+    if x["per_node"] == 0 and x["node"] in best_of:
+        x["per_node"], x["items"], x["borrowed"] = best_of[x["node"]]["per_node"], best_of[x["node"]]["items"], best_of[x["node"]]["zone"]
+
 json.dump({"mobs": mobs, "nodes": nodes}, open(OUT, "w"))
-print("mobs %d, node spots %d" % (len(mobs), len(nodes)))
+print("mobs %d (%d Forever's own), node spots %d" % (len(mobs), forever_mobs, len(nodes)))
