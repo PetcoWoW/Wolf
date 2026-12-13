@@ -291,7 +291,9 @@ FT.DEFAULTS = {
     shareSend = true,       -- give our fresh scan to guild and group members who ask
     shareAsk = true,        -- (Update 109) under Share prices: ask by itself when the market's prices are an hour old
     sharePrices = true,     -- (Update 109) the one switch: the network - our scans out, others' in, guild, group and beyond
-    altCard = true,         -- (Update 132) Alt-click an item: its price card in your chat box
+    altCard = false,        -- (Update 132) Alt-click an item: its price card in your chat box. (Update 138, a
+                            -- CurseForge comment: "get rid of this alt click putting all this text in my text box")
+                            -- off unless you turn it on in Settings
     shiftCard = true,       -- (Update 132) Shift-click a chat item link: its card in Wolf
     netRealm = true,        -- (Update 132) the server's hidden Wolf channel: every Wolf user on the server and side
     -- (89.9, Jay: "make it so it doesn't automatically scan in the auction house, the player can choose like
@@ -519,6 +521,8 @@ local function InitDB()
     end
     -- (Update 74) the ticker goes off once for everyone (the UI study: motion nobody acts on); Settings turns it on
     if not db.tickerOff74 then db.settings.ticker, db.tickerOff74 = false, true end
+    -- (Update 138) Alt-click's price card goes off once for everyone (it was on by default); Settings turns it on
+    if not db.altCardOff138 then db.settings.altCard, db.altCardOff138 = false, true end
     -- (Update 76) "normal" is last week's typical price now: the buy rules' old records were graded on the old
     -- normal, so they start again
     if not db.score76 then

@@ -4151,6 +4151,8 @@ step("update 132", function()
     FT.An.Stats = keepStats
     assert(v == (FT.VendorSell(vid) or 0), "a vendor's goods: what a vendor pays (" .. tostring(v) .. ")")
   end
+  -- (Update 138, a CurseForge comment) Alt-click's price card is off unless turned on, and went off once for all
+  assert(FT.DEFAULTS.altCard == false and FT.S.altCard == false and FT.db.altCardOff138, "Alt-click's price card is off")
   -- the price card: words only, for you to send
   local text = FT.PriceCardText(13444)
   assert(text and text:find("Wolf:", 1, true), "the price card: " .. tostring(text))

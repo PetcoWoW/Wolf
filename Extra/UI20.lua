@@ -6,7 +6,8 @@
 --   Shift-click an item link in chat (while you aren't typing) opens its card in Wolf.
 --   Wolf Data (beside Wolf, from the same download) from another version, or Wolf's Den's prices days old, or Wolf
 --     updated while the game ran: FT.PartsCheck() says so when asked (no chat line: Jay wants none).
--- Settings > Interface turns the clicks off (FT.S.altCard, FT.S.shiftCard).
+-- Settings > Interface turns the clicks on and off (FT.S.altCard, FT.S.shiftCard). (Update 138) Alt-click is off
+-- unless you turn it on: a player found it filling his chat box.
 local _, FT = ...
 local L = FT.L
 
@@ -48,7 +49,7 @@ local function Typing() return ChatEdit_GetActiveWindow and ChatEdit_GetActiveWi
 
 if hooksecurefunc and HandleModifiedItemClick then
     hooksecurefunc("HandleModifiedItemClick", function(link)
-        if not (FT.S and FT.S.altCard ~= false) then return end
+        if not (FT.S and FT.S.altCard == true) then return end
         if not (IsAltKeyDown and IsAltKeyDown()) or (IsShiftKeyDown and IsShiftKeyDown()) or (IsControlKeyDown and IsControlKeyDown()) then return end
         if InCombatLockdown and InCombatLockdown() then return end
         local id = FT.ItemIDFromLink(link)
