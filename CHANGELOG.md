@@ -1,5 +1,11 @@
 # Wolf
 
+## Update 138 - Alt-click stays quiet
+
+- **Alt-clicking an item no longer puts its price card in your chat box** (a CurseForge comment). It's off for
+  everyone now; Settings > Interface > "Alt-click: price card to chat" turns it back on. Shift-clicking a chat link
+  still opens the item's card in Wolf.
+
 ## Update 137 - Recipes, honest Holdings, raid sources
 
 - **Reputation > Recipes** (new, first in the tab), built to your signed picture R2: pick a profession and see every

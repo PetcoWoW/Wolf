@@ -4,7 +4,7 @@ local L = FT.L
 
 -- The version being released: a copy straight from the repository (not packaged) has no version in its TOC yet
 -- (the packager puts the tag there) and shows this one. Set it with every release.
-local RELEASE = "v0.137"
+local RELEASE = "v0.138"
 -- (Update 85.4, Jay) the hotfix of this update: shown after its number ("Update 85.4"), so you can tell which one you
 -- have. (Dec 7, Jay: "let's not do point updates anymore... even a hotfix will just go to the next whole number") every
 -- release, a hotfix too, is the next whole update (RELEASE and the TOC's version); this stays 0
@@ -291,7 +291,9 @@ FT.DEFAULTS = {
     shareSend = true,       -- give our fresh scan to guild and group members who ask
     shareAsk = true,        -- (Update 109) under Share prices: ask by itself when the market's prices are an hour old
     sharePrices = true,     -- (Update 109) the one switch: the network - our scans out, others' in, guild, group and beyond
-    altCard = true,         -- (Update 132) Alt-click an item: its price card in your chat box
+    altCard = false,        -- (Update 132) Alt-click an item: its price card in your chat box. (Update 138, a
+                            -- CurseForge comment: "get rid of this alt click putting all this text in my text box")
+                            -- off unless you turn it on in Settings
     shiftCard = true,       -- (Update 132) Shift-click a chat item link: its card in Wolf
     netRealm = true,        -- (Update 132) the server's hidden Wolf channel: every Wolf user on the server and side
     -- (89.9, Jay: "make it so it doesn't automatically scan in the auction house, the player can choose like
@@ -519,6 +521,8 @@ local function InitDB()
     end
     -- (Update 74) the ticker goes off once for everyone (the UI study: motion nobody acts on); Settings turns it on
     if not db.tickerOff74 then db.settings.ticker, db.tickerOff74 = false, true end
+    -- (Update 138) Alt-click's price card goes off once for everyone (it was on by default); Settings turns it on
+    if not db.altCardOff138 then db.settings.altCard, db.altCardOff138 = false, true end
     -- (Update 76) "normal" is last week's typical price now: the buy rules' old records were graded on the old
     -- normal, so they start again
     if not db.score76 then
