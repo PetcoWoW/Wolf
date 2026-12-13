@@ -1,0 +1,310 @@
+# wow-professions.com/forever/merchants-favor-durotar-supply-azeroth-commerce, read 2026-12-13 (site copy of 2026-12-12 22:00 UTC)
+# profession | recipe | req level | skill | Favor | reputation
+Alchemy | Mender's Potion | 25 | 130 | 45 | none
+Alchemy | Spellblasting Potion | 25 | 135 | 45 | none
+Alchemy | Frenzy Potion | 25 | 140 | 45 | none
+Alchemy | Dragonfire Potion | 35 | 245 | 120 | Friendly
+Alchemy | Caustic Smog Potion | 45 | 265 | 180 | Honored
+Alchemy | Potion of Venomous Blood | 30 | 275 | 180 | Honored
+Alchemy | Major Mender's Potion | 55 | 280 | 180 | Honored
+Alchemy | Potion of Elemental Purging | 40 | 280 | 180 | Honored
+Alchemy | Major Spellblasting Potion | 55 | 285 | 180 | Honored
+Alchemy | Major Frenzy Potion | 55 | 290 | 240 | Honored
+Alchemy | Elixir of Lesser Spirit | 25 | 65 | 45 | none
+Alchemy | Lesser Mageblood Elixir | 25 | 75 | 45 | none
+Alchemy | Elixir of Lesser Intellect | 25 | 95 | 45 | none
+Alchemy | Lesser Cleric's Elixir | 25 | 95 | 45 | none
+Alchemy | Lesser Arcane Elixir | 25 | 120 | 45 | none
+Alchemy | Elixir of Greater Spirit | 55 | 165 | 120 | Friendly
+Alchemy | Greater Mageblood Elixir | 55 | 175 | 120 | Friendly
+Alchemy | Greater Cleric's Elixir | 55 | 195 | 120 | Friendly
+Alchemy | Elixir of Greater Fortitude | 55 | 200 | 120 | Friendly
+Alchemy | Elixir of the Phalanx | 55 | 250 | 180 | Honored
+Alchemy | Elixir of Cunning | 55 | 275 | 180 | Honored
+Alchemy | Elixir of Ferocity | 55 | 275 | 180 | Honored
+Alchemy | Elixir of Sages | 55 | 275 | 180 | Honored
+Alchemy | Elixir of the Whale | 55 | 275 | 180 | Honored
+Alchemy | Elixir of the Owl | 55 | 280 | 180 | Honored
+Alchemy | Elixir of Nature Power | 55 | 285 | 180 | Honored
+Alchemy | Elixir of Wicked Regeneration | 55 | 285 | 180 | Honored
+Alchemy | Elixir of the Grizzly | 55 | 300 | 240 | Honored
+Cooking | Venomous Smoothie | 1 | 25 | 30 | none
+Cooking | Slimy Smoothie | 5 | 100 | 30 | none
+Cooking | Mrrggl Smrrthle | 15 | 125 | 30 | none
+Cooking | Calcified Smoothie | 25 | 180 | 60 | Friendly
+Cooking | Spicy Smoothie | 35 | 200 | 60 | Friendly
+Cooking | Wicked Smoothie | 45 | 250 | 90 | Honored
+Blacksmithing | Guard's Chain Belt | 12 | 45 | 30 | none
+Blacksmithing | Guard's Gloves | 15 | 80 | 30 | none
+Blacksmithing | Guard's Boots | 17 | 85 | 30 | none
+Blacksmithing | Guard's Silvered Chain Helm | 20 | 95 | 30 | none
+Blacksmithing | Guard's Silvered Chain Shirt | 22 | 110 | 30 | none
+Blacksmithing | Guard's Silvered Chain Leggings | 25 | 125 | 30 | none
+Blacksmithing | Sentinel's Gauntlet | 35 | 175 | 60 | Friendly
+Blacksmithing | Sentinel's Pauldrons | 42 | 210 | 60 | Friendly
+Blacksmithing | Sentinel's Wristguards | 45 | 225 | 90 | Honored
+Blacksmithing | Sentinel's Sabatons | 47 | 240 | 90 | Honored
+Blacksmithing | Sentinel's Waistguard | 50 | 250 | 90 | Honored
+Blacksmithing | Veteran's Chain Belt | 12 | 45 | 30 | none
+Blacksmithing | Veteran's Gloves | 15 | 80 | 30 | none
+Blacksmithing | Veteran's Boots | 17 | 85 | 30 | none
+Blacksmithing | Veteran's Silvered Chain Helm | 20 | 95 | 30 | none
+Blacksmithing | Veteran's Silvered Chain Shirt | 22 | 110 | 30 | none
+Blacksmithing | Veteran's Silvered Chain Leggings | 25 | 125 | 30 | none
+Blacksmithing | Officer's Gauntlet | 35 | 175 | 60 | Friendly
+Blacksmithing | Officer's Pauldrons | 42 | 210 | 60 | Friendly
+Blacksmithing | Officer's Wristguards | 45 | 225 | 90 | Honored
+Blacksmithing | Officer's Sabatons | 47 | 240 | 90 | Honored
+Blacksmithing | Officer's Waistguard | 50 | 250 | 90 | Honored
+Blacksmithing | Acolyte's Chain Belt | 12 | 45 | 30 | none
+Blacksmithing | Acolyte's Gloves | 15 | 80 | 30 | none
+Blacksmithing | Acolyte's Boots | 17 | 85 | 30 | none
+Blacksmithing | Acolyte's Silvered Chain Helm | 20 | 95 | 30 | none
+Blacksmithing | Acolyte's Silvered Chain Shirt | 22 | 110 | 30 | none
+Blacksmithing | Acolyte's Silvered Chain Leggings | 25 | 125 | 30 | none
+Blacksmithing | Prefect's Gauntlet | 35 | 175 | 60 | Friendly
+Blacksmithing | Prefect's Pauldrons | 42 | 210 | 60 | Friendly
+Blacksmithing | Prefect's Wristguards | 45 | 225 | 90 | Honored
+Blacksmithing | Prefect's Sabatons | 47 | 240 | 90 | Honored
+Blacksmithing | Prefect's Waistguard | 50 | 250 | 90 | Honored
+Blacksmithing | Protector's Chain Belt | 12 | 45 | 30 | none
+Blacksmithing | Protector's Gloves | 15 | 80 | 30 | none
+Blacksmithing | Protector's Boots | 17 | 85 | 30 | none
+Blacksmithing | Protector's Silvered Chain Helm | 20 | 95 | 30 | none
+Blacksmithing | Protector's Silvered Chain Shirt | 22 | 110 | 30 | none
+Blacksmithing | Protector's Silvered Chain Leggings | 25 | 125 | 30 | none
+Blacksmithing | Warder's Gauntlet | 35 | 175 | 60 | Friendly
+Blacksmithing | Warder's Pauldrons | 42 | 210 | 60 | Friendly
+Blacksmithing | Warder's Wristguards | 45 | 225 | 90 | Honored
+Blacksmithing | Warder's Sabatons | 47 | 240 | 90 | Honored
+Blacksmithing | Warder's Waistguard | 50 | 250 | 90 | Honored
+Blacksmithing | Enriched Thorium Breastplate | 57 | 300 | 120 | Honored
+Blacksmithing | Enriched Thorium Helm | 58 | 300 | 120 | Honored
+Blacksmithing | Enriched Thorium Leggings | 58 | 300 | 120 | Honored
+Blacksmithing | Crusader's Chain Belt | 12 | 45 | 30 | none
+Blacksmithing | Crusader's Gloves | 15 | 80 | 30 | none
+Blacksmithing | Crusader's Boots | 17 | 85 | 30 | none
+Blacksmithing | Crusader's Silvered Chain Helm | 20 | 95 | 30 | none
+Blacksmithing | Crusader's Silvered Chain Shirt | 22 | 110 | 30 | none
+Blacksmithing | Crusader's Silvered Chain Leggings | 25 | 125 | 30 | none
+Blacksmithing | Justicar's Gauntlet | 35 | 175 | 60 | Friendly
+Blacksmithing | Justicar's Pauldrons | 42 | 210 | 60 | Friendly
+Blacksmithing | Justicar's Wristguards | 45 | 225 | 90 | Honored
+Blacksmithing | Justicar's Sabatons | 47 | 240 | 90 | Honored
+Blacksmithing | Justicar's Waistguard | 50 | 250 | 90 | Honored
+Blacksmithing | Thorium Cestus | 50 | 250 | 90 | Honored
+Blacksmithing | Thorium Greatmace | 50 | 250 | 90 | Honored
+Blacksmithing | Legionite Glaive | 58 | 300 | 120 | Honored
+Enchanting | Enchant Necklace - Agility | - | 210 | 120 | Friendly
+Enchanting | Enchant Necklace - Deflection | - | 210 | 120 | Friendly
+Enchanting | Enchant Necklace - Healing Power | - | 210 | 120 | Friendly
+Enchanting | Enchant Necklace - Spell Power | - | 210 | 120 | Friendly
+Enchanting | Enchant Necklace - Strength | - | 210 | 120 | Friendly
+Enchanting | Enchant Weapon - Insight | - | 140 | 45 | none
+Enchanting | Enchant Weapon - Recovery | - | 140 | 45 | none
+Enchanting | Enchant Weapon - Revelation | - | 140 | 45 | none
+Enchanting | Enchant 2H Weapon - Mighty Healing Power | - | 300 | 240 | Honored
+Enchanting | Enchant 2H Weapon - Mighty Spell Power | - | 300 | 240 | Honored
+Enchanting | Enchant 2H Weapon - Spellblasting | - | 300 | 240 | Honored
+Enchanting | Enchant Chest - Absorption | - | 220 | 120 | Friendly
+Enchanting | Enchant Bracer - Greater Spellpower | - | 300 | 240 | Honored
+Enchanting | Enchant Bracer - Superior Deflection | - | 300 | 240 | Honored
+Enchanting | Enchant Bracer - Superior Intellect | - | 300 | 240 | Honored
+Enchanting | Enchant Cloak - Agility | - | 300 | 240 | Honored
+Enchanting | Enchant Gloves - Arcane Power | - | 300 | 240 | Honored
+Enchanting | Enchant Gloves - Holy Power | - | 300 | 240 | Honored
+Enchanting | Enchant Gloves - Natural Power | - | 300 | 240 | Honored
+Enchanting | Enchant Gloves - Superior Strength | - | 300 | 240 | Honored
+Enchanting | Enchant Off-Hand - Wisdom | - | 300 | 240 | Honored
+Enchanting | Mystic Mushroom | - | 130 | 45 | none
+Enchanting | Polished Driftwood Icon | - | 130 | 45 | none
+Enchanting | Tenets of the Silver Hand | - | 130 | 45 | none
+Enchanting | Libram of Invocation | - | 210 | 120 | Friendly
+Enchanting | Talons of Wrath | - | 210 | 120 | Friendly
+Enchanting | Totem of Ancestral Protection | - | 210 | 120 | Friendly
+Enchanting | Idol of the Dream | - | 300 | 240 | Honored
+Enchanting | Libram of Holy Alacrity | - | 300 | 240 | Honored
+Enchanting | Totem of Thunder | - | 300 | 240 | Honored
+Enchanting | Glimmering Staff | - | 140 | 45 | none
+Enchanting | Orb of Mystic Insight | - | 140 | 45 | none
+Enchanting | Orb of Souls | - | 140 | 45 | none
+Enchanting | Soulstaff | - | 140 | 45 | none
+Enchanting | Dreamstaff | - | 220 | 120 | Friendly
+Enchanting | Radiant Staff | - | 220 | 120 | Friendly
+Enchanting | Truesilver Conduit | - | 220 | 120 | Friendly
+Enchanting | Twisting Essence Jar | - | 220 | 120 | Friendly
+Enchanting | Brilliant Wand | - | 275 | 180 | Honored
+Engineering | SAF-T Dynamite | 1 | 25 | 45 | none
+Engineering | SAF-T Copper Bomb | 1 | 55 | 45 | none
+Engineering | EZ-Thro Copper Bomb XL | 1 | 130 | 45 | none
+Engineering | Satchel of Copper Bombs | 13 | 85 | 45 | none
+Engineering | Satchel of Bronze Bombs | 28 | 165 | 180 | Friendly
+Engineering | Satchel of Iron Bombs | 41 | 230 | 270 | Honored
+Engineering | Satchel of Dark Iron Bombs | 52 | 285 | 270 | Honored
+Engineering | Clanking Cord | 30 | 175 | 180 | Friendly
+Engineering | Gizmo Girdle | 30 | 175 | 180 | Friendly
+Engineering | Whimsical Waistwrap | 30 | 175 | 180 | Friendly
+Engineering | Bent Goggles | 40 | 200 | 180 | Friendly
+Engineering | Dented Goggles | 40 | 200 | 180 | Friendly
+Engineering | Floppy Goggles | 40 | 200 | 180 | Friendly
+Engineering | Stuckbutton Goggles | 40 | 200 | 180 | Friendly
+Engineering | Emergency Field Cloak | 1 | 225 | 270 | Honored
+Engineering | SAF-T Disposable Parachute | 1 | 250 | 270 | Honored
+Engineering | Gnomish Poultryizer | 60 | 300 | 360 | Honored
+Engineering | Compact Critter Carrier | 40 | 225 | 270 | Honored
+Engineering | Stealthman 52 | 55 | 300 | 360 | Honored
+Engineering | Ultralight Goblin Glider | - | 300 | 360 | Honored
+Engineering | Ultrasafe Rechargeable Battery | 60 | 300 | 360 | Honored
+Engineering | SAF-T Tabs | 1 | 25 | 45 | none
+Engineering | EZ-Thro Wrap | 1 | 100 | 45 | none
+Engineering | No Slip SAF-T Padding | 1 | 145 | 45 | none
+Engineering | SAF-T Bell | 1 | 175 | 180 | Friendly
+Engineering | EZ-Thro Fireproof Fuse | 1 | 190 | 180 | Friendly
+Leatherworking | Brawler's Leather Belt | 12 | 60 | 30 | none
+Leatherworking | Brawler's Leather Gloves | 15 | 75 | 30 | none
+Leatherworking | Brawler's Leather Boots | 17 | 85 | 30 | none
+Leatherworking | Brawler's Leather Hood | 20 | 100 | 30 | none
+Leatherworking | Brawler's Leather Tunic | 22 | 110 | 30 | none
+Leatherworking | Brawler's Leather Legguards | 25 | 125 | 30 | none
+Leatherworking | Prowler's Leather Gloves | 35 | 175 | 60 | Friendly
+Leatherworking | Skulker's Leather Gloves | 35 | 175 | 60 | Friendly
+Leatherworking | Prowler's Leather Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Skulker's Leather Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Prowler's Leather Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Skulker's Leather Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Prowler's Leather Boots | 47 | 235 | 90 | Honored
+Leatherworking | Skulker's Leather Boots | 47 | 235 | 90 | Honored
+Leatherworking | Prowler's Leather Waistguard | 50 | 250 | 90 | Honored
+Leatherworking | Skulker's Leather Waistguard | 50 | 250 | 90 | Honored
+Leatherworking | Defender's Leather Belt | 12 | 60 | 30 | none
+Leatherworking | Defender's Leather Gloves | 15 | 75 | 30 | none
+Leatherworking | Defender's Leather Boots | 17 | 85 | 30 | none
+Leatherworking | Defender's Leather Hood | 20 | 100 | 30 | none
+Leatherworking | Defender's Leather Tunic | 22 | 110 | 30 | none
+Leatherworking | Defender's Leather Kilt | 25 | 125 | 30 | none
+Leatherworking | Warden's Leather Gloves | 35 | 175 | 60 | Friendly
+Leatherworking | Warden's Leather Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Warden's Leather Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Warden's Leather Boots | 47 | 235 | 90 | Honored
+Leatherworking | Warden's Leather Waistguard | 50 | 250 | 90 | Honored
+Leatherworking | Trapper's Leather Belt | 12 | 60 | 30 | none
+Leatherworking | Trapper's Leather Gloves | 15 | 75 | 30 | none
+Leatherworking | Trapper's Leather Boots | 17 | 85 | 30 | none
+Leatherworking | Trapper's Leather Hood | 20 | 100 | 30 | none
+Leatherworking | Trapper's Leather Tunic | 22 | 110 | 30 | none
+Leatherworking | Trapper's Leather Legguards | 25 | 125 | 30 | none
+Leatherworking | Stalker's Leather Gloves | 35 | 175 | 60 | Friendly
+Leatherworking | Stalker's Mail Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Stalker's Mail Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Stalker's Mail Sabatons | 47 | 235 | 90 | Honored
+Leatherworking | Stalker's Mail Belt | 50 | 250 | 90 | Honored
+Leatherworking | Totemic Leather Belt | 12 | 60 | 30 | none
+Leatherworking | Totemic Leather Gloves | 15 | 75 | 30 | none
+Leatherworking | Totemic Leather Boots | 17 | 85 | 30 | none
+Leatherworking | Totemic Leather Hood | 20 | 100 | 30 | none
+Leatherworking | Totemic Leather Tunic | 22 | 110 | 30 | none
+Leatherworking | Totemic Leather Leggings | 25 | 125 | 30 | none
+Leatherworking | Skirmisher's Leather Gloves | 35 | 175 | 60 | Friendly
+Leatherworking | Skirmisher's Mail Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Skirmisher's Mail Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Skirmisher's Mail Sabatons | 47 | 235 | 90 | Honored
+Leatherworking | Skirmisher's Mail Belt | 50 | 250 | 90 | Honored
+Leatherworking | Stormrider's Leather Belt | 12 | 60 | 30 | none
+Leatherworking | Stormrider's Leather Gloves | 15 | 75 | 30 | none
+Leatherworking | Stormrider's Leather Boots | 17 | 85 | 30 | none
+Leatherworking | Stormrider's Leather Hood | 20 | 100 | 30 | none
+Leatherworking | Stormrider's Leather Tunic | 22 | 110 | 30 | none
+Leatherworking | Stormrider's Leather Kilt | 25 | 125 | 30 | none
+Leatherworking | Skycaller's Leather Gloves | 35 | 175 | 60 | Friendly
+Leatherworking | Skycaller's Leather Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Skycaller's Mail Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Skycaller's Leather Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Skycaller's Mail Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Skycaller's Leather Boots | 47 | 235 | 90 | Honored
+Leatherworking | Skycaller's Mail Sabatons | 47 | 235 | 90 | Honored
+Leatherworking | Skycaller's Leather Waistguard | 50 | 250 | 90 | Honored
+Leatherworking | Skycaller's Mail Belt | 50 | 250 | 90 | Honored
+Leatherworking | Wisdom's Leather Belt | 12 | 60 | 30 | none
+Leatherworking | Wisdom's Leather Gloves | 15 | 75 | 30 | none
+Leatherworking | Wisdom's Leather Boots | 17 | 85 | 30 | none
+Leatherworking | Wisdom's Leather Hood | 20 | 100 | 30 | none
+Leatherworking | Wisdom's Leather Tunic | 22 | 110 | 30 | none
+Leatherworking | Wisdom's Leather Leggings | 25 | 125 | 30 | none
+Leatherworking | Mender's Leather Gloves | 35 | 175 | 60 | Friendly
+Leatherworking | Mender's Leather Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Mender's Mail Shoulders | 42 | 210 | 60 | Friendly
+Leatherworking | Mender's Leather Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Mender's Mail Bracers | 45 | 225 | 90 | Honored
+Leatherworking | Mender's Leather Boots | 47 | 235 | 90 | Honored
+Leatherworking | Mender's Mail Sabatons | 47 | 235 | 90 | Honored
+Leatherworking | Mender's Leather Waistguard | 50 | 250 | 90 | Honored
+Leatherworking | Mender's Mail Belt | 50 | 250 | 90 | Honored
+Leatherworking | Forceful Thick Armor Kit | 40 | 185 | 60 | Friendly
+Leatherworking | Mystic Rugged Armor Kit | 50 | 235 | 90 | Honored
+Tailoring | Flame Boots | 12 | 60 | 30 | none
+Tailoring | Flame Gloves | 15 | 75 | 30 | none
+Tailoring | Flame Sash | 17 | 85 | 30 | none
+Tailoring | Flame Circlet | 20 | 100 | 30 | none
+Tailoring | Flame Gown | 22 | 110 | 30 | none
+Tailoring | Flame Leggings | 25 | 125 | 30 | none
+Tailoring | Fiery Handwraps | 35 | 165 | 60 | Friendly
+Tailoring | Netherflame Shoulders | 42 | 195 | 60 | Friendly
+Tailoring | Netherflame Cuffs | 45 | 205 | 60 | Friendly
+Tailoring | Fiery Waistcord | 47 | 215 | 60 | Friendly
+Tailoring | Fiery Sandals | 50 | 235 | 90 | Honored
+Tailoring | Silky Boots | 12 | 60 | 30 | none
+Tailoring | Silky Gloves | 15 | 75 | 30 | none
+Tailoring | Silky Sash | 17 | 85 | 30 | none
+Tailoring | Silky Circlet | 20 | 100 | 30 | none
+Tailoring | Silky Gown | 22 | 110 | 30 | none
+Tailoring | Silky Leggings | 25 | 125 | 30 | none
+Tailoring | Frothing Handwraps | 35 | 165 | 60 | Friendly
+Tailoring | Netherfroth Shoulders | 42 | 195 | 60 | Friendly
+Tailoring | Netherfroth Cuffs | 45 | 205 | 60 | Friendly
+Tailoring | Frothing Waistcord | 47 | 215 | 60 | Friendly
+Tailoring | Frothing Sandals | 50 | 235 | 90 | Honored
+Tailoring | Pearly Boots | 12 | 60 | 30 | none
+Tailoring | Pearly Gloves | 15 | 75 | 30 | none
+Tailoring | Pearly Sash | 17 | 85 | 30 | none
+Tailoring | Pearly Circlet | 20 | 100 | 30 | none
+Tailoring | Pearly Gown | 22 | 110 | 30 | none
+Tailoring | Pearly Leggings | 25 | 125 | 30 | none
+Tailoring | Golden Handwraps | 35 | 165 | 60 | Friendly
+Tailoring | Nethershine Shoulders | 42 | 195 | 60 | Friendly
+Tailoring | Nethershine Cuffs | 45 | 205 | 60 | Friendly
+Tailoring | Golden Waistcord | 47 | 215 | 60 | Friendly
+Tailoring | Golden Sandals | 50 | 235 | 90 | Honored
+Tailoring | Shadow Boots | 12 | 60 | 30 | none
+Tailoring | Shadow Gloves | 15 | 75 | 30 | none
+Tailoring | Shadow Sash | 17 | 85 | 30 | none
+Tailoring | Shadow Circlet | 20 | 100 | 30 | none
+Tailoring | Shadow Gown | 22 | 110 | 30 | none
+Tailoring | Shadow Leggings | 25 | 125 | 30 | none
+Tailoring | Black Handwraps | 35 | 165 | 60 | Friendly
+Tailoring | Netherpearl Shoulders | 42 | 195 | 60 | Friendly
+Tailoring | Netherpearl Cuffs | 45 | 205 | 60 | Friendly
+Tailoring | Black Waistcord | 47 | 215 | 60 | Friendly
+Tailoring | Black Sandals | 50 | 235 | 90 | Honored
+Tailoring | Shining Boots | 12 | 60 | 30 | none
+Tailoring | Shining Gloves | 15 | 75 | 30 | none
+Tailoring | Shining Sash | 17 | 85 | 30 | none
+Tailoring | Shining Circlet | 20 | 100 | 30 | none
+Tailoring | Shining Gown | 22 | 110 | 30 | none
+Tailoring | Shining Leggings | 25 | 125 | 30 | none
+Tailoring | Radiant Handwraps | 35 | 165 | 60 | Friendly
+Tailoring | Netherlight Shoulders | 42 | 195 | 60 | Friendly
+Tailoring | Netherlight Cuffs | 45 | 205 | 60 | Friendly
+Tailoring | Radiant Waistcord | 47 | 215 | 60 | Friendly
+Tailoring | Radiant Sandals | 50 | 235 | 90 | Honored
+Tailoring | Pristine Boots | 12 | 60 | 30 | none
+Tailoring | Pristine Gloves | 15 | 75 | 30 | none
+Tailoring | Pristine Sash | 17 | 85 | 30 | none
+Tailoring | Pristine Circlet | 20 | 100 | 30 | none
+Tailoring | Pristine Gown | 22 | 110 | 30 | none
+Tailoring | Pristine Leggings | 25 | 125 | 30 | none
+Tailoring | Nethergeld Shoulders | 42 | 195 | 60 | Friendly
+Tailoring | Nethergeld Cuffs | 45 | 205 | 60 | Friendly
+Tailoring | Gilded Waistcord | 47 | 215 | 60 | Friendly
+Tailoring | Gilded Sandals | 50 | 235 | 90 | Honored
+Tailoring | Mageweave Reagent Bag | - | 190 | 60 | Friendly
+Tailoring | Runecloth Reagent Bag | - | 215 | 60 | Friendly
