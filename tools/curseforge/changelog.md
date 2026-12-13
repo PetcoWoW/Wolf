@@ -1,3 +1,11 @@
+**Wolf - Update 136: Reputation**
+
+- A new Reputation tab: your supply camp's path as a chain (done, where you are, to do), the gold and days to each
+  standing buying the cheapest Craftsman's Writs first, the Forged Delivery Receipt, and the camp recipes that pay back
+  first for your profession.
+- Today's writs: the five cheapest reputation (writ and item), Add to shopping list, and every writ that beats a receipt.
+- What a Merchant's Favor costs. Waylaid Crates moved here from Craft > Train.
+
 **Wolf - Update 135: Invest; Today's news; Craft, as drawn**
 
 - Invest replaces Make gold: Dips (clean buys, what the news holds back), Levelers (picks and a card), Raiders (when

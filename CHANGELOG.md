@@ -1,5 +1,21 @@
 # Wolf
 
+## Update 136 - Reputation
+
+- **A new tab, Reputation** (after Craft), built to your signed picture R1:
+  - **Camp path:** the supply camp of your side as a chain, Attune's way: green done, gold where you are, grey to do.
+    Your first crate, the Shipping Label and Friendly; You're Hired! and Special Deliveries (how far along); today's
+    writs, then Honored, Revered and Exalted, each with the gold and days it takes buying the cheapest writs first; the
+    Forged Delivery Receipt for when cheap writs run out; and what it unlocks for the profession you pick - the camp
+    recipes that pay back first, how many crafts that takes, and the Pack Kodo.
+  - **Today's writs:** the five cheapest reputation, writ and item (made or bought), each once a day; Add to shopping
+    list; every writ that beats a receipt.
+  - **Favor:** what one costs buying a crate and its cheapest bundle, from a crate that drops for you, and every camp
+    recipe of your profession.
+  - **Waylaid Crates** moved here from Craft > Train.
+- The camps' data: 150 Craftsman's Writs and every camp recipe, from the game's own data and the Merchant's Favor
+  study (Favor costs from wow-professions.com).
+
 ## Update 135 - Invest; Today's news; Craft, as drawn
 
 - **Invest replaces Make gold.** Five pages, built to your signed pictures:

@@ -1,7 +1,7 @@
 -- Wolf: Craft (Update 133, Jay's C1-C3). Two questions in order: which profession (the chips on top, your skill on
 -- the ones you have), then what job - Make (every recipe of it, profit as a column, what you don't know yet dimmed
 -- with Learn) or Grow (the route to 300 on the left, the recipes to unlock on the right: trainer, vendor, drops,
--- Merchant's Favor and Waylaid Crates). Mass craft is a cart, not a page: its button in the corner opens a drawer over
+-- Merchant's Favor; Update 136: Waylaid Crates are on the Reputation tab). Mass craft is a cart, not a page: its button in the corner opens a drawer over
 -- whatever you're on, every profession's batches in it. (The old page - Profit crafts / Level it up, the recipes I
 -- know / all recipes, the detail's charts, Mass craft's own page: tools/archive/update-133/UI/TabCraft.lua.)
 local _, FT = ...
@@ -15,7 +15,7 @@ FT.Tabs.craft = T
 -- make it now; nothing picked at first (the right side shows the best for you)
 local state = { prof = nil, view = "make", sells = true, pays = true, canMake = false, search = "", selected = nil,
     way = "cheap", howMany = nil }
-local page, makeBox, growBox, cratesBox, cart
+local page, makeBox, growBox, cart
 local profChips, filterChips = {}, {}
 local PICK_SHARE = 0.40 -- (Update 135) the right side: four tenths of the panel
 local BATCH_MAX = 20
@@ -230,11 +230,7 @@ local function BuildTop(p)
         FT.Debounce("craftSearch", 0.25, function() T.Refresh() end)
     end)
     T.search:SetPoint("RIGHT")
-    -- (Update 134) Waylaid Crates: filled, they bring Merchant's Favor, which buys recipes (on Train's row, Update 135)
-    T.cratesBtn = UI.Button(T.bar2, L["Waylaid Crates ›"], 130, 24, "default", function() T.ShowCrates(true) end)
-    T.cratesBtn:SetPoint("RIGHT")
-    T.cratesBtn:SetTip(L["Waylaid Crates"], L["Every Waylaid Crate, its cheapest fill and what a Merchant's Favor costs that way: the Favor buys recipes."])
-    T.cratesBtn:Hide()
+    -- (Update 136, Jay) Waylaid Crates left Train for the Reputation tab
 end
 
 -- the profession chips: "Engineering 265" on the ones you have, the rest quiet
@@ -307,9 +303,8 @@ local function FillFilters()
     end
     local placeholder = string.format(L["Search %s..."], ProfName(state.prof or ""):lower())
     T.search.ph:SetText(placeholder)
-    -- (Update 135, the Train picture) Train has Waylaid Crates where Make has its search
+    -- (Update 135, the Train picture) Train has no search (Update 136: its Waylaid Crates went to the Reputation tab)
     T.search:SetShown(state.view ~= "grow")
-    if T.cratesBtn then T.cratesBtn:SetShown(state.view == "grow") end
 end
 
 ---------------------------------------------------------------------------
@@ -954,7 +949,6 @@ local function BuildGrow(p)
     left.sub = UI.Text(left, 11, "dim")
     left.sub:SetPoint("LEFT", left.title, "RIGHT", 10, 0)
     left.sub:SetPoint("RIGHT", 0, 0)
-    left.crates = T.cratesBtn -- (Update 135: Waylaid Crates are on Train's row, the signed picture; this name for the tests)
     left.trackBg = UI.RoundTex(left, "ARTWORK", "line", 1)
     left.trackBg:SetHeight(8)
     left.trackBg:SetPoint("TOPLEFT", 0, -26)
@@ -998,30 +992,6 @@ local function BuildGrow(p)
     end)
     left.shop:SetPoint("BOTTOMRIGHT", 0, 0)
     left.shop:SetTip(L["Shopping list"], L["What the route still needs that you don't hold (bags and bank) and doesn't make on the way, and the recipes it needs that the auction house has: on the auction house tab's Buy list, first, each with how many and the most to pay, counting down as you buy. With Auctionator installed, it's an Auctionator shopping list too."])
-    -- Waylaid Crates, every one (Extra/Logic8.lua), in Grow's place while open
-    if FT.CratesView then
-        cratesBox = CreateFrame("Frame", nil, p)
-        cratesBox:SetPoint("TOPLEFT", 8, -74)
-        cratesBox:SetPoint("BOTTOMRIGHT", -8, 8)
-        cratesBox:Hide()
-        cratesBox.back = UI.Button(cratesBox, L["‹ Back to Grow"], 120, 22, "default", function() T.ShowCrates(false) end)
-        cratesBox.back:SetPoint("TOPRIGHT", 0, 0)
-        cratesBox.view = FT.CratesView.Build(cratesBox)
-        cratesBox.view:ClearAllPoints()
-        cratesBox.view:SetPoint("TOPLEFT", 0, 0)
-        cratesBox.view:SetPoint("BOTTOMRIGHT", 0, 0)
-        cratesBox.view.hint:SetPoint("RIGHT", cratesBox.back, "LEFT", -8, 0)
-        T.cratesBox = cratesBox
-    end
-end
-
-function T.ShowCrates(on)
-    if not cratesBox then return end
-    state.crates = on and true or false
-    if on and state.view ~= "grow" then T.SetView("grow") end
-    cratesBox:SetShown(state.crates and state.view == "grow")
-    growBox:SetShown(not state.crates and state.view == "grow")
-    if state.crates then FT.CratesView.Show(true) end
 end
 
 -- the route for the profession: this character's if it has it, else your best other's, else from 1
@@ -1262,12 +1232,10 @@ function T.SetView(view)
         return T.ToggleCart(true)
     end
     state.view = VIEW[view] or "make"
-    if state.view ~= "grow" then state.crates = false end
     if cart and cart:IsShown() then cart:Hide() end
     if T.viewSeg then T.viewSeg:SetValue(state.view) end
     if makeBox then makeBox:SetShown(state.view == "make") end
-    if growBox then growBox:SetShown(state.view == "grow" and not state.crates) end
-    if cratesBox then cratesBox:SetShown(state.view == "grow" and state.crates and true or false) end
+    if growBox then growBox:SetShown(state.view == "grow") end
     T.Refresh()
 end
 function T.RefreshPlan() if state.view == "grow" then T.RefreshGrow() end end
@@ -1277,7 +1245,7 @@ function T.Refresh()
     FillChips()
     FillFilters()
     if state.view == "grow" then
-        if state.crates then FT.CratesView.Refresh() else T.RefreshGrow() end
+        T.RefreshGrow()
     else
         T.RefreshMake(true)
     end
@@ -1364,6 +1332,6 @@ FT.On("BAG_UPDATE_DELAYED", function()
     FT.Debounce("craftBags", 1, function()
         if not (page and page:IsVisible()) then return end
         T.RefreshCart()
-        if state.view == "grow" and not state.crates then T.RefreshGrow() elseif T.pick and T.pick.x then T.ShowPick() end
+        if state.view == "grow" then T.RefreshGrow() elseif T.pick and T.pick.x then T.ShowPick() end
     end)
 end)

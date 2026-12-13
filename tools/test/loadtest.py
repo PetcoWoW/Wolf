@@ -221,7 +221,7 @@ end)
 
 step("slash", function() SlashCmdList["WOLFOFBOOTYBAY"]("") end)
 mock.run(1)
-for _, tab in ipairs({ "today", "market", "make", "you", "signals", "radar", "pvp", "calc", "portfolio", "sessions", "sell", "settings", "craft" }) do
+for _, tab in ipairs({ "today", "market", "make", "you", "signals", "radar", "pvp", "calc", "portfolio", "sessions", "sell", "settings", "craft", "reps" }) do
   step("tab " .. tab, function() FT.Show(tab) end)
   mock.run(1)
 end
@@ -2604,9 +2604,9 @@ step("guide everywhere", function()
     if f then assert(f.badge and f.badge:IsShown() and (f.badge.text:GetText() or "") ~= "", name .. ": the tag drawn") end
   end
   FT.ShowSub("make", "de"); mock.run(1); check("Enchanting", FT.EnchantView.Frame().list, true); tags("Enchanting", FT.EnchantView.Frame().list)
-  FT.ShowSub("make", "crates"); mock.run(1); tags("Crates", FT.Tabs.craft.cratesBox.view.list)
+  FT.ShowSub("make", "crates"); mock.run(1); tags("Crates", FT.Tabs.reps.crates.list)
   -- (Update 135) Invest's old list went: its pages have no guide view (Extra\UI21.lua)
-  FT.ShowSub("make", "crates"); mock.run(1); check("Crates", FT.Tabs.craft.cratesBox.view.list, true)
+  FT.ShowSub("make", "crates"); mock.run(1); check("Crates", FT.Tabs.reps.crates.list, true)
   -- (Update 135) Spots are Farm's split view (Jay's signed picture: no guide view); the drops list keeps it
   FT.ShowSub("make", "drops"); mock.run(1); check("Drops", FT.Tabs.signals.farmView.list, true)
   FT.ShowSub("make", "dungeons"); mock.run(1); check("Dungeons", FT.Tabs.signals.farmView.list, true)
@@ -3016,13 +3016,83 @@ step("crates", function()
   FT.Tabs.market.ShowItem(2772)
   mock.run(0.3)
   FT.S.itemView = nil
-  -- (Update 133) crates moved to Craft > Grow: the old way there opens them there
+  -- (Update 136, Jay) crates moved to the Reputation tab: the old way there opens them there
   FT.ShowSub("make", "crates")
   mock.run(0.3)
-  assert(FT.currentTab == "craft" and FT.Tabs.craft.cratesBox:IsVisible(), "the crates, in Craft")
-  FT.Tabs.craft.ShowCrates(false)
-  assert(not FT.Tabs.craft.cratesBox:IsShown(), "back to Grow")
+  assert(FT.currentTab == "reps" and FT.Tabs.reps.crates:IsVisible(), "the crates, in Reputation")
+  FT.Tabs.reps.SetSection("path")
+  assert(not FT.Tabs.reps.crates:IsVisible(), "back to the camp path")
   FT.ShowSub("make", "dips")
+end)
+-- (Update 136, Jay's signed R1) the Reputation tab: the camp path as Attune draws a chain, today's writs, the Favor;
+-- the Waylaid Crates its second section
+step("reputation", function()
+  local R, T = FT.Reps, nil
+  assert(#FT.REPS.writs == 150, "150 writs: " .. #FT.REPS.writs)
+  local n = 0
+  for _ in pairs(FT.REPS.sells.Alliance) do n = n + 1 end
+  assert(n > 300, "the camp's recipes: " .. n)
+  -- a new character: Neutral, nothing done
+  mock.rep, mock.questsDone, mock.questLog = {}, {}, {}
+  FT.SelectTab("reps")
+  T = FT.Tabs.reps
+  T.SetSection("path")
+  mock.run(0.3)
+  local total, st = R.Standing()
+  assert(total == 0 and st == 0, "Neutral: " .. total .. " " .. st)
+  local B = T.mid.tree.box
+  assert(B[1]:IsShown() and B[1].title:GetText() == "Fill a crate", "the first step: " .. tostring(B[1].title:GetText()))
+  assert(B[1].dot:IsShown(), "a new character is at the first crate")
+  -- Friendly 1,200 into Friendly, the label done, You're Hired! one crate in (the picture's character)
+  mock.rep[2586] = 4200
+  mock.questsDone[98247] = true
+  mock.questLog[100360] = { 1, 3 }
+  T.Refresh()
+  total, st = R.Standing()
+  assert(total == 4200 and st == 1, "Friendly: " .. total .. " " .. st)
+  assert(B[1].tick:IsShown() and B[2].tick:IsShown() and B[3].tick:IsShown(), "started: three green")
+  assert(B[4].dot:IsShown(), "You're Hired! is where you are")
+  assert((B[4].lines[1]:GetText() or ""):find("1 of 3", 1, true), "its crates: " .. tostring(B[4].lines[1]:GetText()))
+  assert((T.left.card.sub:GetText() or ""):find("1,200", 1, true), "the camp's bar: " .. tostring(T.left.card.sub:GetText()))
+  -- the writs: priced, cheapest first; the receipt; the standings' gold
+  local writs = R.Writs()
+  local priced, last = 0, 0
+  for _, x in ipairs(writs) do
+    if x.per then priced = priced + 1; assert(x.per >= last, "cheapest first"); last = x.per end
+  end
+  local beat = R.Beat()
+  print(string.format("reputation: %d of 150 writs priced, %d beat a receipt (%s a rep), %d rep a day", priced, #beat,
+    tostring(R.ReceiptPerRep() and FT.Money(math.floor(R.ReceiptPerRep()), "short")), R.RepADay()))
+  local need, gold, days = R.ToStanding(2)
+  assert(need == 4800, "4,800 to Honored: " .. need)
+  if #beat > 0 then assert(gold and gold > 0 and days >= 1, "Honored's gold") end
+  -- today's writs on the right: five, then every one
+  local shown = 0
+  for _, r in ipairs(T.right.rows) do if r:IsShown() then shown = shown + 1 end end
+  assert(shown == math.min(5, #beat), "five writs: " .. shown)
+  if shown > 0 then
+    mock.click(T.right.shop)
+    assert(#FT.Shop.Items() > 0, "the writs on the Buy list")
+    FT.Shop.Clear()
+  end
+  T.ShowAll(true)
+  assert(T.right.allBox:IsShown() and not T.right.rows[1]:IsShown(), "every writ in its place")
+  T.ShowAll(false)
+  -- the unlocks: Engineering's, the Pack Kodo last
+  T.Refresh()
+  local un = R.Unlocks(202)
+  assert(un[#un].kodo, "the Pack Kodo last")
+  assert(#un >= 2 and #un <= 4, "three unlocks and the mount: " .. #un)
+  for _, x in ipairs(un) do if x.payback then assert(x.payback > 0, "a payback in crafts") end end
+  -- Blacksmithing: nothing of it trades, so what binds
+  local bs = R.Unlocks(164)
+  assert(#bs == 4, "Blacksmithing's three and the mount")
+  -- the crates section
+  T.SetSection("crates")
+  mock.run(0.3)
+  assert(T.crates:IsVisible() and not T.mid:IsVisible(), "the crates in the camp path's place")
+  T.SetSection("path")
+  mock.rep, mock.questsDone, mock.questLog = {}, {}, {}
 end)
 -- (Update 78) Wolf's window beside the auction house while you're there, back in place after
 -- (Update 80) Raid crafts: every recipe that takes Malleable Essence, their materials, the brain, the page, the Buy list
@@ -5197,6 +5267,16 @@ step("layout", function()
       FT.Tabs.craft.SetView("queue")
     end },
     { "craft after the cart", "craft", function() FT.Queue.Clear(); FT.Tabs.craft.SetView("recipes") end },
+    -- (Update 136) the Reputation tab: a character Friendly into the camp, then the crates
+    { "reputation: camp path", "reps", function()
+      mock.rep = { [2586] = 4200 }; mock.questsDone = { [98247] = true }; mock.questLog = { [100360] = { 1, 3 } }
+      FT.Tabs.reps.SetSection("path")
+    end },
+    { "reputation: every writ", "reps", function() FT.Tabs.reps.ShowAll(true) end },
+    { "reputation: crates", "reps", function()
+      FT.Tabs.reps.ShowAll(false); FT.Tabs.reps.SetSection("crates")
+      mock.rep, mock.questsDone, mock.questLog = {}, {}, {}
+    end },
     { "make: raids", "radar", function() FT.ShowSub("make", "raid") end },
     { "make: pvp", "pvp", function() FT.ShowSub("make", "pvp") end },
     -- (Update 70) spots for one character with no gathering profession: the "N more need..." line
@@ -8785,7 +8865,8 @@ step("v0.51", function()
   -- (Update 135, Jay's signed pictures) Invest: Dips, Levelers, Raiders, Yours, then Farm; Enchanting and Dungeons by link
   assert(table.concat(keys, ",") == "dips,levelmats,raiders,yours,de,spots,dungeons", "Invest's sections: " .. table.concat(keys, ","))
   -- (Update 75) Raid & PvP is one tab; Holdings last
-  assert(table.concat(FT.TAB_ORDER, ",") == "today,market,make,craft,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
+  -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft
+  assert(table.concat(FT.TAB_ORDER, ",") == "today,market,make,craft,reps,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
   FT.ShowSub("make", "raid"); assert(FT.currentTab == "radar", "the old Make gold > Raids opens the Raids tab")
   FT.ShowSub("make", "pvp"); assert(FT.currentTab == "pvp", "the old Make gold > PvP opens the PvP tab")
   assert(not FT.Tabs.radar.bar and not FT.Tabs.pvp.bar, "no Make gold section bar on Raids or PvP")
@@ -9321,8 +9402,8 @@ step("level up route", function()
   assert(chip and chip.label:GetText() == FT.L["The guide's route"], "The guide's route chip")
   chip:GetScript("OnClick")(chip)
   assert(T.routePlan and T.routePlan.prof == "Tailoring", "the guide's path")
-  -- (Update 134) Grow is the route only; Waylaid Crates by its title
-  assert(T.growLeft.crates:IsShown(), "Waylaid Crates, on Grow")
+  -- (Update 134) Grow is the route only; (Update 136, Jay) its Waylaid Crates went to the Reputation tab
+  assert(T.growLeft.crates == nil and T.cratesBtn == nil, "no Waylaid Crates on Train")
   local mats = FT.Level.Mats()
   print("leveling mats: " .. #mats .. ", first " .. tostring(mats[1] and mats[1].call))
   FT.ShowSub("make", "levelmats")

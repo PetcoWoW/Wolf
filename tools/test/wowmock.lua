@@ -302,6 +302,26 @@ function UnitGUID(u)
     return nil
 end
 function UnitFactionGroup() return "Alliance", "Alliance" end
+-- (Update 136) the supply camps' standing ([faction] = reputation from Neutral 0) and the quests done / in the log
+mock.rep = {}
+mock.questsDone = {}
+mock.questLog = {} -- [quest] = { fulfilled, required }
+function GetFactionInfoByID(id)
+  local v = mock.rep[id]
+  if not v then return nil end
+  local at = { 0, 3000, 9000, 21000, 42000 }
+  local st, lo, hi = 4, 0, 3000
+  for i = 1, 4 do if v >= at[i] and v < at[i + 1] then st, lo, hi = i + 3, at[i], at[i + 1] end end
+  if v >= 42000 then st, lo, hi = 8, 42000, 42999 end
+  return "Faction " .. id, "", st, lo, hi, v
+end
+C_QuestLog = C_QuestLog or {}
+C_QuestLog.IsQuestFlaggedCompleted = function(q) return mock.questsDone[q] == true end
+C_QuestLog.GetLogIndexForQuestID = function(q) return mock.questLog[q] and 1 or nil end
+C_QuestLog.GetQuestObjectives = function(q)
+  local o = mock.questLog[q]
+  return o and { { numFulfilled = o[1], numRequired = o[2], text = "" } } or {}
+end
 function UnitClass() return "Rogue", "ROGUE", 4 end
 function UnitLevel(u)
     if u == "target" and mock.target then return mock.target.level end

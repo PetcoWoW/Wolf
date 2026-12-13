@@ -3,7 +3,7 @@ local ADDON, FT = ...
 local UI = FT.UI
 local L = FT.L
 
-FT.Tabs = {}
+FT.Tabs = FT.Tabs or {} -- (Update 136) the Reputation tab registers itself from Extra\Logic9.lua, before this file
 
 -- v0.42: four tabs - Today, Market, Make gold, You (Settings behind the gear). Make gold and You are groups of
 -- pages, switched by one row of buttons on each of them (UI.GroupBar): Flip it / Craft it / Farm it / Raids / PvP, and
@@ -14,9 +14,10 @@ FT.Tabs = {}
 -- (Update 75) Raids and PvP are one tab, Raid & PvP, with the two as its sections
 -- (Update 86, the Advisor update) The Desk, right after Today; (Update 89, Jay: "the Desk and Today should just get
 -- merged") its list is Today's middle now, and the tab is gone (an old link to it opens Today)
-local TAB_ORDER = { "today", "market", "make", "craft", "raidpvp", "you", "settings" }
+-- (Update 136, Jay: "make reputation its own tab") Reputation after Craft: the supply camps and the Waylaid Crates
+local TAB_ORDER = { "today", "market", "make", "craft", "reps", "raidpvp", "you", "settings" }
 FT.TAB_ORDER = TAB_ORDER
-local TAB_LABELS = { today = "Today", desk = "The Desk", market = "Market", craft = "Craft", make = "Invest", you = "Holdings", signals = "Invest",
+local TAB_LABELS = { today = "Today", desk = "The Desk", market = "Market", craft = "Craft", reps = "Reputation", make = "Invest", you = "Holdings", signals = "Invest",
     calc = "Calculator", mass = "Invest", radar = "Raid & PvP", pvp = "Raid & PvP", raidpvp = "Raid & PvP", portfolio = "Holdings", sell = "Sell", sessions = "Your runs", settings = "Settings",
     full = "Closed beta" } -- (Update 77) Wolf Lite's last tab (Extra/UI3.lua); (Update 81) Wolf Beta's
 
@@ -593,6 +594,7 @@ local function TabPurposes()
         market = L["Any item: its price, whether to buy, how it's made and where it comes from."],
         make = L["Ways to make gold: cheap buys to resell, enchanting, farms and dungeons."],
         craft = L["Level a profession for less, and the crafts that pay."],
+        reps = L["The supply camps' reputation for the least gold, the recipes it unlocks, and the Waylaid Crates."],
         raidpvp = L["What to buy for raid night or PvP, and what it costs."],
         you = L["What you own and what you traded."],
     }
@@ -855,11 +857,16 @@ function FT.ShowSub(group, key, reopen)
         if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("recipes") end
         return
     end
-    if group == "make" and (key == "mass" or key == "crates") then
+    -- (Update 136) Waylaid Crates: the Reputation tab's second section
+    if group == "make" and key == "crates" then
+        FT.SelectTab("reps")
+        if FT.Tabs.reps and FT.Tabs.reps.SetSection then FT.Tabs.reps.SetSection("crates") end
+        return
+    end
+    if group == "make" and key == "mass" then
         FT.SelectTab("craft")
         local C = FT.Tabs.craft
-        if key == "mass" and C and C.ToggleCart then C.ToggleCart(true) end
-        if key == "crates" and C and C.ShowCrates then C.ShowCrates(true) end
+        if C and C.ToggleCart then C.ToggleCart(true) end
         return
     end
     if group == "make" and OLD_MAKE[key] then
