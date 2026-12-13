@@ -1,5 +1,32 @@
 # Wolf
 
+## Update 135 - Invest; Today's news; Craft, as drawn
+
+- **Invest replaces Make gold.** Five pages, built to your signed pictures:
+  - **Dips:** when hundreds of items fall together, a banner says it's the market moving, not bargains. Wolf backs
+    only clean dips (fell on their own, sell over 100 a day, the cheapest listing agrees), each with + Buy list. Beside
+    them: the groups the news holds back until they settle, and early signs (listings thinning at a steady price).
+  - **Levelers:** a tight list with tag dots (Buy, Held, Risky, Falling); Wolf's picks on the right, or the clicked
+    item's card with its last day. "Since your last visit" says what changed.
+  - **Raiders:** the raid consumables with Wolf's call, when raiders buy by weekday (your auction house's last two
+    weeks), and what you hold in it.
+  - **Yours:** what your items are worth, each with the market's call and Sell ›; your watchlist.
+  - **Farm:** a split view. Kind tags, NEW spots from the refresh, ROUGH for Forever's own mobs, gold an hour as a
+    range (others on your loop to the spot to yourself), the chase not counted, your sessions, Start a session, Map.
+- **Today:** the big three (Herb, Leather, Metal & Stone) always, then the groups moving most today ("you hold 26").
+  1D and 1W. One "today" number everywhere. RISING. Your moves is now the news: only stories that moved a market. A
+  click opens one in place: what it moved, what you hold, Wolf's call, and the link ready to copy (Ctrl+C says so
+  beside it). Today opens about four times faster (the "script ran too long" error).
+- **Craft > Make:** Sells on the auction house and Makes a profit (on), I can make it now. One line says what's not
+  shown and why (sells at a loss, never seen on the auction house, hardly sells). The best for you on the right; the
+  picked recipe's card says what it sells for, its materials, what one takes, and how many against a day's sales.
+- **Craft > Train** (was Grow): the route, and what it still burns with Invest's tags.
+- **Tooltip with Auctionator:** Wolf's Vendor, Auction and Disenchant written over Auctionator's lines, the best
+  green, said once. Without Auctionator, as before.
+- **Fixes:** Hot right now counts what sold, never a listing (no more farms made hot by a green at a silly price).
+  Falling items say FALLING, never OVERPRICED. The item card's call isn't cut off. Percentages round right (−18.2% is
+  −18%).
+
 ## Update 134 - Today to the picture; Craft, fixed
 
 - **Today, rebuilt to your signed picture (C2).** Built fresh, not laid over the old page (the old one is archived):

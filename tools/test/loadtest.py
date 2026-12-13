@@ -1210,20 +1210,51 @@ step("portfolio groups", function()
 end)
 -- the tooltip: our price and call right under Auctionator's lines, above another addon's (bag counts)
 step("tooltip under auctionator", function()
+  -- (Update 135: Wolf's own hook, called straight - the test world keeps only the last tooltip hook registered, the
+  -- recipe-materials one, so mock.tdp never reached Wolf's lines) an item with an auction price and a vendor price
+  local id
+  for _, r in ipairs(FT.Market.Rows()) do
+    if FT.Price(r.id) and (FT.VendorSell(r.id) or 0) > 0 and not FT.Craft.ByOutput(r.id) then id = r.id break end
+  end
+  assert(id, "a priced item with a vendor price")
   local tt = GameTooltip
-  tt:ClearLines()
-  tt:AddLine("Arcane Crystal")
+  local realInfo = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(x) local t = { realInfo(x) } t[14] = 0 return unpack(t, 1, 14) end -- (not bound)
+  tt:ClearLines(); tt:SetOwner(UIParent, "ANCHOR_RIGHT")
+  tt:AddLine("Item " .. id)
   tt:AddDoubleLine("Vendor", "1g")
   tt:AddDoubleLine("Auction", "48g")
   tt:AddLine("Inventory")
   tt:AddDoubleLine("Petco Forever", "Total: 1")
-  mock.tdp(tt, { id = 12363 })
+  FT.TooltipAdd(tt, id)
+  local function P(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "") end
   local out = {}
   for i = 1, tt:NumLines() do
     local l, r = _G["GameTooltipTextLeft" .. i], _G["GameTooltipTextRight" .. i]
-    out[#out + 1] = (l:GetText() or "") .. ((r:IsShown() and r:GetText() ~= "") and (" | " .. r:GetText()) or "")
+    out[#out + 1] = (l:GetText() or "") .. ((r:IsShown() and (r:GetText() or "") ~= "") and (" | " .. r:GetText()) or "")
   end
-  print("tooltip order: " .. table.concat(out, " // "):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", ""))
+  print("tooltip order: " .. P(table.concat(out, " // ")))
+  -- (Update 135, Jay's pick T2) Wolf's block written over Auctionator's lines in place: Vendor and Auction once each,
+  -- Auction with Wolf's price, no "Wolf" line, no blank line, the bag counts still under it
+  local vend, auc, inv, wolf, blank = 0, 0, nil, 0, 0
+  for i, x in ipairs(out) do
+    local t = P(x)
+    if t:find("^Vendor") then vend = vend + 1 end
+    if t:find("^Auction") then auc = auc + 1; assert(t:find(P(FT.Money(FT.Price(id), "short")), 1, true), "Auction: Wolf's price: " .. t) end
+    if t:find("^Wolf") then wolf = wolf + 1 end
+    if t:match("^%s*$") then blank = blank + 1 end
+    if t == "Inventory" then inv = i end
+  end
+  assert(vend == 1 and auc == 1 and wolf == 0 and blank == 0, ("Vendor %d, Auction %d, Wolf %d, blank %d"):format(vend, auc, wolf, blank))
+  assert(inv and P(out[inv + 1]):find("Petco Forever", 1, true) and inv > 3, "the bag counts under it")
+  -- without Auctionator (Jay's friend): Wolf's own block, as before
+  tt:ClearLines()
+  tt:AddLine("Item " .. id)
+  FT.TooltipAdd(tt, id)
+  local mine = {}
+  for i = 1, tt:NumLines() do mine[#mine + 1] = P(_G["GameTooltipTextLeft" .. i]:GetText()) end
+  assert(table.concat(mine, "/"):find("Auction", 1, true), "no Auctionator: Wolf's Auction line: " .. table.concat(mine, "/"))
+  C_Item.GetItemInfo = realInfo
 end)
 step("look", function()
   print("look: " .. FT.UI.theme .. ", nav tabs: " .. tostring(FT.MainRefs and FT.MainRefs.nav and #FT.MainRefs.nav.tabs))

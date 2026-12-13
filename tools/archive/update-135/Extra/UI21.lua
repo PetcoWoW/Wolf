@@ -1,0 +1,3 @@
+-- Wolf: a spare file (Update 134: Make gold > Crafts that pay came out - Jay: "I don't think crafts that pay should be
+-- in Make Gold"; Craft > Make lists the same recipes; its code is in tools/archive/update-134/Extra/UI21.lua). Listed
+-- in the .toc so a later update can fill it with a /reload, no game restart.

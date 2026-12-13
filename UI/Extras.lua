@@ -722,6 +722,43 @@ local function AddonVendor(tt)
     return false
 end
 
+-- (Update 135, Jay's pick T2) Auctionator's Vendor / Auction / Disenchant lines, by kind: Wolf writes its own over
+-- them, in place (its numbers, the best one green), so the block is said once and no line is left blank. Without
+-- Auctionator (Jay's friend) nothing changes.
+local ATR_KIND = { { "^Vendor", "vendor" }, { "^Auction Age", nil }, { "^Auction", "auction" }, { "^Disenchant", "de" } }
+local function AuctionatorLines(tt)
+    local name = tt.GetName and tt:GetName()
+    local out = {}
+    if not name then return out end
+    for i = 2, tt:NumLines() do
+        local fs = _G[name .. "TextLeft" .. i]
+        local t = fs and Plain(fs:GetText())
+        if t then
+            for _, k in ipairs(ATR_KIND) do
+                if t:find(k[1]) then
+                    if k[2] and not out[k[2]] then out[k[2]] = i end
+                    break
+                end
+            end
+        end
+    end
+    return out
+end
+FT.TooltipAuctionatorLines = AuctionatorLines -- (for the tests)
+local function Overwrite(tt, i, label, value, lc, vc)
+    local name = tt:GetName()
+    local l, r = _G[name .. "TextLeft" .. i], _G[name .. "TextRight" .. i]
+    if not l then return false end
+    l:SetText(label)
+    l:SetTextColor(lc[1], lc[2], lc[3])
+    if r then
+        r:SetText(value or "")
+        r:SetTextColor(vc[1], vc[2], vc[3])
+        r:Show()
+    end
+    return true
+end
+
 local GREEN = { 0.25, 0.85, 0.35 }
 local function AddLines(tt, itemID)
     if not itemID or not FT.S or not FT.S.tooltip then return end
@@ -734,10 +771,16 @@ local function AddLines(tt, itemID)
     -- another addon's own Vendor line (Auctionator's) stays the one; the game's Sell Price, where the client wouldn't
     -- let Wolf hold it back, is said again in the block: the numbers side by side matter more
     local hasVendor = AddonVendor(tt)
+    -- (Update 135, T2) Auctionator's lines of the same kinds: Wolf's written over them in place
+    local atr = AuctionatorLines(tt)
     local first = tt:NumLines() + 1
     local saidVendor = false
     for _, l in ipairs(lines or {}) do
-        if l.kind then
+        if l.kind and atr[l.kind] then
+            local lc, vc = l.best and GREEN or { 0.8, 0.82, 0.86 }, l.best and GREEN or { 1, 1, 1 }
+            Overwrite(tt, atr[l.kind], l[1], l[2], lc, vc)
+            if l.kind == "vendor" then saidVendor = true end
+        elseif l.kind then
             local skip = l.kind == "vendor" and hasVendor
             if not skip then
                 local label = (l.kind == "auction" and hasAuction) and "Wolf" or l[1]

@@ -1,3 +1,14 @@
+**Wolf - Update 135: Invest; Today's news; Craft, as drawn**
+
+- Invest replaces Make gold: Dips (clean buys, what the news holds back), Levelers (picks and a card), Raiders (when
+  raiders buy), Yours (your items with the market's call, your watchlist), Farm (a split view with ranges and the chase).
+- Today: the big three and the groups moving most, 1D/1W, the news in place of Your moves - opens in place, the link
+  ready to copy. Opens about four times faster.
+- Craft > Make: what sells and makes a profit, what's not shown and why, the best for you, how many against a day's
+  sales. Grow is Train, with what the route burns.
+- Tooltip with Auctionator: Wolf's prices written over Auctionator's lines, once.
+- Hot right now counts what sold; falling items say FALLING; the item card's call isn't cut off.
+
 **Wolf - Update 134: Today to the picture; Craft, fixed**
 
 - Today rebuilt to the signed picture: your money, the moving market's chart with the other two beside it, the news,
