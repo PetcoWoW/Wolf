@@ -1,3 +1,8 @@
+**Wolf - Update 138: Alt-click stays quiet**
+
+- Alt-clicking an item no longer puts its price card in your chat box (thanks for the comment). It's off for everyone;
+  Settings > Interface turns it back on if you liked it.
+
 **Wolf - Update 137: Recipes, honest Holdings, raid sources**
 
 - Reputation > Recipes: every recipe your supply camp sells for a profession, under the standing it needs - learned,
