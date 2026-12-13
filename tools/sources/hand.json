@@ -423,6 +423,186 @@
   "291874": {
    "text": "No database has a source for it yet: Wolf's loot log names it as soon as a Wolf user loots one.",
    "src": "not in ForeverDB, the cMaNGOS data or the Forever wikis (Dec 9, 2026); Jay: maybe future content"
+  },
+  "279295": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Frost Elemental).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279296": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Druid of the Claw).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279297": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from Barrow Deeps yeti trash).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279298": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Deepscar Brute).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279299": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Rotting Keeper).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279300": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Frostsaber).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279301": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Rotting Keeper).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279303": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Frost Elemental).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279304": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Frost Elemental).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279306": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Druid of the Claw).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279307": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Blackmaw Defender).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279309": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Hoarfrost Revenant).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279310": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Frost Elemental).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279311": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Deepscar Seer).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279312": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Hoarfrost Revenant).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279313": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Frost Elemental).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279314": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Frost Elemental).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279316": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Druid of the Claw).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279318": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Druid of the Claw).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279319": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Deathvenom Crawler).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279320": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Blackthorne Ranger).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279321": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Frost Elemental).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279322": {
+   "text": "Drops from raid trash in The Barrow Deeps (any trash; first seen from a Hoarfrost Revenant).",
+   "kind": "special",
+   "src": "Wowhead Forever item page and method.gg Barrow Deeps loot (trash recipes), read 2026-12-13"
+  },
+  "279302": {
+   "text": "A Barrow Deeps raid recipe, not seen dropping yet: the rest of its set drops from the raid's trash.",
+   "kind": "special",
+   "src": "its id block (279295-279322) is the Barrow Deeps trash recipes (method.gg, Wowhead); no drop recorded for it yet, 2026-12-13"
+  },
+  "279305": {
+   "text": "A Barrow Deeps raid recipe, not seen dropping yet: the rest of its set drops from the raid's trash.",
+   "kind": "special",
+   "src": "its id block (279295-279322) is the Barrow Deeps trash recipes (method.gg, Wowhead); no drop recorded for it yet, 2026-12-13"
+  },
+  "279317": {
+   "text": "A Barrow Deeps raid recipe, not seen dropping yet: the rest of its set drops from the raid's trash.",
+   "kind": "special",
+   "src": "its id block (279295-279322) is the Barrow Deeps trash recipes (method.gg, Wowhead); no drop recorded for it yet, 2026-12-13"
+  },
+  "274389": {
+   "text": "Quest reward: Choice Ammunition, a Hyjal quest. Players say it needs Friendly with the Hyjal raid's faction (not confirmed).",
+   "kind": "special",
+   "src": "Wowhead Forever item pages (reward of Choice Ammunition; comment on the standing), read 2026-12-13"
+  },
+  "274390": {
+   "text": "Quest reward: Choice Ammunition, a Hyjal quest. Players say it needs Friendly with the Hyjal raid's faction (not confirmed).",
+   "kind": "special",
+   "src": "Wowhead Forever item pages (reward of Choice Ammunition; comment on the standing), read 2026-12-13"
+  },
+  "274277": {
+   "text": "Where it comes from isn't known yet: no player has recorded it dropping or being sold.",
+   "kind": "special",
+   "src": "Wowhead Forever item pages list no source, 2026-12-13"
+  },
+  "274278": {
+   "text": "Where it comes from isn't known yet: no player has recorded it dropping or being sold.",
+   "kind": "special",
+   "src": "Wowhead Forever item pages list no source, 2026-12-13"
+  },
+  "274279": {
+   "text": "Where it comes from isn't known yet: no player has recorded it dropping or being sold.",
+   "kind": "special",
+   "src": "Wowhead Forever item pages list no source, 2026-12-13"
+  },
+  "274280": {
+   "text": "Where it comes from isn't known yet: no player has recorded it dropping or being sold.",
+   "kind": "special",
+   "src": "Wowhead Forever item pages list no source, 2026-12-13"
+  },
+  "15410": {
+   "text": "Skinning Onyxia (Onyxia's Lair, Skinning 315): usually 2-4 scales.",
+   "kind": "special",
+   "src": "Wowhead Forever item page and its comments, read 2026-12-13"
+  },
+  "275939": {
+   "text": "Drops from Crystal Revenants in The Barrow Deeps (about 17% of kills). Vendor junk.",
+   "kind": "special",
+   "src": "Wowhead Forever item page (drop chance) and the Crystal Revenant listing, read 2026-12-13"
+  },
+  "275940": {
+   "text": "Drops from Crystal Revenants in The Barrow Deeps (about 18% of kills). Vendor junk.",
+   "kind": "special",
+   "src": "Wowhead Forever item page (drop chance) and the Crystal Revenant listing, read 2026-12-13"
+  },
+  "286279": {
+   "text": "Vendor junk; where it comes from isn't known yet.",
+   "kind": "special",
+   "src": "Wowhead Forever item page lists no source, 2026-12-13"
   }
  },
  "rules": [

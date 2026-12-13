@@ -162,7 +162,13 @@ def forever_loot():
             for npc, ch in pairs_list(rws):
                 _fl[npc][int(i)] = ch
     return _fl
-want = (ah | crafted | mats_of | recipe_items) & set(item)
+# (Update 137) everything the supply camps sell: their enchanting formulas and other recipes Wolf's list doesn't
+# have weren't getting a line, so Reputation's recipes couldn't say where to buy them
+camp_items = set()
+for k, vv in D.vend.items():
+    if any(int(n) in MF for n in (T(vv) or {}).values()):
+        camp_items.add(int(k))
+want = (ah | crafted | mats_of | recipe_items | camp_items) & set(item)
 
 npcs, objs, quests = {}, {}, {}
 def npc_ref(n):
