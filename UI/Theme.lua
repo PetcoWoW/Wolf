@@ -135,6 +135,10 @@ local FONTS = {
     narrow = "Fonts\\ARIALN.TTF",
 }
 UI.FONT = FONTS.game
+-- (Update 135, Jay: squares on Make's filters) marks the game's fonts don't have, drawn with the game's own textures:
+-- a tick (the ready check's) and a small square of any colour (r, g, b: 0-255)
+UI.TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:0|t"
+function UI.Swatch(r, g, b) return ("|TInterface\\Buttons\\WHITE8X8:8:6:0:0:8:8:0:8:0:8:%d:%d:%d|t"):format(r, g, b) end
 
 -- does the game load this font file? (a font string that didn't take its font has none: a new, never-shown one
 -- each try)

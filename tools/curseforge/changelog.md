@@ -8,6 +8,7 @@
   sales. Grow is Train, with what the route burns.
 - Tooltip with Auctionator: Wolf's prices written over Auctionator's lines, once.
 - Hot right now counts what sold; falling items say FALLING; the item card's call isn't cut off.
+- An item never on the auction house: its card says where it's from. No more square characters on Make's filters.
 
 **Wolf - Update 134: Today to the picture; Craft, fixed**
 

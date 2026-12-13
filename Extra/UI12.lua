@@ -580,6 +580,15 @@ local function Build()
         if cell.v.SetWordWrap then cell.v:SetWordWrap(false) end
         f.cells[i] = cell
     end
+    -- (Update 135, Jay: "for things that don't have an AH value... it's better to show the source") an item never on
+    -- the auction house: where it's from, in the four market cells' place
+    f.from = UI.Text(f, 11, "text")
+    f.from:SetPoint("TOPLEFT", web, "BOTTOMLEFT", 4, -GRID_TOP)
+    f.from:SetPoint("RIGHT", -14, 0)
+    f.from:SetHeight(2 * ROW_H - 4)
+    f.from:SetJustifyV("TOP")
+    if f.from.SetWordWrap then f.from:SetWordWrap(true) end
+    f.from:Hide()
     -- the call's reason, then who buys it
     f.hold = UI.Text(f, 12, "text")
     f.hold:SetPoint("TOPLEFT", web, "BOTTOMLEFT", 4, -(GRID_TOP + 3 * ROW_H + 8))
@@ -810,6 +819,11 @@ C.Money = Money
 
 -- (Update 87) the parts only an item has, shown or not; the chips, filled in order ({ text, link, tip })
 function C.ItemParts(f, on)
+    -- (Update 135) the market cells back for whatever the card shows next; where it's from, only an item's
+    if f.from then
+        f.from:Hide()
+        for i = 1, 4 do f.cells[i]:Show() end
+    end
     f.badge:SetShown(on)
     f.watch:SetShown(on)
     if not on then f.shop:Hide() end
@@ -955,9 +969,33 @@ function C.Fill(id)
         f.cells[i].k:SetText(c[1])
         UI.FitBits(f.cells[i].v, c[2])
     end
+    -- (Update 135) never on the auction house (no price, no listing, no sale): bind on pickup, or nobody sells it -
+    -- where it's from instead of four dashes, and the call says so (not "too few sales to judge")
+    local never = not s.price and not (s.listed and s.listed > 0) and not (perDay and perDay > 0)
+    local bound
+    if never then
+        local info = C_Item and C_Item.GetItemInfo or GetItemInfo
+        local bindType = info and select(14, info(id))
+        bound = bindType == 1 or bindType == 4
+        local W = FT.Where
+        local lines = W and W.Lines and W.Lines(id, 3) or {}
+        -- (a recipe: how you get it - Merchant's Favor, a vendor, a drop, a quest)
+        local rl = #lines == 0 and W and W.RecipeLine and W.RecipeLine(id)
+        if rl then lines[1] = rl end
+        local text = FT.C("accent", L["WHERE IT'S FROM"])
+        if #lines > 0 then
+            text = text .. "\n" .. table.concat(lines, "\n")
+        else
+            text = text .. "\n" .. FT.C("dim", L["Wolf's sources don't have it yet."])
+        end
+        f.from:SetText(text)
+    end
+    f.from:SetShown(never)
+    for i = 1, 4 do f.cells[i]:SetShown(not never) end
     -- the call's reason (what to do, or why not yet), then who buys it
     if call then call.id = id end
-    f.hold:SetText(C.Sentence(call))
+    f.hold:SetText(never and FT.C("muted", bound and L["Bind on pickup: never on the auction house."] or L["Never seen on the auction house: nobody sells it here yet."])
+        or C.Sentence(call))
     -- (two lines: what's under it moves down by what it takes)
     f.who:ClearAllPoints()
     f.who:SetPoint("TOPLEFT", f.hold, "TOPLEFT", 0, -(math.max(14, f.hold:GetStringHeight() or 14) + 8))

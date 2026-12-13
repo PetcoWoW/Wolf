@@ -293,7 +293,7 @@ local function FillFilters()
         end
         chip.key = d[1]
         local on = state.view == "grow" and state.way == d[1] or (state.view ~= "grow" and state[d[1]])
-        chip:SetLabel((state.view ~= "grow" and on and "✓ " or "") .. L[d[2]])
+        chip:SetLabel((state.view ~= "grow" and on and (UI.TICK .. " ") or "") .. L[d[2]])
         chip:SetOn(on and true or false)
         chip:Show()
         shown[#shown + 1] = chip

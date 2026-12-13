@@ -1209,6 +1209,28 @@ step("portfolio groups", function()
   print("portfolio groups:", table.concat(groups, " "))
 end)
 -- the tooltip: our price and call right under Auctionator's lines, above another addon's (bag counts)
+-- (Update 135, Jay: "for things that don't have an AH value... show the source") an item never on the auction house:
+-- where it's from in the market cells' place, and the call says why; a priced item keeps its cells
+step("card: where it's from", function()
+  local saveSRC, saveGet = FT.SRC, FT.Where.Get
+  local never = 990777
+  FT.Where.Get = function(id) local g = saveGet(id); if id == never then g.note = "Merchant's Favor, Three Corners" end return g end
+  local ok, err = pcall(function()
+    FT.Show("market")
+    FT.ItemCard.Open("item", never); mock.run(0.2)
+    local f = FT.ItemCard.Frame()
+    assert(f.from:IsShown() and (f.from:GetText() or ""):find("Three Corners", 1, true), "where it's from: " .. tostring(f.from:GetText()))
+    for i = 1, 4 do assert(not f.cells[i]:IsShown(), "no empty market cells") end
+    assert(f.cells[5]:IsShown(), "you hold stays")
+    assert((f.hold:GetText() or ""):find(FT.L["auction house"], 1, true), "the call says why: " .. tostring(f.hold:GetText()))
+    local priced
+    for _, r in ipairs(FT.Market.Rows()) do if FT.Price(r.id) then priced = r.id break end end
+    FT.ItemCard.Open("item", priced); mock.run(0.2)
+    assert(not f.from:IsShown() and f.cells[1]:IsShown(), "a priced item: its numbers")
+  end)
+  FT.SRC, FT.Where.Get = saveSRC, saveGet
+  assert(ok, err)
+end)
 step("tooltip under auctionator", function()
   -- (Update 135: Wolf's own hook, called straight - the test world keeps only the last tooltip hook registered, the
   -- recipe-materials one, so mock.tdp never reached Wolf's lines) an item with an auction price and a vendor price

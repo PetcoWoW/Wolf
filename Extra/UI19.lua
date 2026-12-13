@@ -561,7 +561,7 @@ function T.FillRightNow()
         UI.SetTextColor(b.text, on and "accent" or "dim")
     end
     hero.legend:SetText(FT.C("accent", "—") .. " " .. L["group price"] .. "    " .. FT.C("purple", "- -") .. " " .. L["normal"] .. "    "
-        .. "|cff6f8fd0▮|r " .. (range == "1D" and L["sold an hour"] or L["sold a day"]))
+        .. UI.Swatch(111, 143, 208) .. " " .. (range == "1D" and L["sold an hour"] or L["sold a day"]))
     if pick then
         local raw = E.Series(pick.key, range)
         local sm = Smooth(raw)
@@ -778,7 +778,7 @@ function T.BuildNews(p, above)
     link:SetScript("OnKeyDown", function(self, key)
         if key == "C" and IsControlKeyDown and IsControlKeyDown() then
             T.newsCopied = self.url
-            C_Timer.After(0, function() lead.copied:SetText("✓ " .. L["Copied - paste it in your browser"]) end)
+            C_Timer.After(0, function() lead.copied:SetText(UI.TICK .. " " .. L["Copied - paste it in your browser"]) end)
         end
     end)
     lead:SetScript("OnClick", function()
@@ -933,7 +933,7 @@ function T.FillNews()
     if open and url then
         L_.link.url = url
         L_.link:SetText(url)
-        L_.copied:SetText(T.newsCopied == url and ("✓ " .. L["Copied - paste it in your browser"]) or FT.C("dim", L["Ctrl+C to copy"]))
+        L_.copied:SetText(T.newsCopied == url and (UI.TICK .. " " .. L["Copied - paste it in your browser"]) or FT.C("dim", L["Ctrl+C to copy"]))
     end
     -- the lead's height: closed, its headline and pills; opened, the groups and the link under them
     local y = -10 - 18 - 8 - (L_.head:GetStringHeight() or 16) - (open and 0 or (8 + 18))

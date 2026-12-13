@@ -1477,7 +1477,7 @@ local function FillFarmCard(card, r)
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", card, "TOPLEFT", 0, y)
             row:SetPoint("RIGHT", card, "RIGHT", 0, 0)
-            row.name:SetText(FT.C("purple", "◆ ") .. (FT.Name(c.id) or FT.ItemText(c.id, 30)))
+            row.name:SetText(FT.C("purple", "• ") .. (FT.Name(c.id) or FT.ItemText(c.id, 30)))
             row.odds:SetText(c.per and c.per > 0 and string.format(L["about 1 in %s kills"], FT.Num(math.floor(1 / c.per + 0.5))) or "")
             row.each:SetText(Gold(c.each))
             y = y - 29

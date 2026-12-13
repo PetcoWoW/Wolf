@@ -20,3 +20,4 @@ Each file here is its Update 134 version.
 - `Locale.lua`: "Dips" renamed "Cheap right now".
 - `UI/TabMarket.lua`, `Extra/UI2.lua`, `Extra/Logic2.lua`: no group view in Market; Back/Forward and the Buy list
   before 135's additions (nothing came out).
+- `Extra/UI12.lua` (again, its 134 version): the card's four empty market cells for an item never on the auction house.

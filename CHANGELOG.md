@@ -26,6 +26,10 @@
 - **Fixes:** Hot right now counts what sold, never a listing (no more farms made hot by a green at a silly price).
   Falling items say FALLING, never OVERPRICED. The item card's call isn't cut off. Percentages round right (−18.2% is
   −18%).
+- **An item never on the auction house** (bind on pickup, or nobody sells it): its card says where it's from instead
+  of four dashes, and says why there's no price.
+- **No more squares:** Make's filter ticks, Today's "Copied" and the sold-bar key use the game's own marks (its font
+  has no ✓). A test now catches any character the game's fonts can't draw.
 
 ## Update 134 - Today to the picture; Craft, fixed
 
