@@ -990,6 +990,7 @@ end
 -- (v0.57) a farming session's name: where, and what it was mostly (herbs, mining, skinning, cloth, or mobs)
 local AUTO_KIND = { herb = "herbs", ore = "mining", leather = "skinning", cloth = "cloth" }
 local function KindOf(s)
+    if s.trading then return "trading" end -- (Update 142) a session that trades started
     local by = {}
     for id, qty in pairs(s.items or {}) do
         local k = FT.Farm and FT.Farm.KindOf(id)
@@ -1003,6 +1004,9 @@ end
 Ses.KindOf = KindOf
 
 local function AutoName(s)
+    if s.trading then
+        return string.format("%s · %s, %d min", s.zone or "?", L["trading"], math.floor((s.secs or 0) / 60 + 0.5))
+    end
     local by, total = {}, 0
     for id, qty in pairs(s.items or {}) do
         local k = FT.Farm and FT.Farm.KindOf(id)
@@ -1046,7 +1050,9 @@ function Ses.Stop()
     if s.auto then
         -- too little to mean anything: not kept
         s.secs = Ses.Elapsed(s)
-        if s.secs < AUTO_MIN_SECS or (s.loots or 0) < AUTO_MIN_LOOTS then
+        -- (a trading one: kept when a trade brought gold)
+        if (s.trading and (s.trade or 0) <= 0)
+            or (not s.trading and (s.secs < AUTO_MIN_SECS or (s.loots or 0) < AUTO_MIN_LOOTS)) then
             FT.db.session = nil
             FT.Fire("FT_SESSION_CHANGED")
             return
@@ -1170,6 +1176,7 @@ end
 --  * after a pause one stray loot doesn't wake it (a mob on your way somewhere): two within 3 minutes do
 ---------------------------------------------------------------------------
 local AUTO_END, OUT_END, REST_END = 900, 600, 120
+local TRADE_IDLE = 900 -- (Update 142) a trading session: quiet this long, paused
 local IDLE_MIN, IDLE_MAX, IDLE_GAPS, IDLE_FIRST = 180, 600, 4, 300
 local WAKE_WITHIN = 180
 local HEARTH = { [8690] = true, [556] = true } -- Hearthstone, Astral Recall
@@ -1228,6 +1235,18 @@ function Ses.AutoTick(now)
     if not (s and s.auto) then return end
     now = now or time()
     if UnitOnTaxi and UnitOnTaxi("player") then return AutoEnd("flight") end
+    -- (Update 142) a trading session lives in town: no city or inn ending; quiet for a quarter hour, paused; then the
+    -- usual 15 minutes paused, over
+    if s.trading then
+        if not s.paused and now - (s.lastAt or s.start) > TRADE_IDLE then
+            s.secs = math.max(0, Ses.Elapsed(s) - (now - (s.lastAt or s.start)))
+            s.since, s.paused, s.idle, s.pausedAt = nil, true, true, s.lastAt or now
+            FT.Fire("FT_SESSION_CHANGED")
+        elseif s.paused and now - (s.pausedAt or now) > AUTO_END then
+            AutoEnd("paused")
+        end
+        return
+    end
     if IsResting and IsResting() then
         s.restAt = s.restAt or now
         if now - s.restAt >= REST_END then return AutoEnd("resting") end
@@ -1296,6 +1315,14 @@ FT.On("CHAT_MSG_LOOT", function(msg)
     if s and s.auto then
         -- only your own loot keeps a farming session going (an item handed to you doesn't)
         if not OwnLoot(msg) then return end
+        -- (Update 142) out looting after trading in town: the trading session ends, a farming one starts (in town -
+        -- a lockbox, a clam - it's just counted)
+        if s.trading and OutInTheWorld() then
+            AutoEnd("farming now")
+            Ses.AutoMaybe(msg)
+            s = FT.db.session
+            if not s then return end
+        end
         if s.paused and s.idle then
             if not Wake(s, id, n, msg) then return end
             s = FT.db.session
@@ -1315,6 +1342,9 @@ FT.On("CHAT_MSG_LOOT", function(msg)
     end
 end)
 FT.On("CHAT_MSG_MONEY", function(msg)
+    -- (Update 142) coin looted after trading in town: the trading session ends, a farming one starts
+    local t = FT.db.session
+    if t and t.trading and Ses.ParseMoney(msg) > 0 and OutInTheWorld() then AutoEnd("farming now") end
     if not FT.db.session and Ses.ParseMoney(msg) > 0 then Ses.AutoMaybe(msg, true) end
     local s = FT.db.session
     if s and s.auto and s.paused and s.idle then
@@ -1346,9 +1376,27 @@ end
 FT.On("TRADE_SHOW", function() tradeIn, tradeOut = 0, 0 end)
 FT.On("TRADE_MONEY_CHANGED", TradeRead)
 FT.On("TRADE_ACCEPT_UPDATE", TradeRead)
+-- (Update 142, Jay: yes - trades start a session by themselves) a trade that brought gold with no session running
+-- starts a trading one (the farming kind: it ends on its own, and it's kept only if trades brought gold); a farming
+-- session sitting paused gives way to it; a paused trading one wakes. Your own session just counts it.
 function Ses.Traded(net)
-    local s = FT.db and FT.db.session
-    if not s or s.paused or not net or net == 0 then return end
+    if not net or net == 0 or not FT.db then return end
+    local s = FT.db.session
+    if net > 0 and FT.S.autoSession ~= false then
+        if s and s.auto and not s.trading and s.paused then
+            AutoEnd("trading now")
+            s = FT.db.session
+        end
+        if not s then
+            Ses.Start(true)
+            s = FT.db.session
+            if s then s.trading, s.lastAt = true, time() end
+        elseif s.trading and s.paused then
+            s.since, s.paused, s.idle, s.pausedAt = time(), nil, nil, nil
+            FT.Fire("FT_SESSION_CHANGED")
+        end
+    end
+    if not s or s.paused then return end
     -- (once a trade, however many times the game's line arrives: kept on the session itself)
     local now = time()
     if s.tradeAt == now then return end

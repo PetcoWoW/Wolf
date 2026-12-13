@@ -871,6 +871,40 @@ step("session", function()
   local ts = FT.Session.Summary()
   assert(ts.trade == 230000 and ts.trades == 2, "traded gold: 25g in, 2g out, the cancelled one not at all")
   assert(math.floor(ts.worth - before + 0.5) == 230000, "traded gold counts in the session's worth")
+  -- (Update 142) no session: a trade that brought gold starts a trading one; one you pay into doesn't; it doesn't end
+  -- in town, pauses after a quiet quarter hour, wakes with the next trade, and gives way to farming outside
+  do
+    local keep = FT.db.session
+    FT.db.session = nil
+    local gT2, gP2 = GetTargetTradeMoney, GetPlayerTradeMoney
+    local tin2, tout2 = 0, 0
+    GetTargetTradeMoney, GetPlayerTradeMoney = function() return tin2 end, function() return tout2 end
+    local function Trade(i, o)
+      mock.fire("TRADE_SHOW"); tin2, tout2 = i, o; mock.fire("TRADE_ACCEPT_UPDATE", 1, 1)
+      mock.fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE or "Trade complete."); mock.fire("TRADE_CLOSED")
+      mock.run(2)
+    end
+    Trade(0, 50000)
+    assert(FT.db.session == nil, "paying in a trade starts nothing")
+    Trade(150000, 0)
+    local t = FT.db.session
+    assert(t and t.auto and t.trading and t.trade == 150000, "a trade that brought gold starts a trading session")
+    assert(FT.Session.Label(t):find(FT.L["trading"], 1, true), "named for trading")
+    local rest = IsResting
+    IsResting = function() return true end
+    FT.Session.AutoTick(time() + 200)
+    assert(FT.db.session == t and not t.paused, "a trading session doesn't end in town")
+    FT.Session.AutoTick(time() + 1000)
+    assert(t.paused, "quiet a quarter hour: paused")
+    Trade(100000, 0)
+    assert(not t.paused and t.trade == 250000, "the next trade wakes it")
+    IsResting = rest
+    GetTargetTradeMoney, GetPlayerTradeMoney = gT2, gP2
+    FT.Session.Stop()
+    local saved = FT.Session.List()[1]
+    assert(saved and saved.trading and saved.worth >= 250000, "kept when trades brought gold")
+    FT.db.session = keep
+  end
   FT.UpdateHUD()
   local sum = FT.Session.Summary()
   print(string.format("session: %d items, worth %d, per hour %s, money %d, %ds, no price %d", #sum.items, sum.worth, tostring(sum.perHour and math.floor(sum.perHour)), sum.money, sum.secs, sum.unpriced or 0))

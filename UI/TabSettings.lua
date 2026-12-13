@@ -176,7 +176,7 @@ local SETTINGS = {
     sessionPanel = { "check", "Session panel", tip = "The small panel on screen while a session runs: time, worth, gold an hour, your best loot.",
         after = function() FT.UpdateHUD() end },
     autoSession = { "check", "Track farming by itself",
-        tip = "Your first gather or loot out of town starts a session quietly; 5 minutes without loot pauses it (that time doesn't count), 30 ends it. Saved in You > Sessions. Your own sessions stay as they are." },
+        tip = "Your first gather or loot out of town starts a session quietly; 5 minutes without loot pauses it (that time doesn't count), 30 ends it. Saved in You > Sessions. A trade that brings you gold starts a trading session the same way. Your own sessions stay as they are." },
     -- (v0.61) the companion's setting only where it runs (it's for friends, given by hand)
     autoLoad = { "check", "Load fresh prices when the auction house opens",
         when = function() return FT.Companion and FT.Companion.Note() ~= nil end,

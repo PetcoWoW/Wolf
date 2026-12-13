@@ -1,3 +1,8 @@
+**Wolf - Update 142: trades start a session**
+
+- Selling summons, portals or enchants? The first trade that brings you gold starts a trading session by itself - it
+  stays on in town, pauses when you go quiet and wakes with the next trade.
+
 **Wolf - Update 141: sessions count traded gold**
 
 - Selling summons, portals or enchants in town? A session now counts the gold from each finished trade (what you got

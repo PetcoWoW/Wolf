@@ -1,5 +1,14 @@
 # Wolf
 
+## Update 142 - trades start a session
+
+- **A trade that brings you gold starts a session by itself** when none is running: a trading session ("Orgrimmar ·
+  trading"). It counts every trade after, doesn't end because you're in town, pauses after a quiet quarter hour and
+  wakes with the next trade; after 15 minutes paused it's over and saved (kept when trades brought gold). Out looting
+  again, it gives way to a farming session. A farming session sitting paused gives way to it. A trade you pay into
+  starts nothing. Settings > "Track farming by itself" turned off stops this too.
+- Archived: tools/archive/update-142.
+
 ## Update 141 - sessions count traded gold
 
 - **A session counts the gold you trade**, for selling summons, portals and enchants in town: each finished trade
