@@ -1198,7 +1198,7 @@ step("portfolio groups", function()
   -- click a group's header row: it closes (its items leave the list)
   local header
   for _, f in ipairs(mock.frames) do
-    if f.item and f.item.header and f.item.toSell ~= nil and f:IsVisible() then header = f break end
+    if f.item and f.item.header and f.item.items ~= nil and f:IsVisible() then header = f break end
   end
   local before = header and header:GetParent() and #(header:GetParent().items or header:GetParent():GetParent().items or {})
   if header then mock.click(header) end
@@ -8035,6 +8035,36 @@ end)
 -- (standalone rewrite) what your characters hold: bags, bank and mail (read), what's on its way by mail, of this
 -- side only; counts here and on the others; gold; the priced holdings, the most valuable first; their worth day by
 -- day. Characters faked; held against tools/test/holdings.txt
+-- (Update 137, Jay: "some of these items are showing like 30 gold for gray items... are they actually selling for 30
+-- gold, or some guy just put it up for 30 gold?") what you own counts what really sells: a gray at 30g, or an item
+-- with one listing and no sale, counts at what a vendor pays; Today and Holdings count the same
+step("worth safeguards", function()
+  local P = FT.Port
+  local gray
+  for id in pairs(FT.SRC_GRAY or {}) do if FT.VendorSell(id) and FT.VendorSell(id) > 0 then gray = id break end end
+  assert(gray, "a gray with a vendor price")
+  local keepPrice, keepRate = FT.Price, FT.Sales.Rate
+  FT.Price = function(id, ...) if id == gray then return 300000, time(), "scan", 1 end return keepPrice(id, ...) end
+  FT.Sales.Rate = function(id, ...) if id == gray then return nil end return keepRate(id, ...) end
+  FT.Fire("FT_PRICES_CHANGED")
+  local v = P.UnitValue(gray)
+  FT.Price, FT.Sales.Rate = keepPrice, keepRate
+  FT.Fire("FT_PRICES_CHANGED")
+  assert(v == FT.VendorSell(gray), "a gray listed at 30g counts at the vendor's " .. tostring(FT.VendorSell(gray)) .. ": " .. tostring(v))
+  -- Holdings' rows and Today's worth: the same items at the same values
+  local rows, items = P.Rows()
+  local sum = 0
+  for id, h in pairs(P.Holdings()) do local u = P.UnitValue(id); if u then sum = sum + u * h.total end end
+  assert(math.abs(sum - items) < 1, "Holdings' items " .. items .. " = Today's " .. sum)
+  assert(math.abs(P.Worth() - (items + P.ListedWorth() + P.Gold())) < 1, "Today's worth is items, listings and gold")
+  for _, r in ipairs(rows) do assert(r.price == P.UnitValue(r.id), "each row at what it's worth") end
+  -- no calls on Holdings
+  FT.Show("portfolio"); FT.Tabs.portfolio.SetView("portfolio")
+  mock.run(0.3)
+  for _, f in ipairs(mock.frames) do
+    if f.item and f.item.id and f.cells and f:IsVisible() then assert(not f.cells.signal, "no call on a holding") end
+  end
+end)
 step("holdings", function()
   local P = FT.Port
   local log = {}
@@ -8042,7 +8072,7 @@ step("holdings", function()
   local function N(v) if type(v) == "number" then return ("%.6g"):format(v) end return tostring(v) end
   local today = FT.Day()
   local side = FT.db.chars[FT.charKey].side
-  local keep = { inv = FT.db.inv, chars = FT.db.chars, transit = FT.db.transit, stats = FT.An.Stats, call = P.HeldCall,
+  local keep = { inv = FT.db.inv, chars = FT.db.chars, transit = FT.db.transit, stats = FT.An.Stats, call = P.HeldCall, worth = FT.Worth,
     daily = FT.Hist.Daily, count = FT.ItemCount, money = GetMoney, charKey = FT.charKey }
   local ok, err = pcall(function()
     FT.charKey = "me"
@@ -8088,6 +8118,8 @@ step("holdings", function()
     FT.An.Stats = function(id) return ({ [9501] = { price = 100, ch7 = 0.25 }, [9502] = { price = 400 }, [9503] = { price = 50, ch7 = -0.5 },
       [9507] = { price = 1 } })[id] or {} end
     P.HeldCall = function(id, s, total) return "HOLD", 1, ("held %d x%d"):format(id, total), id == 9502 and "PILE" or nil end
+    -- (Update 137) Holdings counts with the trust ladder (FT.Worth): here the same prices
+    FT.Worth = function(id) return ({ [9501] = 100, [9502] = 400, [9503] = 50, [9507] = 1 })[id] end
     local rows, total, total7 = P.Rows()
     for _, r in ipairs(rows) do
       W(("%d x%d @%s = %s ch7 %s %s %s %s %s"):format(r.id, r.qty, N(r.price), N(r.value), N(r.ch7), r.signal, N(r.strength), r.reason, tostring(r.label)))
@@ -8099,7 +8131,7 @@ step("holdings", function()
     for _, x in ipairs(P.History(4)) do W(("today%d: %s"):format(math.floor((x.t - FT.DayStart(today)) / 86400 + 0.5), N(x.value))) end
     W("14 days: " .. #P.History())
   end)
-  FT.db.inv, FT.db.chars, FT.db.transit, FT.An.Stats, P.HeldCall = keep.inv, keep.chars, keep.transit, keep.stats, keep.call
+  FT.db.inv, FT.db.chars, FT.db.transit, FT.An.Stats, P.HeldCall, FT.Worth = keep.inv, keep.chars, keep.transit, keep.stats, keep.call, keep.worth
   FT.Hist.Daily, FT.ItemCount, GetMoney, FT.charKey = keep.daily, keep.count, keep.money, keep.charKey
   FT.Fire("FT_INVENTORY_CHANGED")
   if not ok then print("holdings, so far:\n" .. table.concat(log, "\n")) end

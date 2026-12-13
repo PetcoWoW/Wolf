@@ -130,7 +130,7 @@ function V.Build(page)
                 row.price:SetText(FT.Money(x.src.price, "short"))
                 row.sub:SetText(x.src.net < 1 and FT.C("up", L["the rest it gives pays for it"])
                     or string.format(L["%s a mat vs %s"], FT.Money(math.floor(x.src.net), "short"), FT.Money(x.matPrice, "short")))
-                row.badge:Set(x.can and "BUY" or "WATCH", x.can and L["DE IT"] or L["FOR AN ENCHANTER"], x.can and 3 or 1, x.id)
+                row.badge:Set(x.can and "BUY" or "WATCH", x.can and L["DE IT"] or L["ENCHANTER"], x.can and 3 or 1, x.id)
                 return
             end
             -- investing: the material, why now, who wants it

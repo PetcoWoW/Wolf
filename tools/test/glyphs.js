@@ -1,12 +1,12 @@
 // (Update 135, Jay: "weird square characters" on Make's filters) a character the game's fonts don't have draws as a
 // square. Every string in the addon's files may use: ASCII, Latin-1 (accents, ×, ±), Cyrillic (Russian clients), and
-// the few marks already seen drawn in game (· – — • … ‹ › → −). Anything else (✓ ◆ ▮ ★ ●): use a texture instead
+// the few marks already seen drawn in game (· – — • … ‹ ›; Update 137: → and − drew a square, Jay saw it). Anything else (✓ ◆ ▮ ★ ●): use a texture instead
 // (UI.TICK, UI.Swatch). node tools/test/glyphs.js <addon folder>
 const fs = require('fs'), path = require('path'), lp = require(process.env.LUAPARSE || 'luaparse');
 const root = process.argv[2];
 const toc = fs.readFileSync(path.join(root, 'WolfOfBootyBay.toc'), 'utf8').split(/\r?\n/)
   .filter(l => l && !l.startsWith('#')).map(l => l.replace(/\\/g, '/'));
-const OK = new Set([...'·–—•…‹›→−']);
+const OK = new Set([...'·–—•…‹›']);
 const fine = (c) => { const n = c.codePointAt(0); return n < 0x80 || (n >= 0xA0 && n <= 0xFF) || (n >= 0x400 && n <= 0x4FF) || OK.has(c); };
 let bad = 0;
 for (const f of toc) {

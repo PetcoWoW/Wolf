@@ -59,8 +59,7 @@ local function HoldColumns()
             justify = (i > 1 and c[1] ~= "how") and "RIGHT" or nil }
     end
     cols[1].make, cols[1].cellHeight = NameCell, 26
-    cols[#cols + 1] = { key = "signal", title = L["Signal"], width = 84, justify = "CENTER", cellHeight = 18,
-        make = function(row) return UI.Badge(row, 82, 18) end }
+    -- (Update 137, Jay: "remove calls completely") Holdings is what you hold and what it's worth: no Signal column
     return cols
 end
 
@@ -72,8 +71,6 @@ local function DrawGroup(row, x)
     UI.FitBits(c.name.text, x.name .. FT.C("dim", "  ·  " .. (x.n == 1 and L["%d item"] or L["%d items"]):format(x.n)))
     for _, key in ipairs({ "qty", "price", "how", "cost", "since" }) do c[key]:SetText("") end
     c.value:SetText(FT.Money(x.value, "gold"))
-    c.signal:SetShown(x.toSell > 0)
-    if x.toSell > 0 then c.signal:Set("SELL", L["%d to sell"]:format(x.toSell)) end
 end
 
 -- the name line: (Update 69) your listings of it - "40 listed · undercut by 2s"; (Update 74, the rulebook 14) an
@@ -119,7 +116,6 @@ end
 
 local function DrawHolding(row, x)
     local c = row.cells
-    c.signal:Show()
     c.name.icon:SetPoint("LEFT", 14, 0)
     c.name.icon:SetItem(x.id)
     UI.FitBits(c.name.text, HoldingLine(x.id))
@@ -130,7 +126,6 @@ local function DrawHolding(row, x)
     c.price:SetText(x.price and FT.Money(x.price, "short") or "")
     c.since:SetText(since and FT.C(since >= 0 and "up" or "down", ("%+d%%"):format(math.floor(since * 100 + 0.5))) or "")
     c.value:SetText(FT.Money(x.value, "gold"))
-    c.signal:Set(x.signal, x.label, x.strength)
 end
 
 -- where a holding is, character by character: "bags 20, bank 40, mail 5"
@@ -160,9 +155,11 @@ local function HoldingTip(row, x)
     for name in pairs(x.chars) do names[#names + 1] = name end
     table.sort(names)
     for _, name in ipairs(names) do GameTooltip:AddDoubleLine(name, WhereText(x.chars[name]), 0.9, 0.9, 0.9, 0.6, 0.65, 0.7) end
-    if x.reason then
+    -- (Update 137) how it's counted, when that isn't its listing: "listed 30g, no sale seen yet"
+    local note = FT.WorthNote and FT.WorthNote(x.id)
+    if note then
         GameTooltip:AddLine(" ")
-        UI.TipWords(x.reason, true)
+        UI.TipWords(string.format(L["Counted at %s each: %s."], FT.Money(math.floor(x.price or 0), "short"), note), true)
     end
     -- (Update 69) the position: what it cost you, since then, days of demand, how to get out
     local lines = FT.PositionLines(FT.Position(x.id, x.qty))
@@ -322,11 +319,13 @@ local function Pieces(rows)
             if n > 0 then out[#out + 1] = { row = x, loc = loc, qty = n, value = x.price * n } end
         end
     end
+    -- (Update 137) your listings as Today counts them: what each is worth (never its ask) times the odds it sells
     for _, b in ipairs((FT.Owned.List())) do
         if b.itemID and not b.sold then
             local s = FT.An.Stats(b.itemID)
-            if s.price then
-                out[#out + 1] = { id = b.itemID, loc = "ah", qty = b.qty or 1, value = s.price * (b.qty or 1), stats = s }
+            local v = FT.Port.UnitValue(b.itemID, s)
+            if v then
+                out[#out + 1] = { id = b.itemID, loc = "ah", qty = b.qty or 1, value = v * (b.qty or 1) * FT.Port.SellOdds(b.itemID), stats = s }
             end
         end
     end
@@ -509,8 +508,7 @@ function T.SliceRows(rows)
             local base = piece.row
             if not base then
                 local s = piece.stats
-                local signal, strength, reason, label = FT.Port.HeldCall(piece.id, s)
-                base = { id = piece.id, price = s.price, ch7 = s.ch7, stats = s, signal = signal, strength = strength, reason = reason, chars = {}, label = label }
+                base = { id = piece.id, price = FT.Port.UnitValue(piece.id, s), ch7 = s.ch7, stats = s, chars = {} }
             end
             local key = base.id
             local x = byId[key]
@@ -856,12 +854,11 @@ function T.RefreshList()
         local key = FT.Port.Group(x.id)
         local h = groups[key]
         if not h then
-            h = { header = true, key = key, name = L[GROUPS[key]], n = 0, value = 0, toSell = 0, items = {} }
+            h = { header = true, key = key, name = L[GROUPS[key]], n = 0, value = 0, items = {} }
             groups[key] = h
             heads[#heads + 1] = h
         end
         h.n, h.value = h.n + 1, h.value + (x.value or 0)
-        if x.signal == "SELL" or x.signal == "TRIM" then h.toSell = h.toSell + 1 end
         h.items[#h.items + 1] = x
     end
     table.sort(heads, function(a, b) return a.value > b.value end)

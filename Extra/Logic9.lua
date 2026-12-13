@@ -300,10 +300,13 @@ local function NewBox(parent)
         local pad = (kind == "done" or kind == "now") and 18 or 0
         self.title:SetPoint("TOPLEFT", 7 + pad, -6)
         UI.SetTextColor(self.title, s[5])
-        UI.FitSize(self.title, title, 12, 2)
+        -- (Update 137, Jay: "when there's too much text in a box... everything gets cut off") each line shrinks a
+        -- little before anything is cut, the title a little more
+        UI.FitSize(self.title, title, 12, 3)
         for i, t in ipairs(self.lines) do
             UI.SetTextColor(t, s[6])
-            UI.FitBits(t, lines[i] or "")
+            UI.FitSize(t, lines[i] or "", 11, 2)
+            if (t:GetStringWidth() or 0) > (t:GetWidth() or 0) + 0.5 then UI.FitBits(t, lines[i] or "") end
             t:SetShown(lines[i] ~= nil)
         end
         self.tag:SetShown(tag ~= nil)
@@ -744,12 +747,26 @@ function T.DrawTree()
     Y[3] = Y[2] + h1 + gap
     Y[4] = Y[3] + h1 + gap
     Y[5] = Y[4] + hd + gap
+    -- (Update 137, Jay: "the text on the left... is very inconsistent") one size for every row's label: the
+    -- largest that fits the longest word
+    local size = 9
+    for _ = 1, 4 do
+        local fits = true
+        for _, pair in ipairs(tree.labels) do
+            for _, t in ipairs(pair) do
+                t:SetFont(UI.FONT, UI.Size(size), "")
+                t:SetText(t.word)
+                if (t:GetStringWidth() or 0) > gutter - 6 then fits = false end
+            end
+        end
+        if fits then break end
+        size = size - 0.5
+    end
     for i, pair in ipairs(tree.labels) do
         for j, t in ipairs(pair) do
             t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", tree, "TOPLEFT", 0, -(Y[i] + 4 + (j - 1) * 12))
+            t:SetPoint("TOPLEFT", tree, "TOPLEFT", 0, -(Y[i] + 6 + (j - 1) * 12))
             t:SetWidth(gutter - 4)
-            UI.FitSize(t, t.word, 9, 3)
         end
     end
     local B = tree.box

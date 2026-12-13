@@ -144,10 +144,11 @@ function P.Rows()
     local rows, worth, weekAgo = {}, 0, 0
     for id, item in pairs(P.Holdings()) do
         local stats = FT.An.Stats(id)
-        local price = stats.price
+        -- (Update 137) what it's counted at: the trust ladder's (P.UnitValue), never a lone listing; listed: the ask
+        local price = P.UnitValue(id, stats)
         if price then
-            local row = { id = id, qty = item.total, price = price, value = price * item.total, ch7 = stats.ch7, stats = stats,
-                chars = item.chars }
+            local row = { id = id, qty = item.total, price = price, listed = stats.price, value = price * item.total, ch7 = stats.ch7,
+                stats = stats, chars = item.chars }
             row.signal, row.strength, row.reason, row.label = P.HeldCall(id, stats, item.total)
             rows[#rows + 1] = row
             worth = worth + row.value
@@ -210,17 +211,21 @@ local function Proven(id)
     end
     return proven[id]
 end
+-- (Update 137, Jay: "are they actually selling for 30 gold, or some guy just put it up for 30 gold?") everything
+-- else: Wolf's one trust ladder (FT.Worth): what it really sold for; a listing only where that market is real; a
+-- gray, a lone listing or gear nobody bought: what a vendor pays (or what it disenchants into); never over three times
+-- its month's usual price. Today and Holdings both count with this, so they say the same.
 function P.UnitValue(id, s)
-    s = s or FT.An.Stats(id)
-    local price = s and s.price
-    if not price then return nil end
     if FT.VendorItem and FT.VendorItem(id) then
+        s = s or FT.An.Stats(id)
+        local price = s and s.price
         local v = FT.VendorSell and FT.VendorSell(id) or 0
         local p = Proven(id)
-        if p and p > v then return math.min(p, price) end
-        return v
+        if p and price and p > v then return math.min(p, price) end
+        return v > 0 and v or nil
     end
-    return price
+    local v = FT.Worth(id)
+    return (v and v > 0) and v or nil
 end
 -- what share of a listing is likely to sell: its sell-through, as the robot reads it (a busy material keeps most of
 -- its value, a slow listing much less); unknown: 60%
