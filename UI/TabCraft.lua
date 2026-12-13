@@ -865,7 +865,8 @@ local function StepsOf(prof, plan, check)
             local r, st = x.row, x.row.st
             out[#out + 1] = { kind = "step", now = first, range = string.format("%d–%d", r.from, r.to or st.to),
                 what = FT.Num(x.makeN or r.crafts) .. " × " .. (L[st.name] or st.name),
-                right = x.cost > 0 and Gold(x.cost) or FT.C("up", L["have it all"]),
+                -- (Update 137, T1) the signed picture's money, "1g 10s" and "1s 62c": Gold() rounded a 1s 62c step to "0c"
+                right = x.cost > 0 and FT.Money(x.cost, "short") or FT.C("up", L["have it all"]),
                 id = st.output and st.output > 0 and st.output or (st.mats[1] and st.mats[1].id), st = st }
             first = false
         end
@@ -884,57 +885,73 @@ local function BuildGrow(p)
     left:SetPoint("TOPLEFT", 14, -12)
     left:SetPoint("BOTTOMLEFT", 14, 12)
     T.growLeft = left
-    -- (Update 135, the signed Train picture) what this route burns: each material it still needs, with Invest's tag
-    -- (Levelers' words), its price now and normally
+    -- (Update 137, Jay's signed T1) the materials in route order: what to buy from the auction house, top to bottom as
+    -- the route on the left first needs each, with the skill range where it starts; vendor goods apart; the mats left
+    -- and the Shopping list under them (the old list with Invest's tags and a "normal" price: tools/archive/update-137)
     local burn = CreateFrame("Frame", nil, box)
     T.growBurn = burn
     burn.rule = UI.Tex(box, "ARTWORK", "line", 1)
     burn.rule:SetWidth(1)
     burn.title = UI.Text(burn, 11, "accent")
     burn.title:SetPoint("TOPLEFT", 0, 0)
-    burn.title:SetText(L["WHAT THIS ROUTE BURNS"])
-    burn.note = UI.Text(burn, 11, "dim", "RIGHT")
-    burn.note:SetPoint("TOPRIGHT", 0, 0)
-    burn.note:SetText(L["now · normal"])
-    burn.rows = {}
-    for i = 1, 10 do
-        local r = CreateFrame("Button", nil, burn)
-        r:SetHeight(34)
-        r.tag = CreateFrame("Frame", nil, r)
-        r.tag:SetSize(60, 18)
-        r.tag:SetPoint("LEFT", 0, 0)
-        r.tag.bg = UI.RoundTex(r.tag, "BACKGROUND", "dim", 0.2)
-        r.tag.bg:SetAllPoints()
-        r.tag.text = UI.Text(r.tag, 10, "dim", "CENTER")
-        r.tag.text:SetPoint("CENTER")
-        r.normal = UI.Text(r, 12, "dim", "RIGHT")
-        r.normal:SetPoint("RIGHT", 0, 0)
-        r.normal:SetWidth(70)
-        r.now = UI.Text(r, 12, "text", "RIGHT")
-        r.now:SetPoint("RIGHT", r.normal, "LEFT", -8, 0)
-        r.now:SetWidth(80)
-        r.need = UI.Text(r, 11, "dim", "RIGHT")
-        r.need:SetPoint("RIGHT", r.now, "LEFT", -8, 0)
-        r.need:SetWidth(72)
-        r.name = UI.Text(r, 13, "text")
-        r.name:SetPoint("LEFT", r.tag, "RIGHT", 10, 0)
-        r.name:SetPoint("RIGHT", r.need, "LEFT", -6, 0)
-        if r.name.SetWordWrap then r.name:SetWordWrap(false) end
-        r.line = UI.HLine(r, "line", 0.5)
-        r.line:SetPoint("TOPLEFT", 0, 0)
-        r.line:SetPoint("TOPRIGHT", 0, 0)
-        r:SetScript("OnClick", function(self) if self.id then FT.PeekItem(self.id) end end)
-        r:SetScript("OnEnter", function(self) if self.id then UI.TipItem(self, self.id) end end)
-        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        burn.rows[i] = r
+    burn.title:SetText(L["MATERIALS, IN ROUTE ORDER"])
+    burn.sub = UI.Text(burn, 11, "dim")
+    burn.sub:SetPoint("TOPLEFT", 0, -16)
+    burn.sub:SetPoint("RIGHT", 0, 0)
+    UI.WordWrap(burn.sub, true)
+    if burn.sub.SetMaxLines then burn.sub:SetMaxLines(2) end
+    burn.sub:SetText(L["From the auction house, top to bottom as the route on the left needs them: each with the skill where it starts."])
+    local function MatCell(row)
+        local c = CreateFrame("Frame", nil, row)
+        c:SetHeight(26)
+        c.range = UI.Text(c, 11, "dim")
+        c.range:SetPoint("LEFT", 0, 0)
+        c.range:SetWidth(54)
+        c.icon = UI.Icon(c, 20)
+        c.icon:SetPoint("LEFT", 58, 0)
+        c.name = UI.Text(c, 12, "text")
+        c.name:SetPoint("LEFT", c.icon, "RIGHT", 8, 0)
+        c.name:SetPoint("RIGHT", 0, 0)
+        return c
     end
-    burn.about = UI.Text(burn, 11, "dim")
-    if burn.about.SetWordWrap then burn.about:SetWordWrap(true) end
-    burn.link = UI.Button(burn, L["Every leveling material: Invest › Levelers"], 10, 18, "ghost", function() FT.ShowSub("make", "levelmats") end)
-    burn.link:FitText(4)
-    burn.link:SetPoint("BOTTOMLEFT", 0, 0)
+    burn.list = UI.List(burn, {
+        rowHeight = UI.RowH(30),
+        cols = {
+            { key = "mat", title = "", width = "fill", make = MatCell, cellHeight = 26 },
+            { key = "need", title = "", width = 76, justify = "RIGHT" },
+            { key = "price", title = "", width = 66, justify = "RIGHT" },
+        },
+        update = function(row, m, i)
+            local c = row.cells
+            c.mat.range:SetText(m.from and m.to and (m.from .. "–" .. m.to) or "")
+            UI.SetTextColor(c.mat.range, m.first and "accent" or "dim")
+            c.mat.icon:SetItem(m.id)
+            -- (Jay: "some of the items are cut off") a long name shrinks a little before it's cut
+            UI.FitSize(c.mat.name, FT.Name(m.id) or ("item " .. m.id), 12, 2)
+            if (c.mat.name:GetStringWidth() or 0) > (c.mat.name:GetWidth() or 0) + 0.5 then UI.Ellipsis(c.mat.name, FT.Name(m.id) or "?", 10) end
+            c.need:SetText(FT.C("dim", string.format(L["need %s"], FT.Num(m.qty))))
+            c.price:SetText(m.unit and Money(m.unit) or FT.C("dim", "-"))
+        end,
+        onClick = function(m) if UI.ItemClick(m.id) then return end FT.PeekItem(m.id) end,
+        onEnter = function(row, m) UI.TipItem(row, m.id) end,
+    })
+    burn.list:SetPoint("TOPLEFT", 0, -48)
+    burn.list:SetPoint("BOTTOMRIGHT", 0, 72)
+    burn.list:SetEmptyText(L["The route needs nothing you don't hold."])
+    burn.vendor = UI.Text(burn, 11, "dim")
+    burn.vendor:SetPoint("TOPLEFT", burn.list, "BOTTOMLEFT", 0, -6)
+    burn.vendor:SetPoint("RIGHT", 0, 0)
+    UI.WordWrap(burn.vendor, true)
+    if burn.vendor.SetMaxLines then burn.vendor:SetMaxLines(2) end
+    left.matsLeft = UI.Text(burn, 12, "text")
+    left.matsLeft:SetPoint("BOTTOMLEFT", 0, 6)
+    left.shop = UI.Button(burn, L["Shopping list"], 110, 24, "primary", function()
+        FT.Shop.Click(left.shop, L["Wolf: Level it up"], FT.Level and FT.Level.ShoppingAll(T.routePlan) or {})
+    end)
+    left.shop:SetPoint("BOTTOMRIGHT", 0, 0)
+    left.shop:SetTip(L["Shopping list"], L["What the route still needs that you don't hold (bags and bank) and doesn't make on the way, and the recipes it needs that the auction house has: on the auction house tab's Buy list, first, each with how many and the most to pay, counting down as you buy. With Auctionator installed, it's an Auctionator shopping list too."])
     UI.OnSize(box, function(self, w)
-        local lw = math.floor((w - 28) * 0.58)
+        local lw = math.floor((w - 28) * 0.56)
         left:SetWidth(lw)
         burn.rule:ClearAllPoints()
         burn.rule:SetPoint("TOPLEFT", self, "TOPLEFT", 14 + lw + 16, -12)
@@ -983,15 +1000,8 @@ local function BuildGrow(p)
         end,
     })
     left.list:SetPoint("TOPLEFT", 0, -40)
-    left.list:SetPoint("BOTTOMRIGHT", 0, 34)
+    left.list:SetPoint("BOTTOMRIGHT", 0, 0)
     left.list:SetEmptyText(L["No route for this profession."])
-    left.matsLeft = UI.Text(left, 12, "text")
-    left.matsLeft:SetPoint("BOTTOMLEFT", 0, 6)
-    left.shop = UI.Button(left, L["Shopping list"], 110, 24, "primary", function()
-        FT.Shop.Click(left.shop, L["Wolf: Level it up"], FT.Level and FT.Level.ShoppingAll(T.routePlan) or {})
-    end)
-    left.shop:SetPoint("BOTTOMRIGHT", 0, 0)
-    left.shop:SetTip(L["Shopping list"], L["What the route still needs that you don't hold (bags and bank) and doesn't make on the way, and the recipes it needs that the auction house has: on the auction house tab's Buy list, first, each with how many and the most to pay, counting down as you buy. With Auctionator installed, it's an Auctionator shopping list too."])
 end
 
 -- the route for the profession: this character's if it has it, else your best other's, else from 1
@@ -1023,48 +1033,18 @@ function T.RefreshGrow()
     -- (Update 135: no line over the panel - the route's own title says where you are, as the signed picture has it)
 end
 
--- what the route still needs (bags and bank counted, made on the way left out), each with Invest's tag
-local TAG_COLOR = { BUY = "up", HELD = "orange", RISKY = "accent", FALLING = "down", NORMAL = "dim" }
+-- (Update 137, T1) what the route still needs from the auction house, in route order; vendor goods apart
 function T.FillBurn(plan, finished)
     local burn = T.growBurn
     if not burn then return end
-    local items = (plan and not finished and FT.Level and FT.Level.Shopping and FT.Level.Shopping(plan)) or {}
-    local E, I = FT.Engine, FT.Invest
-    local y = -22
-    local noCall
-    for i, r in ipairs(burn.rows) do
-        local m = items[i]
-        r.id = m and m.id or nil
-        r:SetShown(m ~= nil)
-        if m then
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", burn, "TOPLEFT", 0, y)
-            r:SetPoint("RIGHT", burn, "RIGHT", 0, 0)
-            local c = E and E.Call and E.Call(m.id)
-            local mk = c and c.market
-            local tag = mk and I and I.Tag(c) or nil
-            r.tag:SetShown(tag ~= nil)
-            if tag then
-                r.tag.text:SetText(L[tag])
-                UI.SetTextColor(r.tag.text, TAG_COLOR[tag] or "dim")
-                UI.SetTexColor(r.tag.bg, TAG_COLOR[tag] or "dim", 0.2)
-            elseif not noCall then
-                noCall = m.id
-            end
-            r.name:SetText(FT.ItemText(m.id, 26))
-            r.need:SetText(string.format(L["need %s"], FT.Num(m.qty)))
-            r.now:SetText(Money((mk and (mk.vwap or mk.now)) or FT.Price(m.id) or 0))
-            r.normal:SetText(mk and mk.normal and Money(mk.normal) or FT.C("dim", "—"))
-            y = y - 35
-        end
-    end
-    burn.about:ClearAllPoints()
-    burn.about:SetPoint("TOPLEFT", burn, "TOPLEFT", 0, y - 10)
-    burn.about:SetPoint("RIGHT", burn, "RIGHT", 0, 0)
-    local text = #items == 0 and (finished and L["Nothing left to level."] or L["The route needs nothing you don't hold."])
-        or L["The same tags as Invest > Levelers, for this profession's route only: a Buy tag shows here when the study backs one."]
-    if noCall then text = text .. " " .. string.format(L["%s has no call yet: the robot doesn't read it hourly."], FT.Name(noCall) or "?") end
-    burn.about:SetText(text)
+    local items, vendor = {}, {}
+    if plan and not finished and FT.Level and FT.Level.ShoppingInOrder then items, vendor = FT.Level.ShoppingInOrder(plan) end
+    if items[1] then items[1].first = true end
+    burn.list:SetItems(items, true)
+    local names = {}
+    for _, id in ipairs(vendor) do names[#names + 1] = FT.Name(id) or ("item " .. id) end
+    table.sort(names)
+    burn.vendor:SetText(#names > 0 and string.format(L["From a vendor, apart: %s."], table.concat(names, ", ")) or "")
 end
 
 ---------------------------------------------------------------------------

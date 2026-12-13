@@ -525,7 +525,9 @@ function Lv.Everything(check)
                 do
                     local e = by[m.id]
                     if not e then
-                        e = { kind = "mat", id = m.id, need = 0, have = 0, buy = 0, cost = 0, steps = 0, via = m.via, unit = m.unit }
+                        e = { kind = "mat", id = m.id, need = 0, have = 0, buy = 0, cost = 0, steps = 0, via = m.via, unit = m.unit,
+                            -- (Update 137, Jay's T1) the step that first needs it: its skill range
+                            from = x.row and (x.row.from or (x.row.st and x.row.st.from)), to = x.row and (x.row.to or (x.row.st and x.row.st.to)) }
                         by[m.id] = e
                         out[#out + 1] = e
                     end
@@ -548,6 +550,31 @@ end
 
 -- (Update 84) Search on AH: what the route still needs to buy (not a vendor's), and the recipes it has to learn that
 -- the auction house has
+-- (Update 137, Jay's T1: "reorder the materials... in order compared to that list") what to buy from the auction
+-- house in the order the route first needs it, each with that step's skill range; and what comes from a vendor apart
+-- -> { { id, qty, unit, max, from, to } }, { vendor item ids }
+function Lv.ShoppingInOrder(plan)
+    local check = Lv.Checklist(plan)
+    if not check then return {}, {} end
+    local out, vendor, seen = {}, {}, {}
+    for _, x in ipairs(Lv.Everything(check)) do
+        if x.via == "vendor" or x.via == "vendor~" or FT.VendorOnly(x.id) then
+            if not seen[x.id] then seen[x.id] = true; vendor[#vendor + 1] = x.id end
+        elseif x.buy > 0 and not seen[x.id] then
+            seen[x.id] = true
+            out[#out + 1] = { id = x.id, qty = x.buy, unit = x.unit, max = x.unit and math.floor(x.unit * MAX_OVER) or nil, from = x.from, to = x.to }
+        end
+    end
+    -- (a material for a step you're past, made again for a later one, is listed where it's first needed: by skill)
+    local at = {}
+    for i, x in ipairs(out) do at[x] = i end
+    table.sort(out, function(a, b)
+        if (a.from or 0) ~= (b.from or 0) then return (a.from or 0) < (b.from or 0) end
+        return at[a] < at[b]
+    end)
+    return out, vendor
+end
+
 function Lv.ShoppingAll(plan)
     local list = Lv.Shopping(plan)
     local c = Lv.Checklist(plan)

@@ -166,17 +166,28 @@ function R.Recipes(skill)
     local out = {}
     for id, s in pairs(FT.REPS.sells[R.Side()] or {}) do
         if s[1] == skill then
-            local x = { id = id, standing = s[2], favor = s[3], makes = s[4] }
+            local x = { id = id, standing = s[2], favor = s[3], makes = s[4], skill = s[5], name = s[6] }
+            x.known = R.Known(skill, x)
+            if x.favor > 0 and favorGold then x.unlock = x.favor * favorGold end
             if x.makes > 0 then
                 x.tradeable = FT.Price(x.makes) ~= nil
                 local r = FT.Craft and FT.Craft.RecipeFor and FT.Craft.RecipeFor(x.makes)
                 local e = r and FT.Craft.Eval(r)
                 x.profit = e and e.profit
-                if x.tradeable and x.profit and x.profit > 0 and x.favor > 0 and favorGold then
-                    x.unlock = x.favor * favorGold
-                    x.payback = x.unlock / x.profit
-                end
+                x.cost = e and e.complete and e.cost or nil
+                x.price = e and e.sellUnit or FT.Price(x.makes)
+                local rate = FT.Sales and FT.Sales.Rate(x.makes)
+                x.perDay = rate and rate.perDay
+                if x.tradeable and x.profit and x.profit > 0 and x.unlock then x.payback = x.unlock / x.profit end
+                -- (Update 137, R2) the value in a word: p pays, l sells at a loss, b binds, n no price yet
+                if not x.tradeable then x.kind = (FT.Tradeable and FT.Tradeable(x.makes) and x.favor == 0) and "n" or "b"
+                elseif x.profit and x.profit > 0 then x.kind = "p"
+                elseif x.profit then x.kind = "l"
+                else x.kind = "n" end
+            else
+                x.kind = "e" -- an enchant: a service, never an item
             end
+            if x.favor == 0 then x.kind = (x.kind == "p" or x.kind == "l") and x.kind or "n" end
             out[#out + 1] = x
         end
     end
@@ -188,6 +199,60 @@ function R.Recipes(skill)
     end)
     cache[key] = out
     return out
+end
+
+-- (Update 137, R2) the recipes a character of yours knows (by name, per profession: enchants make no item)
+local knownIdx
+FT.On("FT_RECIPES_CHANGED", function() knownIdx = nil; cache = {} end)
+function R.Known(skill, x)
+    if not knownIdx then
+        knownIdx = {}
+        for _, r in ipairs(FT.Craft and FT.Craft.AllRecipes and FT.Craft.AllRecipes() or {}) do
+            if r.name and next(r.knownBy or {}) ~= nil then
+                knownIdx[(r.prof or "") .. "|" .. r.name] = true
+                if r.output then knownIdx["#" .. r.output] = true end
+            end
+        end
+    end
+    return (x.makes > 0 and knownIdx["#" .. x.makes]) or knownIdx[(PROF[skill] or "") .. "|" .. (x.name or "")] or false
+end
+
+-- (Update 137, R2) a profession's book: every camp recipe under the standing it needs, the best value first in each -
+-- what pays back first, then what pays, then what sells at a loss, an enchant, what binds, what has no price yet
+local KIND_ORDER = { p = 1, l = 2, e = 3, b = 4, n = 5 }
+function R.Book(skill)
+    local key = "book" .. tostring(skill)
+    if cache[key] then return cache[key] end
+    local groups = {}
+    for _, x in ipairs(R.Recipes(skill)) do
+        local g = groups[x.standing]
+        if not g then g = {}; groups[x.standing] = g end
+        g[#g + 1] = x
+    end
+    local out = {}
+    for st = 0, 4 do
+        local g = groups[st]
+        if g then
+            table.sort(g, function(a, b)
+                local ka, kb = KIND_ORDER[a.kind] or 9, KIND_ORDER[b.kind] or 9
+                if ka ~= kb then return ka < kb end
+                if (a.payback ~= nil) ~= (b.payback ~= nil) then return a.payback ~= nil end
+                if a.payback and b.payback and a.payback ~= b.payback then return a.payback < b.payback end
+                if (a.profit or 0) ~= (b.profit or 0) then return (a.profit or 0) > (b.profit or 0) end
+                return (a.name or "") < (b.name or "")
+            end)
+            out[#out + 1] = { standing = st, items = g }
+        end
+    end
+    cache[key] = out
+    return out
+end
+
+-- how many of a profession's camp recipes you know, of how many
+function R.KnownCount(skill)
+    local k, n = 0, 0
+    for _, x in ipairs(R.Recipes(skill)) do n = n + 1; if x.known then k = k + 1 end end
+    return k, n
 end
 
 -- the unlocks row: the three that pay back first (what binds when fewer do), by standing, then the Pack Kodo
@@ -216,8 +281,8 @@ end
 local T = {}
 FT.Tabs = FT.Tabs or {}
 FT.Tabs.reps = T
-local state = { section = "path", prof = nil, right = "writs" }
-local page, pathBox, cratesHolder, profChips = nil, nil, nil, {}
+local state = { section = "recipes", prof = nil, right = "writs", pick = nil }
+local page, pathBox, bookBox, cratesHolder, profChips = nil, nil, nil, nil, {}
 
 local function Money(c) return c and FT.Money(math.floor(c + 0.5), "short") or "-" end
 local function Gold(c) return c and FT.Money(math.floor((c + 5000) / 10000) * 10000, "short") or "-" end
@@ -631,7 +696,7 @@ local function BuildTop(p)
     T.bar2:SetPoint("TOPLEFT", 8, -40)
     T.bar2:SetPoint("TOPRIGHT", -8, -40)
     T.bar2:SetHeight(24)
-    T.seg = UI.Segmented(T.bar2, { { "path", L["Camp path"] }, { "crates", L["Waylaid Crates"] } }, function(v) T.SetSection(v) end, 24)
+    T.seg = UI.Segmented(T.bar2, { { "recipes", L["Recipes"] }, { "path", L["Camp path"] }, { "crates", L["Waylaid Crates"] } }, function(v) T.SetSection(v) end, 24)
     T.seg:SetPoint("LEFT")
     T.sub = UI.Text(T.bar2, 11, "dim")
     T.sub:SetPoint("LEFT", T.seg, "RIGHT", 12, 0)
@@ -646,7 +711,7 @@ local function FillChips()
         local chip = profChips[i]
         if not chip then
             chip = UI.Chip(T.bar, "", function(self)
-                state.prof = self.key
+                state.prof, state.pick = self.key, nil
                 T.Refresh()
             end)
             chip:SetHeight(26)
@@ -666,6 +731,473 @@ local function FillChips()
     T.side:SetWidth(math.ceil(T.side.text:GetStringWidth()) + 24)
 end
 
+---------------------------------------------------------------------------
+-- (Update 137, Jay's signed R2) Recipes: the camp's recipes for one profession, Attune's way - each under the standing
+-- it needs, green learned, gold you can buy it, grey locked; the best value first; the picked one on the right
+---------------------------------------------------------------------------
+local TYPE_WORD = { [171] = "Recipe", [164] = "Plans", [185] = "Recipe", [333] = "Formula", [202] = "Schematic", [165] = "Pattern", [197] = "Pattern" }
+local NODE_H, STAGE_H, GAP = 58, 44, 14
+local RSTY = {
+    learned = { "up", 0.07, "up", 0.75, "text", "muted" },
+    buy = { "accent", 0.08, "accent", 0.75, "text", "muted" },
+    locked = { "bg2", 1, "line", 1, "muted", "dim" },
+}
+
+local function RecipeNode(parent)
+    local b = CreateFrame("Button", nil, parent)
+    b.fill = UI.RoundTex(b, "BACKGROUND", "bg2", 1)
+    b.fill:SetAllPoints()
+    UI.Border(b, "line")
+    b.icon = UI.Icon(b, 30)
+    b.icon:SetPoint("LEFT", 8, 0)
+    b.name = UI.Text(b, 11, "text")
+    b.name:SetPoint("TOPLEFT", 46, -7)
+    b.name:SetPoint("RIGHT", -8, 0)
+    UI.WordWrap(b.name, true)
+    if b.name.SetMaxLines then b.name:SetMaxLines(2) end
+    b.line = UI.Text(b, 10, "dim")
+    b.line:SetPoint("BOTTOMLEFT", 46, 7)
+    b.line:SetPoint("RIGHT", -8, 0)
+    b.badge = CreateFrame("Frame", nil, b)
+    b.badge:SetSize(90, 14)
+    b.badge:SetPoint("TOPRIGHT", b, "TOPRIGHT", -6, 8)
+    b.badge:SetFrameLevel(b:GetFrameLevel() + 3)
+    b.badge.bg = UI.RoundTex(b.badge, "ARTWORK", "accent", 1)
+    b.badge.bg:SetAllPoints()
+    b.badge.text = UI.Text(b.badge, 9, "bg1", "CENTER")
+    b.badge.text:SetPoint("CENTER")
+    b.selFrame = CreateFrame("Frame", nil, b)
+    b.selFrame:SetPoint("TOPLEFT", -2, 2)
+    b.selFrame:SetPoint("BOTTOMRIGHT", 2, -2)
+    UI.Border(b.selFrame, "accent", 0.9)
+    b.selFrame:Hide()
+    b:SetScript("OnEnter", function(self)
+        if not self.x then return end
+        UI.TipItem(self, self.x.id)
+        GameTooltip:AddLine(L["Click: its numbers on the right"], 0.52, 0.56, 0.61)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function(self)
+        if not self.x then return end
+        if UI.ItemClick(self.x.id) then return end
+        state.pick = self.x.id
+        T.FillBook()
+    end)
+    return b
+end
+
+-- a recipe's value in a few words: "+4g 39s a craft", "sells at a loss", "binds: for you"...
+local function ValueWords(x, short)
+    if x.kind == "p" then return FT.C("accent", short and ("+" .. Money(x.profit)) or string.format(L["+%s a craft"], Money(x.profit))) end
+    if x.kind == "l" then return FT.C("down", L["sells at a loss"]) end
+    if x.kind == "e" then return FT.C("muted", L["an enchant: a service"]) end
+    if x.kind == "b" then return L["binds: for you"] end
+    return L["new: no price yet"]
+end
+
+local function StageNode(parent)
+    local b = CreateFrame("Frame", nil, parent)
+    b.fill = UI.RoundTex(b, "BACKGROUND", "bg2", 1)
+    b.fill:SetAllPoints()
+    UI.Border(b, "line")
+    b.title = UI.Text(b, 12, "text", "CENTER")
+    b.title:SetPoint("TOP", 0, -7)
+    b.title:SetPoint("LEFT", 8, 0)
+    b.title:SetPoint("RIGHT", -8, 0)
+    b.sub = UI.Text(b, 10, "muted", "CENTER")
+    b.sub:SetPoint("BOTTOM", 0, 7)
+    b.sub:SetPoint("LEFT", 8, 0)
+    b.sub:SetPoint("RIGHT", -8, 0)
+    return b
+end
+
+local function BuildBook(box)
+    local B = {}
+    -- the left: the professions with how many of the camp's recipes you know, then your camp
+    local left = UI.Panel(box, "bg1", "line")
+    B.left = left
+    left.title = UI.Text(left, 11, "accent")
+    left.title:SetPoint("TOPLEFT", 12, -12)
+    left.title:SetText(L["PROFESSIONS"])
+    left.sub = UI.Text(left, 10, "dim")
+    left.sub:SetPoint("TOPLEFT", 12, -27)
+    left.sub:SetPoint("RIGHT", -10, 0)
+    left.sub:SetText(L["the camp's recipes you know"])
+    left.sub.word = left.sub:GetText()
+    left.rows = {}
+    -- (R2) the list A to Z, as the signed picture has it
+    local order = {}
+    for i, id in ipairs(R.PROFS) do order[i] = id end
+    table.sort(order, function(a, b) return L[PROF[a]] < L[PROF[b]] end)
+    for i, id in ipairs(order) do
+        local r = CreateFrame("Button", nil, left)
+        r:SetHeight(34)
+        r:SetPoint("TOPLEFT", 10, -44 - (i - 1) * 38)
+        r:SetPoint("RIGHT", left, "RIGHT", -10, 0)
+        r.fill = UI.RoundTex(r, "BACKGROUND", "bg2", 1)
+        r.fill:SetAllPoints()
+        UI.Border(r, "line")
+        r.count = UI.Text(r, 11, "dim", "RIGHT")
+        r.count:SetPoint("TOPRIGHT", -9, -6)
+        r.name = UI.Text(r, 12, "muted")
+        r.name:SetPoint("TOPLEFT", 9, -5)
+        r.name:SetPoint("RIGHT", r.count, "LEFT", -4, 0)
+        r.track = UI.RoundTex(r, "ARTWORK", "line", 1)
+        r.track:SetHeight(5)
+        r.track:SetPoint("BOTTOMLEFT", 9, 6)
+        r.track:SetPoint("BOTTOMRIGHT", -9, 6)
+        r.bar = UI.RoundTex(r, "OVERLAY", "up", 1)
+        r.bar:SetHeight(5)
+        r.bar:SetPoint("LEFT", r.track, "LEFT")
+        r.key = id
+        r:SetScript("OnClick", function(self) state.prof = self.key; state.pick = nil; T.Refresh() end)
+        left.rows[i] = r
+    end
+    left.campTitle = UI.Text(left, 11, "accent")
+    left.campTitle:SetPoint("TOPLEFT", left.rows[#left.rows], "BOTTOMLEFT", 2, -16)
+    left.campTitle:SetText(L["YOUR CAMP"])
+    left.camp = UI.Panel(left, "bg2", "line")
+    left.camp:SetPoint("TOPLEFT", left.campTitle, "BOTTOMLEFT", -2, -6)
+    left.camp:SetPoint("RIGHT", left, "RIGHT", -10, 0)
+    left.camp:SetHeight(92)
+    left.camp.name = UI.Text(left.camp, 12, "text")
+    left.camp.name:SetPoint("TOPLEFT", 10, -9)
+    left.camp.name:SetPoint("RIGHT", -10, 0)
+    UI.WordWrap(left.camp.name, true)
+    left.camp.track = UI.RoundTex(left.camp, "ARTWORK", "line", 1)
+    left.camp.track:SetHeight(6)
+    left.camp.track:SetPoint("BOTTOMLEFT", 10, 40)
+    left.camp.track:SetPoint("BOTTOMRIGHT", -10, 40)
+    left.camp.bar = UI.RoundTex(left.camp, "OVERLAY", "up", 1)
+    left.camp.bar:SetHeight(6)
+    left.camp.bar:SetPoint("LEFT", left.camp.track, "LEFT")
+    left.camp.stand = UI.Text(left.camp, 11, "muted")
+    left.camp.stand:SetPoint("BOTTOMLEFT", 10, 23)
+    left.camp.stand:SetPoint("RIGHT", -8, 0)
+    left.camp.favor = UI.Text(left.camp, 11, "muted")
+    left.camp.favor:SetPoint("BOTTOMLEFT", 10, 8)
+    left.camp.favor:SetPoint("RIGHT", -8, 0)
+    -- the middle: the tree, scrolling
+    local mid = UI.Panel(box, "bg1", "accent")
+    mid:SetBorderColor("accent", 0.35)
+    B.mid = mid
+    mid.title = UI.Text(mid, 11, "accent")
+    mid.title:SetPoint("TOPLEFT", 16, -12)
+    mid.hint = UI.Text(mid, 11, "dim")
+    mid.hint:SetPoint("LEFT", mid.title, "RIGHT", 10, 0)
+    mid.hint:SetText(L["best value first in each standing"])
+    local keys = { { "learned", L["learned"] }, { "buy", L["you can buy it"] }, { "locked", L["locked by standing"] } }
+    mid.legend = {}
+    local last
+    for i = #keys, 1, -1 do
+        local k = keys[i]
+        local st = RSTY[k[1]]
+        local t = UI.Text(mid, 11, "muted")
+        if last then t:SetPoint("RIGHT", last, "LEFT", -20, 0) else t:SetPoint("TOPRIGHT", -16, -12) end
+        t:SetText(k[2])
+        local sq = CreateFrame("Frame", nil, mid)
+        sq:SetSize(10, 10)
+        sq:SetPoint("RIGHT", t, "LEFT", -5, 0)
+        local f = UI.RoundTex(sq, "BACKGROUND", st[1], st[2])
+        f:SetAllPoints()
+        UI.Border(sq, st[3], st[4])
+        mid.legend[i] = t
+        last = sq
+    end
+    mid.hint:SetPoint("RIGHT", last, "LEFT", -12, 0)
+    mid.hint.word = mid.hint:GetText()
+    mid.scroll, mid.content = UI.ScrollArea(mid)
+    mid.scroll:SetPoint("TOPLEFT", 16, -36)
+    mid.scroll:SetPoint("BOTTOMRIGHT", -8, 28)
+    mid.note = UI.Text(mid, 11, "dim")
+    mid.note:SetPoint("BOTTOMLEFT", 16, 10)
+    mid.note:SetPoint("RIGHT", -16, 0)
+    mid.note:SetText(L["Profit is a craft's, after the auction house cut; pays back is the crafts its Favor takes."])
+    mid.nodes, mid.stages = {}, {}
+    -- the right: the picked recipe
+    local right = UI.Panel(box, "bg1", "line")
+    B.right = right
+    right.title = UI.Text(right, 11, "accent")
+    right.title:SetPoint("TOPLEFT", 14, -12)
+    right.title:SetText(L["PICKED"])
+    right.icon = UI.Icon(right, 36)
+    right.icon:SetPoint("TOPLEFT", 14, -34)
+    right.icon:EnableMouse(true)
+    right.icon:SetScript("OnEnter", function(self) if self.id then UI.TipItem(self, self.id) end end)
+    right.icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    right.icon:SetScript("OnMouseUp", function(self) if self.id and not UI.ItemClick(self.id) then FT.PeekItem(self.id) end end)
+    right.name = UI.Text(right, 14, "text")
+    right.name:SetPoint("TOPLEFT", right.icon, "TOPRIGHT", 10, 1)
+    right.name:SetPoint("RIGHT", -14, 0)
+    right.kind = UI.Text(right, 11, "dim")
+    right.kind:SetPoint("BOTTOMLEFT", right.icon, "BOTTOMRIGHT", 10, 0)
+    right.kind:SetPoint("RIGHT", -14, 0)
+    right.kv = {}
+    local KV = { "Needs", "Costs", "Sells for", "Sold a day", "Materials", "Profit a craft", "Pays back" }
+    for i, k in ipairs(KV) do
+        local r = CreateFrame("Frame", nil, right)
+        r:SetHeight(UI.RowH(28))
+        r:SetPoint("TOPLEFT", 14, -82 - (i - 1) * UI.RowH(28))
+        r:SetPoint("RIGHT", right, "RIGHT", -14, 0)
+        r.line = UI.HLine(r, "line", 0.5)
+        r.line:SetPoint("TOPLEFT")
+        r.line:SetPoint("TOPRIGHT")
+        r.k = UI.Text(r, 12, "dim")
+        r.k:SetPoint("LEFT", 0, 0)
+        r.k:SetText(L[k])
+        r.v = UI.Text(r, 12, "text", "RIGHT")
+        r.v:SetPoint("RIGHT", 0, 0)
+        r.v:SetPoint("LEFT", r.k, "RIGHT", 8, 0)
+        right.kv[i] = r
+    end
+    right.unlock = UI.Panel(right, "bg2", "line")
+    right.unlock:SetPoint("TOPLEFT", right.kv[#right.kv], "BOTTOMLEFT", 0, -10)
+    right.unlock:SetPoint("RIGHT", right, "RIGHT", -14, 0)
+    right.unlock:SetHeight(UI.RowH(76))
+    right.unlock.title = UI.Text(right.unlock, 12, "accent")
+    right.unlock.title:SetPoint("TOPLEFT", 10, -9)
+    right.unlock.a = UI.Text(right.unlock, 11, "muted")
+    right.unlock.a:SetPoint("TOPLEFT", 10, -27)
+    right.unlock.a:SetPoint("RIGHT", -10, 0)
+    UI.WordWrap(right.unlock.a, true)
+    if right.unlock.a.SetMaxLines then right.unlock.a:SetMaxLines(2) end
+    right.unlock.b = UI.Text(right.unlock, 11, "muted")
+    right.unlock.b:SetPoint("TOPLEFT", right.unlock.a, "BOTTOMLEFT", 0, -4)
+    right.unlock.b:SetPoint("RIGHT", -10, 0)
+    right.where = UI.Text(right, 11, "dim")
+    right.where:SetPoint("TOPLEFT", right.unlock, "BOTTOMLEFT", 0, -10)
+    right.where:SetPoint("RIGHT", right, "RIGHT", -14, 0)
+    UI.WordWrap(right.where, true)
+    if right.where.SetMaxLines then right.where:SetMaxLines(2) end
+    right.go = UI.Button(right, L["Writs ›"], 140, 26, "primary", function() T.SetSection("path") end)
+    right.go:SetPoint("TOPLEFT", right.where, "BOTTOMLEFT", 0, -12)
+    right.map = UI.Button(right, L["Show on map"], 100, 26, "default", function(self)
+        local zone = FT.REPS.where[R.Side()][2]
+        if not (FT.Invest and FT.Invest.OpenZoneMap and FT.Invest.OpenZoneMap(zone)) then self:SetLabel(L["Map: not here"]) end
+    end)
+    right.map:SetPoint("TOPRIGHT", right.where, "BOTTOMRIGHT", 0, -12)
+    right.map:SetTip(L["Show on map"], L["The world map at the camp's zone."])
+    return B
+end
+
+-- the tree, laid out for the width it has: a standing's node centred, its recipes three to a row under it
+function T.FillBook()
+    local B = T.book
+    if not (B and T.foot) then return end
+    if not state.prof then state.prof = DefaultProf() end
+    local skill = state.prof
+    local total, st = R.Standing()
+    local mid = B.mid
+    local content = mid.content
+    local W = (mid.scroll:GetWidth() or 0) - 12
+    if not (W and W > 40) then return end
+    content:SetWidth(W)
+    local cols = W >= 520 and 3 or 2
+    local nw = math.floor((W - (cols - 1) * GAP) / cols)
+    local tw = cols * nw + (cols - 1) * GAP
+    local x0 = math.floor((W - tw) / 2)
+    local book = R.Book(skill)
+    local _, n = R.KnownCount(skill)
+    mid.title:SetText(string.format(L["%s · %d RECIPES"], L[PROF[skill]]:upper(), n))
+    -- (the whole hint, as the picture has it; where it can't fit, its short form rather than a cut one)
+    mid.hint:SetText(mid.hint.word)
+    local hw = mid.hint:GetWidth()
+    if hw and hw > 0 and (mid.hint:GetStringWidth() or 0) > hw + 0.5 then UI.FitBits(mid.hint, L["best value first"]) end
+    Lines(content)
+    local y, ni, si = 0, 0, 0
+    local prevBottom, pick, first
+    for _, g in ipairs(book) do
+        local s = g.standing
+        local status = (s < st or (s == 0 and st > 0)) and "learned" or (s == st and "buy" or "locked")
+        si = si + 1
+        local node = mid.stages[si]
+        if not node then node = StageNode(content); mid.stages[si] = node end
+        local sw = math.min(340, tw)
+        node:ClearAllPoints()
+        node:SetPoint("TOPLEFT", content, "TOPLEFT", x0 + math.floor((tw - sw) / 2), -y)
+        node:SetSize(sw, STAGE_H)
+        local sty = RSTY[status]
+        UI.SetTexColor(node.fill, sty[1], sty[2])
+        node:SetBorderColor(sty[3], sty[4])
+        local title = s == 0 and L["No standing"] or L[R.STAND[s]]
+        if s == st then title = title .. "  ·  " .. L["you're here"] end
+        node.title:SetText((status == "learned" and (UI.TICK .. " ") or "") .. title)
+        UI.SetTextColor(node.title, sty[5])
+        local sub
+        if s == 0 then sub = L["buy now · the camp sells these to anyone"]
+        elseif s <= st then sub = L["buy now with Favor"]
+        else
+            local need, gold, days = R.ToStanding(s)
+            sub = string.format(L["%s rep to go"], Num(need)) .. (gold and ("  ·  " .. string.format(L["about %s in writs, %s"], Gold(gold), days <= 1 and L["today"] or string.format(L["%d days"], days))) or "")
+        end
+        UI.FitBits(node.sub, sub)
+        node:Show()
+        local col = status == "learned" and "up" or (status == "buy" and "accent" or "line")
+        local alpha = status == "locked" and 1 or 0.7
+        if prevBottom then Path(content, { x0 + tw / 2, prevBottom, x0 + tw / 2, y }, col, alpha) end
+        local busY = y + STAGE_H + 11
+        local y0 = y + STAGE_H + 22
+        Path(content, { x0 + tw / 2, y + STAGE_H, x0 + tw / 2, busY }, col, alpha)
+        local lastCol = math.min(cols, #g.items) - 1
+        Path(content, { x0 + nw / 2, busY, x0 + lastCol * (nw + GAP) + nw / 2, busY }, col, alpha)
+        for i, x in ipairs(g.items) do
+            local r, c = math.floor((i - 1) / cols), (i - 1) % cols
+            local nx, ny = x0 + c * (nw + GAP), y0 + r * (NODE_H + GAP)
+            if r == 0 then Path(content, { nx + nw / 2, busY, nx + nw / 2, ny }, col, alpha)
+            else Path(content, { nx + nw / 2, ny - GAP, nx + nw / 2, ny }, col, alpha) end
+            ni = ni + 1
+            local b = mid.nodes[ni]
+            if not b then b = RecipeNode(content); mid.nodes[ni] = b end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", content, "TOPLEFT", nx, -ny)
+            b:SetSize(nw, NODE_H)
+            b.x = x
+            local ns = x.known and "learned" or (x.standing <= st and "buy" or "locked")
+            local nst = RSTY[ns]
+            UI.SetTexColor(b.fill, nst[1], nst[2])
+            b:SetBorderColor(nst[3], nst[4])
+            b.icon:SetItem(x.makes > 0 and x.makes or x.id)
+            b.name:SetText((x.known and (UI.TICK .. " ") or "") .. (L[x.name] or x.name or "?"))
+            UI.SetTextColor(b.name, nst[5])
+            local fav = x.favor > 0 and string.format(L["%s Favor"], Num(x.favor)) or L["Favor: not known yet"]
+            UI.SetTextColor(b.line, nst[6])
+            -- (as R2: "45 Favor · +15s 92c a craft"; a little smaller before the value would drop off)
+            local lineText = (x.known and FT.C("up", L["learned"]) or fav) .. " · " .. ValueWords(x)
+            UI.FitSize(b.line, lineText, 10, 2)
+            if (b.line:GetStringWidth() or 0) > (b.line:GetWidth() or 0) + 0.5 then
+                UI.FitSize(b.line, (x.known and FT.C("up", L["learned"]) or fav) .. " · " .. ValueWords(x, true), 10, 2)
+            end
+            local best = x.payback and not x.known and x.payback <= 10
+            b.badge:SetShown(best and true or false)
+            if best then
+                b.badge.text:SetText(string.format(L["PAYS BACK IN %d"], math.max(1, math.ceil(x.payback - 0.05))))
+                b.badge:SetWidth(math.ceil(b.badge.text:GetStringWidth()) + 12)
+            end
+            b:Show()
+            if state.pick == x.id then pick = x end
+            if not x.known and (not first or (x.payback or math.huge) < (first.payback or math.huge)) then first = x end
+        end
+        local rows = math.ceil(#g.items / cols)
+        prevBottom = y0 + rows * (NODE_H + GAP) - GAP
+        y = prevBottom + 26
+    end
+    for i = ni + 1, #mid.nodes do mid.nodes[i]:Hide() end
+    for i = si + 1, #mid.stages do mid.stages[i]:Hide() end
+    DoneLines(content)
+    content:SetHeight(math.max(10, (prevBottom or 0) + 10))
+    -- the picked one (none yet: the best value you don't know)
+    if not pick then
+        pick = first or (book[1] and book[1].items[1])
+        state.pick = pick and pick.id or nil
+    end
+    for i = 1, ni do local b = mid.nodes[i]; b.selFrame:SetShown(b.x == pick) end
+    T.FillPick(pick)
+    -- the left: the professions, then your camp
+    local left = B.left
+    -- (one size for every name: the largest the longest fits, so the list reads even)
+    local size = 12
+    for _ = 1, 8 do
+        local fits = true
+        for _, r in ipairs(left.rows) do
+            r.name:SetFont(UI.FONT, UI.Size(size), "")
+            r.name:SetText(L[PROF[r.key]])
+            local w = r.name:GetWidth()
+            if w and w > 0 and (r.name:GetStringWidth() or 0) > w + 0.5 then fits = false end
+        end
+        if fits then break end
+        size = size - 0.5
+    end
+    for _, r in ipairs(left.rows) do
+        local kk, nn = R.KnownCount(r.key)
+        local on = r.key == skill
+        UI.SetTexColor(r.fill, on and "accent" or "bg2", on and 0.10 or 1)
+        r:SetBorderColor(on and "accent" or "line", on and 0.8 or 1)
+        UI.SetTextColor(r.name, on and "text" or "muted")
+        r.count:SetText(string.format("%d / %d", kk, nn))
+        UI.SetTextColor(r.count, on and "accent" or "dim")
+        local w = r.track:GetWidth()
+        r.bar:SetShown(kk > 0 and w ~= nil and w > 0)
+        if w and w > 0 and nn > 0 then r.bar:SetWidth(math.max(1, w * kk / nn)) end
+    end
+    UI.FitSize(left.sub, left.sub.word, 10, 2)
+    local camp = R.Camp()
+    left.camp.name:SetText(L[camp.name])
+    local lo, hi = R.AT[st], R.AT[math.min(4, st + 1)]
+    local frac = st >= 4 and 1 or (total - lo) / math.max(1, hi - lo)
+    local w = left.camp.track:GetWidth()
+    left.camp.bar:SetShown(w ~= nil and w > 0 and frac > 0)
+    if w and w > 0 then left.camp.bar:SetWidth(math.max(1, w * math.min(1, frac))) end
+    UI.FitSize(left.camp.stand, st >= 4 and L["Exalted"] or string.format(L["%s · %s / %s"], L[R.STAND[st]], Num(total - lo), Num(hi - lo)), 11, 3)
+    local f = R.Favor()
+    -- (a narrow window: "each" goes before the price is cut)
+    local fav = f.buy and (L["Favor:"] .. " " .. FT.C("accent", Money(f.buy))) or L["Favor: no crate prices yet"]
+    left.camp.favor:SetFont(UI.FONT, UI.Size(11), "")
+    left.camp.favor:SetText(f.buy and (fav .. " " .. L["each"]) or fav)
+    local fw = left.camp.favor:GetWidth()
+    if f.buy and fw and fw > 0 and (left.camp.favor:GetStringWidth() or 0) > fw + 0.5 then left.camp.favor:SetText(fav) end
+end
+
+function T.FillPick(x)
+    local right = T.book.right
+    local any = x ~= nil
+    for _, k in ipairs({ "icon", "name", "kind", "unlock", "where", "go", "map" }) do right[k]:SetShown(any) end
+    for _, r in ipairs(right.kv) do r:SetShown(any) end
+    if not x then return end
+    local skill = state.prof
+    local _, st = R.Standing()
+    right.icon:SetItem(x.makes > 0 and x.makes or x.id)
+    right.icon.id = x.id
+    UI.FitSize(right.name, L[x.name] or x.name or "?", 14, 4)
+    if (right.name:GetStringWidth() or 0) > (right.name:GetWidth() or 0) + 0.5 then UI.FitBits(right.name, L[x.name] or x.name or "?") end
+    local word = (FT.Name(x.id) or ""):match("^(%a+):") or TYPE_WORD[skill] or ""
+    UI.FitBits(right.kind, L[word] .. "  ·  " .. L[PROF[skill]] .. ((x.skill or 0) > 0 and (" " .. x.skill) or ""))
+    local trade = x.kind == "p" or x.kind == "l"
+    local V = {
+        x.standing == 0 and L["No standing"] or L[R.STAND[x.standing]],
+        x.favor > 0 and string.format(L["%s Favor (%s)"], Num(x.favor), Silver(x.unlock)) or L["not known yet"],
+        trade and Money(x.price) or (x.kind == "e" and L["an enchant: a service"] or (x.kind == "b" and L["binds on pickup"] or L["no price yet"])),
+        trade and x.perDay and Num(x.perDay) or "-",
+        x.cost and Money(x.cost) or "-",
+        (trade and x.profit) and ((x.profit >= 0 and "+" or "-") .. Money(math.abs(x.profit))) or "-",
+        x.payback and string.format(L["in %d crafts"], math.max(1, math.ceil(x.payback - 0.05))) or "-",
+    }
+    local COL = { "muted", "accent", "text", "text", "text", (x.profit or 0) >= 0 and "up" or "down", "accent" }
+    for i, r in ipairs(right.kv) do
+        UI.FitBits(r.v, V[i])
+        UI.SetTextColor(r.v, V[i] == "-" and "dim" or COL[i])
+    end
+    local u = right.unlock
+    if x.known then
+        u.title:SetText(L["You know it"])
+        u.a:SetText(L["A character of yours has learned it."])
+        u.b:SetText("")
+    elseif x.standing <= st then
+        u.title:SetText(L["You can buy it"])
+        u.a:SetText(x.favor > 0 and string.format(L["%s Favor at the camp, now."], Num(x.favor)) or L["At the camp, now."])
+        u.b:SetText("")
+    else
+        local need, gold, days = R.ToStanding(x.standing)
+        u.title:SetText(L["To unlock it"])
+        u.a:SetText(string.format(L["%s rep to %s: about %s in the cheapest writs, %s."], Num(need), L[R.STAND[x.standing]],
+            Gold(gold or 0), days <= 1 and L["today"] or string.format(L["%d days"], days)))
+        u.b:SetText(x.favor > 0 and string.format(L["Then %s Favor from crates."], Num(x.favor)) or "")
+    end
+    local ah = math.ceil(u.a:GetStringHeight() or 13)
+    u.a:SetHeight(ah)
+    local bh = (u.b:GetText() or "") ~= "" and (math.ceil(u.b:GetStringHeight() or 13) + 4) or 0
+    u:SetHeight(27 + ah + bh + 9)
+    local vend = FT.REPS.vendors[R.Side()][skill]
+    right.where:SetText(string.format(L["Sold by %s at %s."], FT.REPS.vendorNames[vend] or "?", L[FT.REPS.where[R.Side()][1]]))
+    right.go:SetShown(not x.known and x.standing > st)
+    right.go:SetLabel(string.format(L["Writs to %s ›"], L[R.STAND[x.standing]] or ""))
+    -- (side by side always, as the picture has them: a narrow window's map button says just "Map")
+    local rw = right.where:GetWidth() or 0
+    local narrow = right.go:IsShown() and rw > 0 and rw < right.go:GetWidth() + 108
+    right.map:SetLabel(narrow and L["Map"] or L["Show on map"])
+    right.map:SetWidth(narrow and 60 or 100)
+end
+
 function T.Build(p)
     UI = FT.UI
     page = p
@@ -673,6 +1205,28 @@ function T.Build(p)
     pathBox = CreateFrame("Frame", nil, p)
     pathBox:SetPoint("TOPLEFT", 8, -74)
     pathBox:SetPoint("BOTTOMRIGHT", -8, 24)
+    -- (Update 137, R2) Recipes first: the camp's recipes for the profession picked
+    bookBox = CreateFrame("Frame", nil, p)
+    bookBox:SetPoint("TOPLEFT", 8, -74)
+    bookBox:SetPoint("BOTTOMRIGHT", -8, 24)
+    T.book = BuildBook(bookBox)
+    UI.OnSize(bookBox, function(self, w)
+        local lw = w >= 1180 and 200 or 170
+        local rw = w >= 1180 and 300 or 240
+        local B = T.book
+        B.left:ClearAllPoints()
+        B.left:SetPoint("TOPLEFT", 0, 0)
+        B.left:SetPoint("BOTTOMLEFT", 0, 0)
+        B.left:SetWidth(lw)
+        B.right:ClearAllPoints()
+        B.right:SetPoint("TOPRIGHT", 0, 0)
+        B.right:SetPoint("BOTTOMRIGHT", 0, 0)
+        B.right:SetWidth(rw)
+        B.mid:ClearAllPoints()
+        B.mid:SetPoint("TOPLEFT", lw + 16, 0)
+        B.mid:SetPoint("BOTTOMRIGHT", -(rw + 16), 0)
+    end)
+    UI.OnSize(T.book.mid.content, function() if page and page:IsVisible() and state.section == "recipes" then T.FillBook() end end)
     T.left = BuildLeft(pathBox)
     T.mid = BuildTree(pathBox)
     T.right = BuildRight(pathBox)
@@ -711,16 +1265,19 @@ function T.Build(p)
 end
 
 function T.SetSection(v)
-    state.section = (v == "crates") and "crates" or "path"
+    state.section = (v == "crates" or v == "path") and v or "recipes"
     if not page then return end
     T.seg:SetValue(state.section)
     pathBox:SetShown(state.section == "path")
-    T.foot:SetShown(state.section == "path")
+    bookBox:SetShown(state.section == "recipes")
+    T.foot:SetShown(state.section ~= "crates")
     cratesHolder:SetShown(state.section == "crates")
     if state.section == "crates" and FT.CratesView then FT.CratesView.Show(true) end
     T.Refresh()
 end
 function T.Section() return state.section end
+-- a profession's recipes (a link from elsewhere, the tests): its skill line
+function T.SetProf(skill) state.prof, state.pick = skill, nil; T.Refresh() end
 
 function T.ShowAll(on)
     state.right = on and "all" or "writs"
@@ -943,17 +1500,25 @@ end
 function T.Refresh()
     if not (page and FT.REPS) then return end
     FillChips()
-    T.sub:SetShown(state.section == "path")
-    T.sub:SetText(L["the camp's path, step by step, priced at your server today"])
+    T.sub:SetShown(state.section ~= "crates")
+    T.sub:SetText(state.section == "recipes"
+        and string.format(L["every recipe the camp sells for %s: what it's worth, its Favor, and the standing it needs"], L[PROF[state.prof]])
+        or L["the camp's path, step by step, priced at your server today"])
     if state.section == "crates" then
         if FT.CratesView then FT.CratesView.Refresh() end
+        return
+    end
+    local ft = FT.Feed and FT.Feed.Time and FT.Feed.Time()
+    if state.section == "recipes" then
+        T.FillBook()
+        T.foot:SetText(ft and string.format(L["Your standing and what you've learned: this character. Prices: your server's, %s."], FT.Ago(ft))
+            or L["Your standing and what you've learned: this character. Prices: your server's."])
         return
     end
     T.mid.title:SetText(L[R.Camp().name]:upper())
     T.FillLeft()
     T.DrawTree()
     T.FillRight()
-    local ft = FT.Feed and FT.Feed.Time and FT.Feed.Time()
     T.foot:SetText(ft and string.format(L["Your standing and quests: this character. Prices: your server's, %s."], FT.Ago(ft))
         or L["Your standing and quests: this character. Prices: your server's."])
 end

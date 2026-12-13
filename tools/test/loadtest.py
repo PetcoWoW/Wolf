@@ -3034,6 +3034,7 @@ step("reputation", function()
   assert(n > 300, "the camp's recipes: " .. n)
   -- a new character: Neutral, nothing done
   mock.rep, mock.questsDone, mock.questLog = {}, {}, {}
+  WolfOfBootyBayFrame:Show()
   FT.SelectTab("reps")
   T = FT.Tabs.reps
   T.SetSection("path")
@@ -3087,6 +3088,35 @@ step("reputation", function()
   -- Blacksmithing: nothing of it trades, so what binds
   local bs = R.Unlocks(164)
   assert(#bs == 4, "Blacksmithing's three and the mount")
+  -- (Update 137, Jay's R2) Recipes: every camp recipe of a profession under its standing, the best value first
+  T.SetSection("recipes")
+  mock.run(0.3)
+  assert(T.Section() == "recipes" and T.book.mid:IsVisible(), "Recipes shown")
+  local book = R.Book(202)
+  local n, last = 0, -1
+  for _, g in ipairs(book) do
+    assert(g.standing > last, "standings in order"); last = g.standing
+    n = n + #g.items
+  end
+  local _, total = R.KnownCount(202)
+  assert(n == total and n >= 26, "every Engineering camp recipe: " .. n)
+  local shownNodes = 0
+  for _, b in ipairs(T.book.mid.nodes) do if b:IsShown() then shownNodes = shownNodes + 1 end end
+  assert(shownNodes == n, "a node for each: " .. shownNodes)
+  -- the picked one on the right: the best value you don't know, its numbers
+  assert(T.book.right.name:IsShown() and (T.book.right.name:GetText() or "") ~= "", "a recipe picked")
+  -- clicking a node picks it
+  local other = T.book.mid.nodes[2]
+  mock.click(other)
+  assert(T.book.right.name:GetText() == other.x.name, "the click picks it")
+  -- a locked one says what unlocks it (this character: Friendly)
+  for _, b in ipairs(T.book.mid.nodes) do
+    if b:IsShown() and b.x.standing >= 2 then mock.click(b); break end
+  end
+  assert((T.book.right.unlock.title:GetText() or "") == "To unlock it", "a locked recipe: " .. tostring(T.book.right.unlock.title:GetText()))
+  assert(T.book.right.go:IsShown(), "Writs to its standing")
+  mock.click(T.book.right.go)
+  assert(T.Section() == "path", "the writs: the camp path")
   -- the crates section
   T.SetSection("crates")
   mock.run(0.3)
@@ -5268,6 +5298,10 @@ step("layout", function()
     end },
     { "craft after the cart", "craft", function() FT.Queue.Clear(); FT.Tabs.craft.SetView("recipes") end },
     -- (Update 136) the Reputation tab: a character Friendly into the camp, then the crates
+    { "reputation: recipes", "reps", function()
+      mock.rep = { [2586] = 4200 }; mock.questsDone = { [98247] = true }
+      FT.Tabs.reps.SetSection("recipes")
+    end },
     { "reputation: camp path", "reps", function()
       mock.rep = { [2586] = 4200 }; mock.questsDone = { [98247] = true }; mock.questLog = { [100360] = { 1, 3 } }
       FT.Tabs.reps.SetSection("path")
@@ -9428,6 +9462,15 @@ step("level up route", function()
   assert(done >= 1 and done <= 2 and now == 1 and rest > 0, string.format("done %d, now %d, rest %d", done, now, rest))
   assert(T.routePlan and T.routePlan.to == 300 and T.routePlan.skill == 150, "the route from your 150 to 300")
   assert((T.growLeft.matsLeft:GetText() or ""):find(FT.L["Mats left:"], 1, true), "what's left to buy, under it")
+  -- (Update 137, Jay's T1) the materials on the right in route order: each from the step that first needs it, down
+  local mats = T.growBurn.list.items or {}
+  local lastFrom = -1
+  for _, m in ipairs(mats) do
+    assert(m.from and m.from >= lastFrom, "in route order: " .. tostring(m.from) .. " after " .. lastFrom)
+    lastFrom = m.from
+    assert(not FT.VendorOnly(m.id), "no vendor goods in the auction house list")
+  end
+  print("train: " .. #mats .. " materials in route order; " .. tostring(T.growBurn.vendor:GetText()))
   -- Cheapest route / The guide's route
   local chip
   for _, c2 in ipairs(T.growChips and T.growChips() or {}) do if c2.key == "guide" then chip = c2 end end

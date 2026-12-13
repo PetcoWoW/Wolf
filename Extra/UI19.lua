@@ -245,7 +245,11 @@ function T.FillMoneyLine()
         m.change:Set(today, today > 0 and "+" or "-", " " .. L["today"], today > 0 and "up" or "down")
     else
         m.change:Set(0, "", "", "dim")
-        m.change.parts[1].t:SetText(L["no change today"]); m.change.parts[1].d:Hide()
+        local t = m.change.parts[1].t
+        t:SetText(L["no change today"]); m.change.parts[1].d:Hide()
+        -- (laid out for a "0": it and its line as wide as the words now)
+        t:SetWidth(math.ceil(t:GetStringWidth() or 0) + 2)
+        m.change:SetWidth(math.ceil(t:GetStringWidth() or 0) + 4)
     end
     local gold = P.Gold and P.Gold() or 0
     local listed = P.ListedWorth and P.ListedWorth() or 0

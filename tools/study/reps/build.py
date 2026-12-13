@@ -37,6 +37,18 @@ out = ["-- Wolf: a spare file (Update 136: the Reputation tab's data, made by to
        "    -- the Forged Delivery Receipt (bought for 15 Favor at Friendly): an empty crate becomes 50 reputation",
        "    receipt = { item = 262902, favor = 15, rep = 50, need = 1 },",
        "    kodo = { item = 262766, favor = 6000, need = 4 },",
+       "    -- each camp's recipe vendor by profession (skill line), and where the camp is",
+       "    vendors = {",
+       "        Horde = { [171] = 248196, [164] = 248197, [185] = 248198, [333] = 248199, [202] = 248200, [165] = 248201, [197] = 248202 },",
+       "        Alliance = { [171] = 256729, [164] = 256730, [185] = 256731, [333] = 256732, [202] = 256733, [165] = 256734, [197] = 256735 },",
+       "    },",
+       "    vendorNames = {",
+       "        [248196] = \"Apothecary Durelle\", [248197] = \"Gor'mak\", [248198] = \"Aza'bek\", [248199] = \"Beneris\", [248200] = \"Fizzlefuse\",",
+       "        [248201] = \"Pawani\", [248202] = \"Jim'bek\", [256729] = \"Nina Surefire\", [256730] = \"Stondry Darkhammer\",",
+       "        [256731] = \"Kalsey Sanden\", [256732] = \"Alynsia\", [256733] = \"Fritz Fizzle\", [256734] = \"Daniel Stitchsong\",",
+       "        [256735] = \"Mivin Shadowweave\",",
+       "    },",
+       "    where = { Horde = { \"the Durotar camp, west of the Crossroads\", \"The Barrens\" }, Alliance = { \"the camp at Three Corners\", \"Redridge Mountains\" } },",
        "    -- the Craftsman's Writs (both camps): { quest, writ item, item it asks for, reputation }; each once a day",
        "    writs = {"]
 writs = sorted((q for q in CAT["quests"] if q["camp"] == SIDES["Horde"] and q["name"].startswith("Craftsman's Writ")),
@@ -47,7 +59,8 @@ for q in writs:
     out.append("        { %d, %d, %d, %d }," % (q["quest"], writ, want, q["rep"]))
 out.append("    },")
 out.append("    -- what each camp sells for Favor: [recipe item] = { profession's skill line, standing (0 none, 1 Friendly,")
-out.append("    -- 2 Honored, 3 Revered, 4 Exalted), Favor (0 not known yet), item it makes (0 an enchant, none) }")
+out.append("    -- 2 Honored, 3 Revered, 4 Exalted), Favor (0 not known yet), item it makes (0 an enchant, none), skill needed")
+out.append("    -- (0 not known yet), what it teaches }")
 out.append("    sells = {")
 n = {}
 for side, camp in SIDES.items():
@@ -56,11 +69,12 @@ for side, camp in SIDES.items():
     for r in CAT["camps"][camp]:
         if not r.get("prof") or not r.get("teaches"): continue
         favor = (r.get("wp") or {}).get("favor") or 0
+        skill = (r.get("wp") or {}).get("skill") or 0
         makes = (r.get("makes") or {}).get("id") or 0
-        rows.append("[%d]={%d,%d,%d,%d}" % (r["id"], SKILL[r["prof"]], STAND[r["standing"]], favor, makes))
+        rows.append("[%d]={%d,%d,%d,%d,%d,%s}" % (r["id"], SKILL[r["prof"]], STAND[r["standing"]], favor, makes, skill, lstr(r["teaches"])))
     n[side] = len(rows)
-    for i in range(0, len(rows), 6):
-        out.append("            " + ",".join(rows[i:i + 6]) + ",")
+    for i in range(0, len(rows), 3):
+        out.append("            " + ",".join(rows[i:i + 3]) + ",")
     out.append("        },")
 out.append("    },")
 out.append("}")

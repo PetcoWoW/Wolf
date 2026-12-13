@@ -988,6 +988,12 @@ local function BuildYours(p)
             local gk = g and FT.Engine and FT.Engine.Group and FT.Engine.Group(x.id)
             local day = gk and FT.Engine.Series and FT.Engine.Series(gk, "1D")
             row.group:SetText((g and (x.tag == "HELD" or x.tag == "FALLING") and g.name and day and day.day) and (g.name .. " " .. Pct(day.day) .. " " .. L["today"]) or "")
+            -- (Update 137, the cut-off once-over) no group line: the name takes its room; a long one shrinks a little
+            local to = (row.group:GetText() or "") ~= "" and row.group or row.worth
+            for _, t in ipairs({ row.name, row.why }) do
+                t:SetPoint("RIGHT", to, "LEFT", to == row.group and -8 or -16, 0)
+            end
+            UI.FitSize(row.name, row.name:GetText(), 14, 2)
             row.worth:SetText(Money(x.worth))
             row.sell.id = x.id
         end,
@@ -1510,6 +1516,7 @@ function I.FillFarm()
     local kind = I.farmKind or "all"
     f.kind:SetValue(kind)
     f.levels:SetLabel(I.farmAll and (L["every spot"] .. FT.C("dim", " · ") .. L["for your levels ›"]) or (FT.C("dim", L["for your levels"] .. " · ") .. L["every spot ›"]))
+    f.levels:FitText(16) -- (Update 137: as wide as its words, at every text size)
     local all, newN = I.FarmRows()
     local rows = {}
     for _, r in ipairs(all) do
@@ -1531,6 +1538,7 @@ function I.FillFarm()
     f.hot.text:SetText(hotText)
     f.hot.newSpots:SetShown(newN > 0)
     f.hot.newSpots:SetLabel(I.farmNewOnly and L["every spot ›"] or string.format(newN == 1 and L["%d new spot from the refresh"] or L["%d new spots from the refresh"], newN))
+    f.hot.newSpots:FitText(16) -- (Update 137: as wide as its words, at every text size)
     f.list:SetEmptyText(L["No spot for that here: every spot › shows the rest."])
     f.list:SetItems(rows, true)
     local picked

@@ -1,0 +1,1337 @@
+-- Wolf: Craft (Update 133, Jay's C1-C3). Two questions in order: which profession (the chips on top, your skill on
+-- the ones you have), then what job - Make (every recipe of it, profit as a column, what you don't know yet dimmed
+-- with Learn) or Grow (the route to 300 on the left, the recipes to unlock on the right: trainer, vendor, drops,
+-- Merchant's Favor; Update 136: Waylaid Crates are on the Reputation tab). Mass craft is a cart, not a page: its button in the corner opens a drawer over
+-- whatever you're on, every profession's batches in it. (The old page - Profit crafts / Level it up, the recipes I
+-- know / all recipes, the detail's charts, Mass craft's own page: tools/archive/update-133/UI/TabCraft.lua.)
+local _, FT = ...
+local UI = FT.UI
+local L = FT.L
+
+local T = {}
+FT.Tabs.craft = T
+
+-- (Update 135, Jay's signed Make picture) the filters: sells on the auction house, makes a profit (both on), I can
+-- make it now; nothing picked at first (the right side shows the best for you)
+local state = { prof = nil, view = "make", sells = true, pays = true, canMake = false, search = "", selected = nil,
+    way = "cheap", howMany = nil }
+local page, makeBox, growBox, cart
+local profChips, filterChips = {}, {}
+local PICK_SHARE = 0.40 -- (Update 135) the right side: four tenths of the panel
+local BATCH_MAX = 20
+local NEW_ID = 200000 -- Forever's own items: ids from here up
+-- (Update 76) crafting professions only: gathering levels by gathering (Make gold > Farm)
+local GATHERING = { Herbalism = true, Skinning = true, Mining = true, Fishing = true }
+local SECONDARY = { Cooking = true, ["First Aid"] = true }
+-- (Update 134, Jay: "why do you have a poisons tab") Poisons is a rogue's class skill, not a profession
+local NOT_CRAFT = { Poisons = true }
+
+local function ProfName(key) return L[key] or key end
+local function Money(v) return FT.Money(math.floor((v or 0) + 0.5), "short") end
+local function Gold(v) return FT.Money(math.floor(((v or 0) + 5000) / 10000) * 10000, "short") end
+
+-- your skill in a profession: this character's (skill, true); else your best other character's on this side
+-- (skill, false, their name). (Update 134, Jay: "says I have 3 levels in blacksmithing when I don't" - an alt's
+-- skill on the chip read as yours)
+local function SkillOf(prof)
+    local mine = FT.Me and FT.Me.MyProfs and FT.Me.MyProfs() or {}
+    if mine[prof] then return mine[prof], true end
+    local best
+    for _, c in ipairs(FT.Level and FT.Level.Who and FT.Level.Who(prof) or {}) do
+        if not c.me and (not best or c.skill > best.skill) then best = c end
+    end
+    if best then return best.skill, false, best.name end
+    return nil, false
+end
+T.SkillOf = SkillOf
+
+-- every crafting profession there are recipes for: the main ones A to Z, then Cooking and First Aid
+local function Professions()
+    local seen, out = {}, {}
+    for _, r in ipairs(FT.Craft.AllRecipes() or {}) do
+        local p = r.prof
+        if p and p ~= "?" and not seen[p] and not GATHERING[p] and not NOT_CRAFT[p] then
+            seen[p] = true
+            out[#out + 1] = p
+        end
+    end
+    table.sort(out, function(a, b)
+        if (SECONDARY[a] or false) ~= (SECONDARY[b] or false) then return not SECONDARY[a] end
+        return ProfName(a) < ProfName(b)
+    end)
+    return out
+end
+
+-- the profession Craft opens on: this character's best crafting one, else your others', else the first
+local function DefaultProf(profs)
+    local best
+    for _, set in ipairs({ FT.Me and FT.Me.MyProfs and FT.Me.MyProfs() or {}, FT.Me and FT.Me.Profs and FT.Me.Profs() or {} }) do
+        for p, n in pairs(set) do
+            if not GATHERING[p] and not SECONDARY[p] and (not best or n > best[2]) then best = { p, n } end
+        end
+        if best then return best[1] end
+    end
+    return profs[1]
+end
+
+-- a recipe's name or what it makes holds the search (folded: case and accents don't count)
+local function NameHas(r, search)
+    local made = FT.Fold(FT.Name(r.output) or r.name or "")
+    return made:find(search, 1, true) ~= nil or FT.Fold(r.name or ""):find(search, 1, true) ~= nil
+end
+
+local function Known(r) return next(r.knownBy or {}) ~= nil end
+local function IsNew(r) return (r.output or 0) >= NEW_ID end
+
+---------------------------------------------------------------------------
+-- Make: the rows
+---------------------------------------------------------------------------
+-- Craft for profit's numbers (FT.Craft.ProfitCrafts, worked out in the background): by recipe
+local function ProfitIndex()
+    local m = {}
+    for _, c in ipairs(FT.Craft.ProfitCrafts() or {}) do if c.recipe then m[c.recipe.key] = c end end
+    return m
+end
+
+-- where a recipe you don't know is learned, in a few words: "Learn: Meilosh, Felwood", "Learn: a trainer", the
+-- auction house's price when it's listed there; "not in Wolf's sources yet" when they don't say
+local function LearnLine(r)
+    local src = FT.Craft.RecipeSource(r)
+    if not src then return L["Learn:"] .. " " .. L["not in Wolf's sources yet"] end
+    local where = src.trainer and L["a trainer"] or src.line
+        or (src.vendor and string.format(L["%s, %s"], src.vendor.n or "?", src.vendor.z or "?")) or nil
+    local ah = src.ah and (src.ah.listed or 0) > 0 and string.format(L["the recipe's on the auction house, %s"], Money(src.ah.price)) or nil
+    if not (where or ah) then return L["Learn:"] .. " " .. L["not in Wolf's sources yet"], src end
+    return L["Learn:"] .. " " .. (where or "") .. ((where and ah) and "  ·  " or "") .. (ah or ""), src
+end
+T.LearnLine = LearnLine
+
+-- each recipe of the profession: { r, e, known, new, profit (a craft), perDay (sells a day), listed (on the auction
+-- house now), learn (where, for one you don't know) }. (Update 134, Jay: "What is gold a day?" - gone: it guessed
+-- how many you'd sell and ignored everyone else selling it. What's left are numbers the market says.)
+function T.MakeRows()
+    local prof = state.prof
+    local search = state.search ~= "" and FT.Fold(state.search) or nil
+    local pc = ProfitIndex()
+    local out, total = {}, 0
+    local counts = { loss = 0, never = 0, hardly = 0 }
+    for _, r in ipairs(FT.Craft.AllRecipes() or {}) do
+        if r.prof == prof then
+            total = total + 1
+            local e = FT.Craft.Eval(r)
+            local c = pc[r.key]
+            local rate = e.stats and e.stats.sales
+            local perDay = c and c.perDay or (rate and (rate.sold or 0) >= 3 and rate.perDay) or nil
+            local profit = c and c.profit or e.profit
+            local st = FT.An and FT.An.Stats(r.output)
+            local x = { r = r, e = e, known = Known(r), new = IsNew(r), profit = profit, perDay = perDay,
+                listed = st and st.listed or nil }
+            -- (Update 135) where it stands on the auction house: sells (1+ a day), hardly sells (seen, under 1 a
+            -- day), never seen (no sale, no listing: bind on pickup, or nobody sells it)
+            local seen = (perDay and perDay > 0) or (x.listed and x.listed > 0) or (st and st.price) or (rate and (rate.sold or 0) > 0)
+            x.where = (perDay and perDay >= 1) and "sells" or (seen and "hardly" or "never")
+            local sellsOk = not state.sells or x.where == "sells"
+            local paysOk = not state.pays or (profit and profit > 0)
+            if x.where == "sells" and not (profit and profit > 0) then counts.loss = counts.loss + 1 end
+            if x.where == "never" then counts.never = counts.never + 1 end
+            if x.where == "hardly" then counts.hardly = counts.hardly + 1 end
+            local keep = sellsOk and paysOk and (not search or NameHas(r, search))
+            if keep and state.canMake then
+                local card = { r = r, e = e, crafts = 1 }
+                pcall(FT.Queue.Card, card)
+                x.can = card.canMake or 0
+                keep = x.known and x.can >= 1
+            end
+            if keep then
+                if not x.known then x.learn = LearnLine(r) end
+                out[#out + 1] = x
+            end
+        end
+    end
+    -- by profit a craft (what the numbers say; how fast it sells is the column beside it)
+    table.sort(out, function(a, b)
+        local pa, pb = a.profit or -math.huge, b.profit or -math.huge
+        if pa ~= pb then return pa > pb end
+        return (a.r.key or "") < (b.r.key or "")
+    end)
+    return out, total, counts
+end
+
+-- the batch Make offers for a recipe: about a third of what sells in a day (Jay's signed picture: 16 a day, 5), 1 to 20
+local function BatchOf(x)
+    local per = x and x.perDay
+    if not per then return 5 end
+    return math.max(1, math.min(BATCH_MAX, math.floor(per / 3 / math.max(x.r.outputQty or 1, 1) + 0.5)))
+end
+T.BatchOf = BatchOf
+
+---------------------------------------------------------------------------
+-- The top: the professions' chips and the Mass craft cart; under them Make | Grow, the view's filters and the search;
+-- then one line on what the view shows
+---------------------------------------------------------------------------
+local function Row(p, y, h)
+    local f = CreateFrame("Frame", nil, p)
+    f:SetPoint("TOPLEFT", 8, y)
+    f:SetPoint("TOPRIGHT", -8, y)
+    f:SetHeight(h or 26)
+    return f
+end
+
+-- a small tag (NEW): its word on a soft square of its colour
+local function Tag(parent, word, color)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(40, 16)
+    f.bg = UI.RoundTex(f, "BACKGROUND", color, 0.18)
+    f.bg:SetAllPoints()
+    f.text = UI.Text(f, 9, color, "CENTER")
+    f.text:SetPoint("CENTER")
+    function f:Set(w, c)
+        self.text:SetText(w)
+        UI.SetTextColor(self.text, c)
+        UI.SetTexColor(self.bg, c, 0.18)
+        self:SetWidth(math.ceil(self.text:GetStringWidth()) + 12)
+    end
+    f:Set(word, color)
+    return f
+end
+
+local function UpdateCartButton()
+    local b = T.cartBtn
+    if not b then return end
+    local n = 0
+    for _ in pairs(FT.Queue.Plan and select(1, FT.Queue.Plan()) or {}) do n = n + 1 end
+    b.count:SetText(tostring(n))
+    b.badge:SetShown(n > 0)
+    b.count:SetShown(n > 0)
+    b:SetActive(cart and cart:IsShown() or false)
+end
+T.UpdateCartButton = UpdateCartButton
+
+local function BuildTop(p)
+    T.bar = Row(p, -8, 26)
+    T.cartBtn = UI.Button(T.bar, L["Mass craft"], 120, 26, "default", function() T.ToggleCart() end)
+    T.cartBtn:SetPoint("TOPRIGHT", 0, 0)
+    T.cartBtn.label:ClearAllPoints()
+    T.cartBtn.label:SetPoint("CENTER", -10, 0)
+    T.cartBtn.badge = UI.RoundTex(T.cartBtn, "ARTWORK", "accent", 1)
+    T.cartBtn.badge:SetSize(18, 18)
+    T.cartBtn.badge:SetPoint("RIGHT", -8, 0)
+    T.cartBtn.count = UI.Text(T.cartBtn, 10, "bg1", "CENTER")
+    T.cartBtn.count:SetPoint("CENTER", T.cartBtn.badge, "CENTER", 0, 0)
+    T.cartBtn:SetTip(L["Mass craft"], L["What you're making a lot of, every profession's: what's missing, what it brings, and one shopping list. Add to it from Make."])
+
+    T.bar2 = Row(p, -40, 24)
+    -- (Update 135, Jay: "Grow should be Train") the view is still "grow" inside; its name is Train
+    T.viewSeg = UI.Segmented(T.bar2, { { "make", L["Make"] }, { "grow", L["Train"] } }, function(v) T.SetView(v) end, 24)
+    T.viewSeg:SetPoint("LEFT")
+    T.viewSeg:SetValue(state.view)
+    T.search = UI.Input(T.bar2, 200, 24, L["Search"], function(t)
+        state.search = t or ""
+        FT.Debounce("craftSearch", 0.25, function() T.Refresh() end)
+    end)
+    T.search:SetPoint("RIGHT")
+    -- (Update 136, Jay) Waylaid Crates left Train for the Reputation tab
+end
+
+-- the profession chips: "Engineering 265" on the ones you have, the rest quiet
+local function FillChips()
+    local profs = Professions()
+    local has = false
+    for _, p in ipairs(profs) do if p == state.prof then has = true end end
+    if not has then state.prof = DefaultProf(profs) end
+    local shown = {}
+    for i, prof in ipairs(profs) do
+        local chip = profChips[i]
+        if not chip then
+            chip = UI.Chip(T.bar, "", function(self)
+                state.prof, state.selected = self.key, nil
+                T.Refresh()
+            end)
+            chip:SetHeight(26)
+            profChips[i] = chip
+        end
+        chip.key = prof
+        local skill, mine, who = SkillOf(prof)
+        local tail = skill and (mine and tostring(skill) or ((who or "?") .. " " .. skill)) or nil
+        chip:SetLabel(ProfName(prof) .. (tail and ("  " .. FT.C(mine and (prof == state.prof and "accent" or "muted") or "dim", tail)) or ""))
+        chip:SetOn(prof == state.prof)
+        if not skill and prof ~= state.prof then UI.SetTextColor(chip.label, "dim") end
+        chip.has = skill ~= nil
+        chip:Show()
+        shown[#shown + 1] = chip
+    end
+    UI.HideFrom(profChips, #profs + 1)
+    UI.RowLayout(T.bar, shown, 0, 0, 5)
+end
+function T.ProfChips() return profChips end
+function T.growChips() return filterChips end
+function T.SetProf(key) state.prof = key; state.selected = nil end
+
+-- the view's filters: Make's Sells on the auction house / Makes a profit / I can make it now (Update 135: Pays and New
+-- in Forever went - the NEW tag stays on the rows); Train's Cheapest route / The guide's route
+local FILTERS = {
+    make = { { "sells", "Sells on the auction house" }, { "pays", "Makes a profit" }, { "canMake", "I can make it now" } },
+    grow = { { "cheap", "Cheapest route" }, { "guide", "The guide's route" } },
+}
+local function FillFilters()
+    local defs = FILTERS[state.view] or {}
+    local shown = {}
+    for i, d in ipairs(defs) do
+        local chip = filterChips[i]
+        if not chip then
+            chip = UI.Chip(T.bar2, "", function(self)
+                if state.view == "grow" then state.way = self.key
+                else state[self.key] = not state[self.key] end
+                T.Refresh()
+            end)
+            chip:SetHeight(22)
+            filterChips[i] = chip
+        end
+        chip.key = d[1]
+        local on = state.view == "grow" and state.way == d[1] or (state.view ~= "grow" and state[d[1]])
+        chip:SetLabel((state.view ~= "grow" and on and (UI.TICK .. " ") or "") .. L[d[2]])
+        chip:SetOn(on and true or false)
+        chip:Show()
+        shown[#shown + 1] = chip
+    end
+    UI.HideFrom(filterChips, #defs + 1)
+    local x = T.viewSeg:GetWidth() + 14
+    for _, chip in ipairs(shown) do
+        chip:ClearAllPoints()
+        chip:SetPoint("LEFT", T.bar2, "LEFT", x, 0)
+        x = x + chip:GetWidth() + 6
+    end
+    local placeholder = string.format(L["Search %s..."], ProfName(state.prof or ""):lower())
+    T.search.ph:SetText(placeholder)
+    -- (Update 135, the Train picture) Train has no search (Update 136: its Waylaid Crates went to the Reputation tab)
+    T.search:SetShown(state.view ~= "grow")
+end
+
+---------------------------------------------------------------------------
+-- Make: every recipe of the profession, by gold a day; the one picked on the right
+---------------------------------------------------------------------------
+local function NameCell(row)
+    local c = CreateFrame("Frame", nil, row)
+    c:SetHeight(30)
+    c.icon = UI.Icon(c, 24)
+    c.icon:SetPoint("LEFT", 0, 0)
+    c.text = UI.Text(c, 13, "text")
+    c.text:SetPoint("LEFT", c.icon, "RIGHT", 10, 0)
+    c.text:SetPoint("RIGHT", -48, 0)
+    -- (Update 134) a recipe you don't know: where it's learned, under its name
+    c.learn = UI.Text(c, 10, "dim")
+    c.learn:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, -15)
+    c.learn:SetPoint("RIGHT", 0, 0)
+    c.tag = Tag(c, L["NEW"], "blue")
+    return c
+end
+
+local function Count(n)
+    if not n then return FT.C("dim", "—") end
+    return n >= 10 and FT.Num(math.floor(n + 0.5)) or string.format(n == math.floor(n) and "%d" or "%.1f", n)
+end
+
+local function ProfitText(p)
+    if not p then return FT.C("dim", "—") end
+    return p >= 0 and FT.C("up", "+" .. Money(p)) or FT.C("down", "-" .. Money(-p))
+end
+
+local function DrawMake(row, x)
+    local c = row.cells
+    c.name.icon:SetItem(x.r.output)
+    local name = FT.ItemText(x.r.output, 34)
+    if not x.known then name = FT.C("dim", FT.Name(x.r.output) or x.r.name or "?") end
+    -- one line for a recipe you know; two (the name up, where it's learned under) for one you don't
+    local learn = not x.known and x.learn or nil
+    c.name.text:ClearAllPoints()
+    c.name.text:SetPoint(learn and "TOPLEFT" or "LEFT", c.name.icon, learn and "TOPRIGHT" or "RIGHT", 10, learn and 1 or 0)
+    c.name.text:SetPoint("RIGHT", -48, 0)
+    UI.FitBits(c.name.text, name .. ((x.r.outputQty or 1) > 1 and FT.C("dim", (" x%g"):format(x.r.outputQty)) or ""))
+    c.name.learn:SetShown(learn ~= nil)
+    if learn then UI.FitBits(c.name.learn, learn) end
+    c.name.tag:SetShown(x.new)
+    if x.new then
+        local w = math.min(c.name.text:GetStringWidth(), math.max(c.name.text:GetWidth(), 1))
+        c.name.tag:ClearAllPoints()
+        c.name.tag:SetPoint("LEFT", c.name.text, "LEFT", w + 8, 0)
+    end
+    c.profit:SetText(ProfitText(x.profit))
+    c.sells:SetText(Count(x.perDay))
+end
+
+-- (Update 135, Jay's signed Make picture) the right side: the best for you (nothing picked), or the picked recipe's
+-- card - what it sells for after the cut, its materials at their listings, a craft's profit; what one takes; how many
+-- (against what sells a day); Make N, + Mass craft, Shop.
+local function BestRows(rows)
+    local out = {}
+    for _, x in ipairs(rows) do
+        if x.known and x.profit and x.profit > 0 and x.perDay and x.perDay >= 1 then out[#out + 1] = x end
+    end
+    -- profit x what sells (a craft that pays a lot but never sells isn't the best for you)
+    table.sort(out, function(a, b)
+        local va, vb = a.profit * math.min(a.perDay, 20), b.profit * math.min(b.perDay, 20)
+        if va ~= vb then return va > vb end
+        return a.r.key < b.r.key
+    end)
+    return out
+end
+T.BestRows = BestRows
+
+-- n against what sells a day, in words: "16 sell a day: 5 is about a third of a day's sales"
+local function ShareWords(n, perDay)
+    if not perDay or perDay <= 0 then return L["no sales seen yet"] end
+    local f = n / perDay
+    local word = (f <= 0.15 and L["a small share"]) or (f <= 0.29 and L["about a quarter"]) or (f <= 0.4 and L["about a third"])
+        or (f <= 0.65 and L["about half"]) or (f <= 1.2 and L["about all"]) or string.format(L["%s days'"], string.format("%.1f", f))
+    return string.format(L["%s sell a day: %d is %s of a day's sales"], Count(perDay), n, word)
+end
+
+local function TakeLine(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetHeight(32)
+    f.n = UI.Text(f, 12, "muted", "RIGHT")
+    f.n:SetPoint("LEFT", 0, 0)
+    f.n:SetWidth(26)
+    f.need = UI.Text(f, 12, "orange", "RIGHT")
+    f.need:SetPoint("RIGHT", 0, 0)
+    f.need:SetWidth(70)
+    f.each = UI.Text(f, 12, "muted", "RIGHT")
+    f.each:SetPoint("RIGHT", f.need, "LEFT", -8, 0)
+    f.each:SetWidth(110)
+    f.name = UI.Text(f, 13, "text")
+    f.name:SetPoint("LEFT", f.n, "RIGHT", 10, 0)
+    f.name:SetPoint("RIGHT", f.each, "LEFT", -8, 0)
+    if f.name.SetWordWrap then f.name:SetWordWrap(false) end
+    f.line = UI.HLine(f, "line", 0.5)
+    f.line:SetPoint("BOTTOMLEFT", 0, 0)
+    f.line:SetPoint("BOTTOMRIGHT", 0, 0)
+    return f
+end
+
+local function BuildPick(box)
+    local d = CreateFrame("Frame", nil, box)
+    T.pick = d
+    d.rule = UI.Tex(box, "ARTWORK", "line", 1)
+    d.rule:SetWidth(1)
+    d.title = UI.Text(d, 11, "accent")
+    d.title:SetPoint("TOPLEFT", 0, 0)
+    d.title:SetText(L["PICKED"])
+    d.note = UI.Text(d, 11, "dim", "RIGHT")
+    d.note:SetPoint("TOPRIGHT", 0, 0)
+    d.back = UI.Button(d, L["‹ back to the best"], 120, 18, "ghost", function() state.selected = nil; T.makeList:Refresh(); T.ShowPick() end)
+    d.back:SetPoint("TOPRIGHT", 0, 3)
+    -- the best for you: cards
+    d.best = {}
+    for i = 1, 5 do
+        local c = CreateFrame("Button", nil, d)
+        c:SetHeight(72)
+        UI.Fill(c, "bg0", 0.5)
+        UI.Border(c, "accent", 0.45)
+        c.icon = UI.Icon(c, 28)
+        c.icon:SetPoint("TOPLEFT", 10, -10)
+        c.profit = UI.Text(c, 14, "up", "RIGHT")
+        c.profit:SetPoint("TOPRIGHT", -10, -15)
+        c.name = UI.Text(c, 14, "text")
+        c.name:SetPoint("LEFT", c.icon, "RIGHT", 10, 0)
+        c.name:SetPoint("RIGHT", c.profit, "LEFT", -8, 0)
+        if c.name.SetWordWrap then c.name:SetWordWrap(false) end
+        c.line = UI.Text(c, 11, "dim")
+        c.line:SetPoint("BOTTOMLEFT", 10, 12)
+        c.add = UI.Button(c, L["+ Mass craft"], 92, 22, "default", function(self)
+            local x = self.x
+            if not x then return end
+            FT.Queue.Add(x.r.key, BatchOf(x))
+            UpdateCartButton()
+        end)
+        c.add:SetPoint("BOTTOMRIGHT", -10, 9)
+        c.line:SetPoint("RIGHT", c.add, "LEFT", -6, 0)
+        c:SetScript("OnClick", function(self) if self.x then T.Select(self.x.r.key) end end)
+        d.best[i] = c
+    end
+    d.bestFoot = UI.Text(d, 11, "dim")
+    d.bestFoot:SetPoint("BOTTOMLEFT", 0, 0)
+    d.bestFoot:SetText(L["Click any recipe for what it takes and to make it."])
+    d.bestEmpty = UI.Text(d, 12, "dim")
+    d.bestEmpty:SetPoint("TOPLEFT", 0, -26)
+    d.bestEmpty:SetPoint("RIGHT", 0, 0)
+    if d.bestEmpty.SetWordWrap then d.bestEmpty:SetWordWrap(true) end
+    -- the card
+    local card = CreateFrame("Frame", nil, d)
+    d.card = card
+    card:SetPoint("TOPLEFT", 0, -22)
+    card:SetPoint("BOTTOMRIGHT", 0, 0)
+    d.icon = UI.Icon(card, 38)
+    d.icon:SetPoint("TOPLEFT", 0, -2)
+    d.icon:EnableMouse(true)
+    d.icon:SetScript("OnMouseUp", function(self, button)
+        if d.x and FT.Link then FT.Link.ItemClick(d.x.r.output, button, self) elseif d.x then FT.PeekItem(d.x.r.output) end
+    end)
+    UI.Hover(d.icon, function(self) if d.x then UI.TipItem(self, d.x.r.output) end end)
+    d.name = UI.Text(card, 17, "text")
+    d.name:SetPoint("TOPLEFT", d.icon, "TOPRIGHT", 10, -1)
+    d.name:SetPoint("RIGHT", 0, 0)
+    d.sub = UI.Text(card, 11, "dim")
+    d.sub:SetPoint("TOPLEFT", d.name, "BOTTOMLEFT", 0, -3)
+    d.sub:SetPoint("RIGHT", 0, 0)
+    d.cols = {}
+    for i, h in ipairs({ { "SELLS FOR", "after the cut" }, { "MATERIALS", "at their listings" }, { "A CRAFT", "" } }) do
+        local col = {}
+        col.h = UI.Text(card, 10, "accent")
+        col.h:SetText(L[h[1]])
+        col.v = UI.Text(card, 16, "text")
+        col.v:SetPoint("TOPLEFT", col.h, "BOTTOMLEFT", 0, -2)
+        col.s = UI.Text(card, 10, "dim")
+        col.s:SetPoint("TOPLEFT", col.v, "BOTTOMLEFT", 0, -2)
+        col.s:SetText(h[2] ~= "" and L[h[2]] or "")
+        d.cols[i] = col
+    end
+    d.takes = UI.Text(card, 10, "dim")
+    d.lines = {}
+    for i = 1, 8 do d.lines[i] = TakeLine(card) end
+    d.more = UI.Text(card, 11, "dim")
+    -- how many
+    d.howLabel = UI.Text(card, 12, "muted")
+    d.howLabel:SetText(L["How many"])
+    d.minus = UI.Button(card, "-", 30, 26, "default", function() state.howMany = math.max(1, (d.n or 1) - 1); T.ShowPick() end)
+    d.howN = UI.Text(card, 15, "text", "CENTER")
+    d.howN:SetWidth(40)
+    d.plus = UI.Button(card, "+", 30, 26, "default", function() state.howMany = math.min(BATCH_MAX * 5, (d.n or 1) + 1); T.ShowPick() end)
+    d.howWhy = UI.Text(card, 11, "dim")
+    if d.howWhy.SetWordWrap then d.howWhy:SetWordWrap(false) end
+    -- Make: the game's own button laid over it under the mouse (FT.MakeOver) opens the profession and starts the
+    -- crafts; this one's click is the fallback (in a fight, or where it couldn't be laid over)
+    d.make = UI.Button(card, L["Make"], 10, 30, "primary", function()
+        if not d.x then return end
+        if not (FT.MakeInGame and FT.MakeInGame(d.x.r, d.n or 1) ~= "closed") then FT.OpenRecipeInGame(d.x.r) end
+    end)
+    d.make:HookScript("OnEnter", function(self) if d.x and FT.MakeOver then FT.MakeOver(self, d.x.r, d.n or 1) end end)
+    d.add = UI.Button(card, L["+ Mass craft"], 10, 30, "default", function()
+        local x = d.x
+        if not x then return end
+        if x.known then
+            FT.Queue.Add(x.r.key, d.n or BatchOf(x))
+            UpdateCartButton()
+        else
+            -- the recipe itself: its item (where it drops or who sells it, its price)
+            if d.hold then return end -- (the game's button laid over it learns it)
+            local src = FT.Craft.RecipeSource(x.r)
+            local id = src and ((src.ah and src.ah.id) or (src.items and src.items[1]))
+            if id then FT.PeekItem(id) end
+        end
+    end)
+    -- (Update 104's Learn it, kept) the recipe in your bags: the game's button laid over Learn it uses it
+    d.add:HookScript("OnEnter", function(self) if d.hold and FT.UseOver then FT.UseOver(self, d.hold) end end)
+    d.shop = UI.Button(card, L["Shop ›"], 70, 30, "default", function(self)
+        if not d.x then return end
+        local items = {}
+        for _, m in ipairs(FT.Queue.MatsFor({ r = d.x.r, e = d.x.e, crafts = d.n or 1 }) or {}) do
+            if (m.buy or 0) > 0 then items[#items + 1] = { id = m.id, qty = m.buy, max = m.unit and math.floor(m.unit * 1.05) or nil } end
+        end
+        FT.Shop.Click(self, FT.Name(d.x.r.output) or d.x.r.name or L["Wolf"], items)
+    end)
+    d.howLabel:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 48)
+    d.minus:SetPoint("LEFT", d.howLabel, "RIGHT", 10, 0)
+    d.howN:SetPoint("LEFT", d.minus, "RIGHT", 2, 0)
+    d.plus:SetPoint("LEFT", d.howN, "RIGHT", 2, 0)
+    d.howWhy:SetPoint("LEFT", d.plus, "RIGHT", 10, 0)
+    d.howWhy:SetPoint("RIGHT", card, "RIGHT", 0, 0)
+    d.empty = d.bestEmpty -- (the tests' name for what shows when nothing's picked)
+end
+
+local function ShowBest(d)
+    local best = BestRows(T.makeList and T.makeList.items or {})
+    d.title:SetText(L["BEST FOR YOU NOW"])
+    d.note:SetText(L["recipes you know: profit × what sells"])
+    local room = math.max(1, math.floor(((d:GetHeight() or 400) - 50) / 80))
+    local y = -22
+    for i, c in ipairs(d.best) do
+        local x = i <= room and best[i]
+        c.x = x or nil
+        c.add.x = x or nil
+        c:SetShown(x and true or false)
+        if x then
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", d, "TOPLEFT", 0, y)
+            c:SetPoint("RIGHT", d, "RIGHT", 0, 0)
+            c.icon:SetItem(x.r.output)
+            c.name:SetText(FT.ItemText(x.r.output, 30))
+            c.profit:SetText(ProfitText(x.profit))
+            c.line:SetText(L["a craft, after the cut"] .. "  ·  " .. string.format(L["%s sell a day"], Count(x.perDay)))
+            y = y - 80
+        end
+    end
+    d.bestEmpty:SetShown(#best == 0)
+    d.bestEmpty:SetText(L["No recipe you know sells and makes a profit today."])
+    d.bestFoot:Show()
+end
+
+function T.ShowPick()
+    local d = T.pick
+    if not d then return end
+    local x
+    for _, it in ipairs(T.makeList and T.makeList.items or {}) do if it.r.key == state.selected then x = it end end
+    if not x and state.selected then
+        -- (a recipe opened from elsewhere that the filters leave out: still its card)
+        for _, it in ipairs((T.MakeRowsAll and T.MakeRowsAll()) or {}) do if it.r.key == state.selected then x = it end end
+    end
+    if d.x ~= x then state.howMany = nil end
+    d.x = x
+    d.card:SetShown(x ~= nil)
+    d.back:SetShown(x ~= nil)
+    d.note:SetShown(x == nil)
+    for _, c in ipairs(d.best) do if x then c:Hide() end end
+    if not x then
+        d.bestFoot:Show()
+        return ShowBest(d)
+    end
+    d.bestFoot:Hide()
+    d.bestEmpty:Hide()
+    d.title:SetText(L["PICKED"])
+    local r, e = x.r, x.e
+    d.icon:SetItem(r.output)
+    UI.FitBits(d.name, FT.ItemText(r.output, 30))
+    local mine = r.knownBy and r.knownBy[UnitName("player")] == true
+    local at = x.known and FT.CraftNeedsText and FT.CraftNeedsText(r.name, r.prof) or nil
+    UI.FitBits(d.sub, x.known and (ProfName(r.prof) .. FT.C("dim", "  ·  ") .. (mine and L["you know it"] or FT.Craft.KnownByText(r)) .. (at and FT.C("dim", "  ·  " .. at) or ""))
+        or FT.C("orange", x.learn or L["Where it's learned: not in Wolf's sources yet"]))
+    -- the three numbers
+    local w = d:GetWidth() or 400
+    for i, col in ipairs(d.cols) do
+        col.h:ClearAllPoints()
+        col.h:SetPoint("TOPLEFT", d.card, "TOPLEFT", (i - 1) * math.floor(w / 3), -48)
+    end
+    -- (what it brings after the auction house's cut, for all a craft makes - the profit's own revenue)
+    d.cols[1].v:SetText(e and e.revenue and Money(e.revenue) or FT.C("dim", "—"))
+    d.cols[2].v:SetText(e and e.cost and Money(e.cost) or FT.C("dim", "—"))
+    d.cols[3].v:SetText(ProfitText(x.profit))
+    d.cols[3].s:SetText(x.perDay and string.format(L["%s sell a day"], Count(x.perDay)) or L["no sales seen yet"])
+    -- what one takes
+    local mats = FT.Queue.MatsFor({ r = r, e = e, crafts = 1 }) or {}
+    local holdNone = true
+    for _, m in ipairs(mats) do if (m.buy or 0) < (m.need or 0) then holdNone = false end end
+    d.takes:ClearAllPoints()
+    d.takes:SetPoint("TOPLEFT", d.card, "TOPLEFT", 0, -114)
+    d.takes:SetText(L["WHAT ONE TAKES"] .. "  ·  " .. (holdNone and L["YOU HOLD NONE"] or L["YOU HOLD SOME"]))
+    local room = math.max(1, math.floor(((d.card:GetHeight() or 400) - 130 - 110) / 32))
+    room = math.min(room, #d.lines)
+    local more = #mats > room and (#mats - room + 1) or 0
+    local y = -130
+    for i, l in ipairs(d.lines) do
+        local m = i <= room and mats[i] or nil
+        if more > 0 and i == room then m = nil end
+        l:SetShown(m ~= nil)
+        if m then
+            l:ClearAllPoints()
+            l:SetPoint("TOPLEFT", d.card, "TOPLEFT", 0, y)
+            l:SetPoint("RIGHT", d.card, "RIGHT", 0, 0)
+            l.n:SetText(FT.Num(m.need))
+            l.name:SetText(FT.ItemText(m.id, 26))
+            l.each:SetText(m.unit and (Money(m.unit) .. FT.C("dim", " " .. L["each"])) or "")
+            l.need:SetText((m.buy or 0) > 0 and FT.C("orange", string.format(L["need %s"], FT.Num(m.buy))) or FT.C("up", L["have it"]))
+            y = y - 32
+        end
+    end
+    d.more:SetShown(more > 0)
+    if more > 0 then
+        d.more:ClearAllPoints()
+        d.more:SetPoint("TOPLEFT", d.card, "TOPLEFT", 0, y - 6)
+        d.more:SetText(string.format(L["+ %d more materials"], more))
+    end
+    -- how many
+    local n = state.howMany or BatchOf(x)
+    d.n = n
+    d.howN:SetText(tostring(n))
+    d.howWhy:SetText(ShareWords(n, x.perDay))
+    for _, b in ipairs({ d.howLabel, d.minus, d.howN, d.plus, d.howWhy }) do b:SetShown(x.known) end
+    -- a recipe you don't know whose item is in your bags: Learn it
+    d.hold = nil
+    if not x.known then
+        local src = FT.Craft.RecipeSource(r)
+        for _, id in ipairs(src and src.items or {}) do if not d.hold and (FT.ItemCount(id) or 0) > 0 then d.hold = id end end
+    end
+    d.add:SetLabel(x.known and L["+ Mass craft"] or (d.hold and L["Learn it"] or L["The recipe ›"]))
+    -- a trainer's recipe has no item to show
+    local src = not x.known and FT.Craft.RecipeSource(r) or nil
+    d.add:SetShown(x.known or d.hold ~= nil or (src and src.items and src.items[1]) ~= nil)
+    d.make:SetLabel(string.format(L["Make %d"], n))
+    d.make:SetShown(x.known and mine and (FT.Me and FT.Me.MyProfs and FT.Me.MyProfs() or {})[r.prof] ~= nil)
+    d.shop:SetShown(x.known)
+    -- the buttons fill the row, whichever show: Make widest, then + Mass craft (or the recipe), then Shop
+    local shown = {}
+    for _, b in ipairs({ d.make, d.add, d.shop }) do if b:IsShown() then shown[#shown + 1] = b end end
+    local fixed = { [d.add] = 160, [d.shop] = 70 }
+    local right
+    for i = #shown, 1, -1 do
+        local b = shown[i]
+        b:ClearAllPoints()
+        if i == 1 then
+            b:SetPoint("BOTTOMLEFT", d.card, "BOTTOMLEFT", 0, 0)
+            if right then b:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -8, 0) else b:SetPoint("BOTTOMRIGHT", d.card, "BOTTOMRIGHT", 0, 0) end
+        else
+            if right then b:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT", -8, 0) else b:SetPoint("BOTTOMRIGHT", d.card, "BOTTOMRIGHT", 0, 0) end
+            b:SetWidth(fixed[b] or 120)
+        end
+        right = b
+    end
+    d.howLabel:ClearAllPoints()
+    d.howLabel:SetPoint("BOTTOMLEFT", d.card, "BOTTOMLEFT", 0, 48)
+end
+
+local function BuildMake(p)
+    local box = UI.Panel(p, "bg1", "line")
+    box:SetPoint("TOPLEFT", 8, -74)
+    box:SetPoint("BOTTOMRIGHT", -8, 8)
+    makeBox = box
+    -- (Update 135) one line on what's shown and what isn't, with a way to see the rest
+    T.makeSum = UI.Text(box, 12, "muted")
+    T.makeSum:SetPoint("TOPLEFT", 14, -12)
+    if T.makeSum.SetWordWrap then T.makeSum:SetWordWrap(true) end
+    if T.makeSum.SetMaxLines then T.makeSum:SetMaxLines(2) end
+    T.allLink = UI.Button(box, L["show ›"], 50, 18, "ghost", function()
+        state.sells, state.pays = false, false
+        T.Refresh()
+    end)
+    local cols = {
+        { key = "name", title = L["RECIPE"], width = "fill", make = NameCell, cellHeight = 30 },
+        { key = "profit", title = L["A CRAFT"], width = 90, justify = "RIGHT" },
+        { key = "sells", title = L["SELL A DAY"], width = 90, justify = "RIGHT" },
+    }
+    local head = UI.Header(box, cols)
+    T.makeHead = head
+    local list = UI.List(box, {
+        rowHeight = 34, cols = cols, update = DrawMake,
+        liveID = function(x) return x.r.output end,
+        isSelected = function(x) return x.r.key == state.selected end,
+        rightClick = true,
+        onClick = function(x, button, row)
+            if UI.ItemClick(x.r.output) then return end
+            if button == "RightButton" and FT.Link then return FT.Link.Menu(x.r.output, row, { { L["Its price chart"], function() FT.OpenItem(x.r.output) end } }) end
+            T.Select(x.r.key)
+        end,
+        onEnter = function(row, x)
+            UI.TipItem(row, x.r.output)
+            if x.e and x.e.reason and x.e.reason ~= "" then GameTooltip:AddLine(" "); UI.TipWords(x.e.reason, true) end
+            GameTooltip:AddLine(L["Click: what it takes, on the right  ·  Right-click: more"], 0.52, 0.56, 0.61)
+            GameTooltip:Show()
+        end,
+    })
+    T.makeList = list
+    BuildPick(box)
+    UI.OnSize(box, function(self, w)
+        local pw = math.floor(w * PICK_SHARE)
+        local lw = w - pw - 14 - 28
+        T.makeSum:SetWidth(lw - 56) -- (Update 137: "show ›" after it, not over its last words)
+        head:ClearAllPoints()
+        head:SetPoint("TOPLEFT", 14, -50)
+        head:SetWidth(lw)
+        list:ClearAllPoints()
+        list:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -2)
+        list:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 14, 10)
+        list:SetWidth(lw)
+        T.pick.rule:ClearAllPoints()
+        T.pick.rule:SetPoint("TOPLEFT", self, "TOPLEFT", 14 + lw + 14, -12)
+        T.pick.rule:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 14 + lw + 14, 12)
+        T.pick:ClearAllPoints()
+        T.pick:SetPoint("TOPLEFT", self, "TOPLEFT", 14 + lw + 28, -14)
+        T.pick:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -14, 12)
+        FT.Debounce("craftPick", 0.05, function() if T.ShowPick then T.ShowPick() end end)
+    end)
+end
+
+-- every recipe of the profession, whatever the filters (a recipe opened from elsewhere)
+function T.MakeRowsAll()
+    local s0, p0, c0 = state.sells, state.pays, state.canMake
+    state.sells, state.pays, state.canMake = false, false, false
+    local rows = T.MakeRows()
+    state.sells, state.pays, state.canMake = s0, p0, c0
+    return rows
+end
+
+function T.RefreshMake(keep)
+    if not T.makeList then return end
+    local rows, total, counts = T.MakeRows()
+    local none = #(FT.Craft.AllRecipes() or {}) == 0
+    local empty = (state.sells or state.pays) and L["Nothing sells and makes a profit today: show › lists the rest."] or L["Nothing matches"]
+    if none then
+        empty = FT.RECIPE_DB == nil and FT.PUBLIC
+            and L["Wolf's recipe list comes with Wolf's Den: install it from CurseForge (the CurseForge app adds it with Wolf), then restart the game."]
+            or L["No recipes yet. Open each profession window once and they show up here."]
+    end
+    T.makeList:SetEmptyText(empty)
+    T.makeList:SetItems(rows, keep)
+    local found
+    for _, x in ipairs(rows) do if x.r.key == state.selected then found = true end end
+    if state.selected and not found and not T.opening then state.selected = nil end
+    -- the line on top: how many show, and what the filters leave out (each counted), "show ›" brings them back
+    local hidden = {}
+    if state.pays then hidden[#hidden + 1] = string.format(L["%d that sell at a loss today"], counts.loss) end
+    if state.sells then
+        hidden[#hidden + 1] = string.format(L["%d never seen on the auction house (bind on pickup, or nobody sells them)"], counts.never)
+        hidden[#hidden + 1] = string.format(L["%d that hardly sell"], counts.hardly)
+    end
+    local lead = (state.sells and state.pays) and string.format(L["%d sell and make a profit today."], #rows)
+        or (state.pays and string.format(L["%d make a profit today."], #rows))
+        or (state.sells and string.format(L["%d sell on the auction house."], #rows))
+        or string.format(L["All %d %s recipes."], total, ProfName(state.prof or ""):lower())
+    local any = #hidden > 0
+    T.makeSum:SetText(FT.C("text", lead) .. (any and (" " .. L["Not shown:"] .. " " .. table.concat(hidden, "  ·  ")) or ""))
+    T.allLink:SetShown(any)
+    if any then
+        -- "show ›" right after the line's last word
+        T.allLink:ClearAllPoints()
+        T.allLink:SetPoint("BOTTOMLEFT", T.makeSum, "BOTTOMRIGHT", 6, 0)
+    end
+    T.ShowPick()
+end
+
+function T.Select(key)
+    state.selected = key
+    if state.view ~= "make" then T.SetView("make") end
+    if T.makeList then
+        T.makeList:Refresh()
+        for i, x in ipairs(T.makeList.items or {}) do if x.r.key == key then T.makeList:ScrollTo(i) break end end
+    end
+    T.ShowPick()
+    local x = T.pick and T.pick.x
+    if x then FT.Scanner.LiveNow(x.r.output) end
+end
+
+---------------------------------------------------------------------------
+-- Grow: the route to 300 on the left (the last steps you did, the one you're on, the rest with what they still cost);
+-- the recipes to unlock on the right, by where they come from, Merchant's Favor and Waylaid Crates first
+---------------------------------------------------------------------------
+local function DotCell(row)
+    local c = CreateFrame("Frame", nil, row)
+    c:SetHeight(30)
+    c.dot = UI.RoundTex(c, "ARTWORK", "line", 1)
+    c.dot:SetSize(10, 10)
+    c.dot:SetPoint("LEFT", 2, 0)
+    c.range = UI.Text(c, 11, "muted")
+    c.range:SetPoint("LEFT", 22, 0)
+    return c
+end
+
+local function DrawStep(row, x)
+    local c = row.cells
+    local color = x.done and "up" or (x.now and "accent" or (x.kind == "learn" and "orange" or (x.kind == "go" and "blue" or "line")))
+    UI.SetTexColor(c.dot.dot, color, x.done and 1 or (x.now and 1 or 0.9))
+    c.dot.range:SetText(FT.C(x.done and "up" or (x.now and "accent" or (x.kind == "learn" and "orange" or (x.kind == "go" and "blue" or "muted"))), x.range))
+    UI.FitBits(c.what, x.done and FT.C("dim", x.what) or x.what)
+    c.cost:SetText(x.right or "")
+    -- a step done: struck through, as the signed picture has it
+    local st = row.strike
+    if not st then
+        st = UI.Tex(row, "OVERLAY", "dim", 0.8)
+        st:SetHeight(1)
+        row.strike = st
+    end
+    st:SetShown(x.done == true)
+    if x.done then
+        st:ClearAllPoints()
+        st:SetPoint("LEFT", c.what, "LEFT", 0, 0)
+        st:SetWidth(math.max(1, math.min(c.what:GetStringWidth(), c.what:GetWidth())))
+    end
+end
+
+local function StepsOf(prof, plan, check)
+    local out = {}
+    local skill = plan and plan.skill or 1
+    -- the two steps before where you are, done: the picked route's, from 1
+    local whole = FT.Level.PlanWay(prof, state.way, 1, plan and plan.key or nil, 300)
+    local done = {}
+    for _, r in ipairs(whole and whole.steps or {}) do
+        if (r.to or r.st.to) <= skill then done[#done + 1] = r end
+    end
+    for i = math.max(1, #done - 1), #done do
+        local r = done[i]
+        out[#out + 1] = { kind = "step", done = true, range = string.format("%d–%d", r.from, r.to or r.st.to),
+            what = FT.Num(r.crafts) .. " × " .. (L[r.st.name] or r.st.name), id = r.st.output, st = r.st }
+    end
+    local first = true
+    for _, x in ipairs(check and check.rows or {}) do
+        if x.kind == "go" then
+            -- the guide's training notes on the way: where to train the next rank
+            out[#out + 1] = { kind = "go", range = string.format(L["at %d"], x.skill),
+                what = (L[x.what] or x.what) .. (x.where ~= "" and FT.C("dim", "  ·  " .. x.where) or "") }
+        elseif x.kind == "learn" then
+            -- (Update 134) a recipe the route needs that you don't know: its own line, saying where it's learned
+            local where = x.src and FT.Craft.LearnText({ src = x.src }) or nil
+            if not where or where:find(L["not in Wolf's sources yet"], 1, true) then where = x.how and (L[x.how] or x.how) or nil end
+            out[#out + 1] = { kind = "learn", range = L["learn"],
+                what = (L[x.name] or x.name) .. (where and where ~= "" and FT.C("dim", "  ·  " .. where) or ""),
+                right = x.src and x.src.ah and (x.src.ah.listed or 0) > 0 and Money(x.src.ah.price) or "",
+                id = x.icon, learn = x }
+        elseif x.kind == "step" then
+            local r, st = x.row, x.row.st
+            out[#out + 1] = { kind = "step", now = first, range = string.format("%d–%d", r.from, r.to or st.to),
+                what = FT.Num(x.makeN or r.crafts) .. " × " .. (L[st.name] or st.name),
+                right = x.cost > 0 and Gold(x.cost) or FT.C("up", L["have it all"]),
+                id = st.output and st.output > 0 and st.output or (st.mats[1] and st.mats[1].id), st = st }
+            first = false
+        end
+    end
+    return out
+end
+
+local function BuildGrow(p)
+    local box = UI.Panel(p, "bg1", "line")
+    box:SetPoint("TOPLEFT", 8, -74)
+    box:SetPoint("BOTTOMRIGHT", -8, 8)
+    box:Hide()
+    growBox = box
+    -- the route
+    local left = CreateFrame("Frame", nil, box)
+    left:SetPoint("TOPLEFT", 14, -12)
+    left:SetPoint("BOTTOMLEFT", 14, 12)
+    T.growLeft = left
+    -- (Update 135, the signed Train picture) what this route burns: each material it still needs, with Invest's tag
+    -- (Levelers' words), its price now and normally
+    local burn = CreateFrame("Frame", nil, box)
+    T.growBurn = burn
+    burn.rule = UI.Tex(box, "ARTWORK", "line", 1)
+    burn.rule:SetWidth(1)
+    burn.title = UI.Text(burn, 11, "accent")
+    burn.title:SetPoint("TOPLEFT", 0, 0)
+    burn.title:SetText(L["WHAT THIS ROUTE BURNS"])
+    burn.note = UI.Text(burn, 11, "dim", "RIGHT")
+    burn.note:SetPoint("TOPRIGHT", 0, 0)
+    burn.note:SetText(L["now · normal"])
+    burn.rows = {}
+    for i = 1, 10 do
+        local r = CreateFrame("Button", nil, burn)
+        r:SetHeight(34)
+        r.tag = CreateFrame("Frame", nil, r)
+        r.tag:SetSize(60, 18)
+        r.tag:SetPoint("LEFT", 0, 0)
+        r.tag.bg = UI.RoundTex(r.tag, "BACKGROUND", "dim", 0.2)
+        r.tag.bg:SetAllPoints()
+        r.tag.text = UI.Text(r.tag, 10, "dim", "CENTER")
+        r.tag.text:SetPoint("CENTER")
+        r.normal = UI.Text(r, 12, "dim", "RIGHT")
+        r.normal:SetPoint("RIGHT", 0, 0)
+        r.normal:SetWidth(70)
+        r.now = UI.Text(r, 12, "text", "RIGHT")
+        r.now:SetPoint("RIGHT", r.normal, "LEFT", -8, 0)
+        r.now:SetWidth(80)
+        r.need = UI.Text(r, 11, "dim", "RIGHT")
+        r.need:SetPoint("RIGHT", r.now, "LEFT", -8, 0)
+        r.need:SetWidth(72)
+        r.name = UI.Text(r, 13, "text")
+        r.name:SetPoint("LEFT", r.tag, "RIGHT", 10, 0)
+        r.name:SetPoint("RIGHT", r.need, "LEFT", -6, 0)
+        if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+        r.line = UI.HLine(r, "line", 0.5)
+        r.line:SetPoint("TOPLEFT", 0, 0)
+        r.line:SetPoint("TOPRIGHT", 0, 0)
+        r:SetScript("OnClick", function(self) if self.id then FT.PeekItem(self.id) end end)
+        r:SetScript("OnEnter", function(self) if self.id then UI.TipItem(self, self.id) end end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        burn.rows[i] = r
+    end
+    burn.about = UI.Text(burn, 11, "dim")
+    if burn.about.SetWordWrap then burn.about:SetWordWrap(true) end
+    burn.link = UI.Button(burn, L["Every leveling material: Invest › Levelers"], 10, 18, "ghost", function() FT.ShowSub("make", "levelmats") end)
+    burn.link:FitText(4)
+    burn.link:SetPoint("BOTTOMLEFT", 0, 0)
+    UI.OnSize(box, function(self, w)
+        local lw = math.floor((w - 28) * 0.58)
+        left:SetWidth(lw)
+        burn.rule:ClearAllPoints()
+        burn.rule:SetPoint("TOPLEFT", self, "TOPLEFT", 14 + lw + 16, -12)
+        burn.rule:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 14 + lw + 16, 12)
+        burn:ClearAllPoints()
+        burn:SetPoint("TOPLEFT", self, "TOPLEFT", 14 + lw + 32, -12)
+        burn:SetPoint("BOTTOMRIGHT", -14, 12)
+    end)
+    left.title = UI.Text(left, 11, "accent")
+    left.title:SetPoint("TOPLEFT", 0, 0)
+    left.title:SetText(L["LEVEL IT UP"])
+    left.sub = UI.Text(left, 11, "dim")
+    left.sub:SetPoint("LEFT", left.title, "RIGHT", 10, 0)
+    left.sub:SetPoint("RIGHT", 0, 0)
+    left.trackBg = UI.RoundTex(left, "ARTWORK", "line", 1)
+    left.trackBg:SetHeight(8)
+    left.trackBg:SetPoint("TOPLEFT", 0, -26)
+    left.trackBg:SetPoint("TOPRIGHT", 0, -26)
+    left.track = UI.RoundTex(left, "OVERLAY", "accent", 0.9)
+    left.track:SetHeight(8)
+    left.track:SetPoint("LEFT", left.trackBg, "LEFT")
+    local cols = {
+        { key = "dot", title = "", width = 96, make = DotCell, cellHeight = 30 },
+        { key = "what", title = "", width = "fill" },
+        { key = "cost", title = "", width = 120, justify = "RIGHT" },
+    }
+    left.list = UI.List(left, {
+        rowHeight = 32, cols = cols, update = DrawStep,
+        onClick = function(x)
+            if not x.id then return end
+            if UI.ItemClick(x.id) then return end
+            if x.st and not x.done then FT.OpenRecipeInGame({ name = x.st.name, prof = state.prof }) else FT.PeekItem(x.id) end
+        end,
+        onEnter = function(row, x)
+            if x.id then UI.TipItem(row, x.id) else GameTooltip:SetOwner(row, "ANCHOR_RIGHT") end
+            GameTooltip:AddLine(" ")
+            if x.learn then UI.TipWords(string.format(L["Learn %s before the next step"], L[x.learn.name] or x.learn.name), true) end
+            if x.st and FT.Level.Tip then
+                local tip = FT.Level.Tip(state.prof, x.st)
+                if tip then UI.TipWords(tip, true) end
+                local alt = FT.Level.Instead and FT.Level.Instead(state.prof, x.st)[1]
+                if alt then UI.TipWords(string.format(L["Instead: %s x%d (%d-%d)."], L[alt.name] or alt.name, alt.crafts, alt.from, alt.to), true) end
+            end
+            GameTooltip:AddLine(x.learn and L["Click: the recipe item"] or L["Click: the recipe in your profession window"], 0.52, 0.56, 0.61)
+            GameTooltip:Show()
+        end,
+    })
+    left.list:SetPoint("TOPLEFT", 0, -40)
+    left.list:SetPoint("BOTTOMRIGHT", 0, 34)
+    left.list:SetEmptyText(L["No route for this profession."])
+    left.matsLeft = UI.Text(left, 12, "text")
+    left.matsLeft:SetPoint("BOTTOMLEFT", 0, 6)
+    left.shop = UI.Button(left, L["Shopping list"], 110, 24, "primary", function()
+        FT.Shop.Click(left.shop, L["Wolf: Level it up"], FT.Level and FT.Level.ShoppingAll(T.routePlan) or {})
+    end)
+    left.shop:SetPoint("BOTTOMRIGHT", 0, 0)
+    left.shop:SetTip(L["Shopping list"], L["What the route still needs that you don't hold (bags and bank) and doesn't make on the way, and the recipes it needs that the auction house has: on the auction house tab's Buy list, first, each with how many and the most to pay, counting down as you buy. With Auctionator installed, it's an Auctionator shopping list too."])
+end
+
+-- the route for the profession: this character's if it has it, else your best other's, else from 1
+function T.RefreshGrow()
+    if not growBox then return end
+    local prof = state.prof
+    local left = T.growLeft
+    local plan, check
+    if prof and FT.Level and FT.Level.HasRoute(prof) then
+        local who = FT.Level.Who(prof)
+        local pick
+        for _, c in ipairs(who) do if c.me then pick = c end end
+        pick = pick or who[1]
+        plan = FT.Level.PlanWay(prof, state.way, pick and pick.skill or 1, pick and pick.key or nil, nil)
+        check = plan and FT.Level.Checklist(plan)
+    end
+    T.routePlan, T.routeProf = plan, prof
+    local skill = plan and plan.skill or (SkillOf(prof or "") or 1)
+    local finished = skill >= 300
+    left.sub:SetText(finished and FT.C("up", L["at 300: nothing left to level"]) or plan and string.format(L["%d to %d, %s"], skill, plan.to or 300,
+        state.way == "cheap" and L["cheapest materials first"] or L["the guide's path"]) or "")
+    local w = left.trackBg:GetWidth()
+    left.track:SetShown(plan ~= nil and w > 0)
+    if plan and w > 0 then left.track:SetWidth(math.max(1, w * math.min(1, skill / 300))) end
+    left.list:SetItems(plan and StepsOf(prof, plan, check) or {}, true)
+    left.matsLeft:SetText(plan and not finished and (L["Mats left:"] .. " " .. FT.C("accent", Gold(check and check.total or 0))) or "")
+    left.shop:SetShown(plan ~= nil and not finished)
+    T.FillBurn(plan, finished)
+    -- (Update 135: no line over the panel - the route's own title says where you are, as the signed picture has it)
+end
+
+-- what the route still needs (bags and bank counted, made on the way left out), each with Invest's tag
+local TAG_COLOR = { BUY = "up", HELD = "orange", RISKY = "accent", FALLING = "down", NORMAL = "dim" }
+function T.FillBurn(plan, finished)
+    local burn = T.growBurn
+    if not burn then return end
+    local items = (plan and not finished and FT.Level and FT.Level.Shopping and FT.Level.Shopping(plan)) or {}
+    local E, I = FT.Engine, FT.Invest
+    local y = -22
+    local noCall
+    for i, r in ipairs(burn.rows) do
+        local m = items[i]
+        r.id = m and m.id or nil
+        r:SetShown(m ~= nil)
+        if m then
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", burn, "TOPLEFT", 0, y)
+            r:SetPoint("RIGHT", burn, "RIGHT", 0, 0)
+            local c = E and E.Call and E.Call(m.id)
+            local mk = c and c.market
+            local tag = mk and I and I.Tag(c) or nil
+            r.tag:SetShown(tag ~= nil)
+            if tag then
+                r.tag.text:SetText(L[tag])
+                UI.SetTextColor(r.tag.text, TAG_COLOR[tag] or "dim")
+                UI.SetTexColor(r.tag.bg, TAG_COLOR[tag] or "dim", 0.2)
+            elseif not noCall then
+                noCall = m.id
+            end
+            r.name:SetText(FT.ItemText(m.id, 26))
+            r.need:SetText(string.format(L["need %s"], FT.Num(m.qty)))
+            r.now:SetText(Money((mk and (mk.vwap or mk.now)) or FT.Price(m.id) or 0))
+            r.normal:SetText(mk and mk.normal and Money(mk.normal) or FT.C("dim", "—"))
+            y = y - 35
+        end
+    end
+    burn.about:ClearAllPoints()
+    burn.about:SetPoint("TOPLEFT", burn, "TOPLEFT", 0, y - 10)
+    burn.about:SetPoint("RIGHT", burn, "RIGHT", 0, 0)
+    local text = #items == 0 and (finished and L["Nothing left to level."] or L["The route needs nothing you don't hold."])
+        or L["The same tags as Invest > Levelers, for this profession's route only: a Buy tag shows here when the study backs one."]
+    if noCall then text = text .. " " .. string.format(L["%s has no call yet: the robot doesn't read it hourly."], FT.Name(noCall) or "?") end
+    burn.about:SetText(text)
+end
+
+---------------------------------------------------------------------------
+-- Mass craft, the cart: a drawer over the page. Each batch (its profession, who makes it when it's another of your
+-- characters, how many, what it leaves, what's short), then what to buy and the profit, one shopping list for all of
+-- it and the next craft to make
+---------------------------------------------------------------------------
+local function BatchCell(row)
+    local c = CreateFrame("Frame", nil, row)
+    c:SetHeight(70)
+    c.bg = UI.RoundTex(c, "BACKGROUND", "bg2", 1)
+    c.bg:SetAllPoints()
+    UI.Border(c, "line")
+    c.prof = UI.Text(c, 10, "dim")
+    c.prof:SetPoint("TOPLEFT", 12, -9)
+    c.remove = UI.Button(c, L["remove"], 54, 16, "ghost", function(self) if self.x then FT.Queue.Set(self.x.r.key, 0) end end)
+    c.remove:SetPoint("TOPRIGHT", -6, -6)
+    c.name = UI.Text(c, 12, "text")
+    c.name:SetPoint("TOPLEFT", 12, -26)
+    c.name:SetPoint("RIGHT", -80, 0)
+    c.profit = UI.Text(c, 12, "up", "RIGHT")
+    c.profit:SetPoint("TOPRIGHT", -12, -26)
+    c.line = UI.Text(c, 11, "muted")
+    c.line:SetPoint("BOTTOMLEFT", 12, 9)
+    c.line:SetPoint("RIGHT", -12, 0)
+    return c
+end
+
+local function DrawBatch(row, x)
+    local c = row.cells.card
+    c.remove.x = x
+    local r = x.r
+    local mine = r.knownBy and r.knownBy[UnitName("player")]
+    c.prof:SetText((ProfName(r.prof or "")):upper() .. ((not mine and Known(r)) and ("  ·  " .. FT.Craft.KnownByText(r)) or ""))
+    UI.FitBits(c.name, FT.Num(x.crafts) .. " × " .. FT.ItemText(r.output, 30))
+    c.profit:SetText(x.profit and (x.profit >= 0 and FT.C("up", "+" .. Gold(x.profit)) or FT.C("down", "-" .. Gold(-x.profit))) or "")
+    local short = {}
+    for _, m in ipairs(FT.Queue.MatsFor(x) or {}) do
+        if (m.buy or 0) > 0 then short[#short + 1] = FT.Num(m.buy) .. " " .. (FT.Name(m.id) or "?") end
+    end
+    local where = (not mine and Known(r)) and (L["on your other character:"] .. " ") or ""
+    UI.FitBits(c.line, #short == 0 and FT.C("up", where .. L["all in your bags"])
+        or FT.C("orange", where .. L["short"] .. " " .. table.concat(short, ", ")))
+end
+
+local function BuildCart(p)
+    -- (C3) over the view, under the chips and Make | Grow
+    local shade = CreateFrame("Button", nil, p)
+    shade:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -88)
+    shade:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
+    -- (Update 134, its picture: the page's rows showed through and over it) well above every row of the page, the
+    -- page dimmed under it, the drawer itself solid
+    shade:SetFrameLevel(p:GetFrameLevel() + 400)
+    shade.tex = shade:CreateTexture(nil, "BACKGROUND")
+    shade.tex:SetColorTexture(0.02, 0.02, 0.015, 0.62)
+    shade.tex:SetAllPoints()
+    shade:SetScript("OnClick", function() T.ToggleCart(false) end)
+    shade:Hide()
+    local d = UI.Panel(shade, "bg1", "accent")
+    d:SetPoint("TOPRIGHT", shade, "TOPRIGHT", 0, 0)
+    d:SetPoint("BOTTOMRIGHT", shade, "BOTTOMRIGHT", 0, 0)
+    d:SetWidth(380)
+    d:EnableMouse(true)
+    d:SetFrameLevel(shade:GetFrameLevel() + 2)
+    d.solid = d:CreateTexture(nil, "BACKGROUND", nil, -8)
+    d.solid:SetColorTexture(0.075, 0.065, 0.05, 1)
+    d.solid:SetAllPoints()
+    cart = shade
+    T.cart = d
+    d.title = UI.Text(d, 15, "text")
+    d.title:SetPoint("TOPLEFT", 18, -16)
+    d.title:SetText(L["Mass craft"])
+    d.sub = UI.Text(d, 11, "dim")
+    d.sub:SetPoint("LEFT", d.title, "RIGHT", 10, -1)
+    d.close = UI.CloseButton(d, function() T.ToggleCart(false) end, 24)
+    d.close:SetPoint("TOPRIGHT", -8, -10)
+    d.list = UI.List(d, {
+        rowHeight = 78,
+        cols = { { key = "card", title = "", width = "fill", make = BatchCell, cellHeight = 70 } },
+        update = DrawBatch,
+        onClick = function(x, button, row)
+            if UI.ItemClick(x.r.output) then return end
+            if button == "RightButton" and FT.Link then return FT.Link.ItemClick(x.r.output, button, row) end
+            FT.OpenRecipeInGame(x.r)
+        end,
+        onEnter = function(row, x)
+            UI.TipItem(row, x.r.output)
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(L["Click: the recipe in your profession window. More of it: Add on Make."], 0.52, 0.56, 0.61, true)
+            GameTooltip:Show()
+        end,
+    })
+    d.list:SetPoint("TOPLEFT", 14, -44)
+    d.list:SetPoint("BOTTOMRIGHT", -14, 150)
+    d.list:SetEmptyText(L["Nothing in Mass craft yet: add a recipe from Make (+ Mass craft)."])
+    d.rule = UI.HLine(d, "line", 1)
+    d.rule:SetPoint("BOTTOMLEFT", 18, 140)
+    d.rule:SetPoint("BOTTOMRIGHT", -18, 140)
+    d.l1 = UI.Text(d, 10, "dim"); d.l1:SetPoint("BOTTOMLEFT", 18, 116); d.l1:SetText(L["MATS TO BUY"])
+    d.v1 = UI.Text(d, 15, "text"); d.v1:SetPoint("TOPLEFT", d.l1, "BOTTOMLEFT", 0, -3)
+    d.l2 = UI.Text(d, 10, "dim"); d.l2:SetPoint("BOTTOMLEFT", 190, 116); d.l2:SetText(L["PROFIT"])
+    d.v2 = UI.Text(d, 15, "up"); d.v2:SetPoint("TOPLEFT", d.l2, "BOTTOMLEFT", 0, -3)
+    d.next = UI.Button(d, "", 344, 26, "default", function()
+        local x = d.nextX
+        if not x then return end
+        -- (the old page's Make button, kept: the profession opened at it when the game won't craft from here)
+        if not (FT.MakeInGame and FT.MakeInGame(x.r, x.crafts) ~= "closed") then FT.OpenRecipeInGame(x.r) end
+    end)
+    d.next:SetPoint("BOTTOMLEFT", 18, 14)
+    d.shop = UI.Button(d, "", 344, 26, "primary", function()
+        local _, mats = FT.Queue.Plan()
+        local list = {}
+        for _, m in ipairs(mats) do
+            if (m.buy or 0) > 0 and m.source == "ah" then list[#list + 1] = { id = m.id, qty = m.buy, max = m.unit and m.unit * 1.1 } end
+        end
+        FT.Shop.Click(d.shop, L["Wolf: Mass craft"], list)
+    end)
+    d.shop:SetPoint("BOTTOMLEFT", d.next, "TOPLEFT", 0, 8)
+    d.shop:SetTip(L["Shopping list"], L["What's left to buy goes on the auction house tab's Buy list, first: how many of each, at most a tenth over today's price, counting down as you buy. With Auctionator installed, it's an Auctionator shopping list too."])
+end
+
+function T.RefreshCart()
+    local d = T.cart
+    if not (d and cart and cart:IsShown()) then UpdateCartButton() return end
+    local rows, _, tot = FT.Queue.Plan()
+    local profs = {}
+    local np = 0
+    for _, x in ipairs(rows) do if not profs[x.r.prof or "?"] then profs[x.r.prof or "?"] = true; np = np + 1 end end
+    local batches = #rows == 1 and L["1 batch"] or string.format(L["%d batches"], #rows)
+    d.sub:SetText(#rows > 0 and (batches .. ", " .. (np == 1 and L["1 profession"] or string.format(L["%d professions"], np))) or "")
+    d.list:SetItems(rows, true)
+    d.v1:SetText(Gold(tot.buy) .. (tot.missing > 0 and FT.C("down", "  " .. string.format(L["(%d without a price)"], tot.missing)) or ""))
+    local whole = math.floor((tot.profit + 5000) / 10000) * 10000
+    d.v2:SetText(whole >= 0 and ("+" .. Gold(tot.profit)) or FT.C("down", "-" .. Gold(-tot.profit)))
+    d.shop:SetLabel(string.format(L["Shopping list for all %d"], #rows))
+    d.shop:SetShown(#rows > 0)
+    -- the next craft: the first one this character can make (its profession learned), else the first
+    local nextX
+    local mine = FT.Me and FT.Me.MyProfs and FT.Me.MyProfs() or {}
+    for _, x in ipairs(rows) do if not nextX and mine[x.r.prof] and x.r.knownBy and x.r.knownBy[UnitName("player")] then nextX = x end end
+    d.nextX = nextX
+    d.next:SetShown(nextX ~= nil)
+    if nextX then UI.FitBits(d.next.label, string.format(L["Craft next: %s"], FT.Name(nextX.r.output) or nextX.r.name or "?")) end
+    UpdateCartButton()
+end
+
+function T.ToggleCart(on)
+    if not cart then return end
+    if on == nil then on = not cart:IsShown() end
+    cart:SetShown(on)
+    T.RefreshCart()
+    UpdateCartButton()
+end
+
+---------------------------------------------------------------------------
+-- Views, the page, and the ways in from the rest of Wolf
+---------------------------------------------------------------------------
+-- (Update 133) the old views' names still open: "recipes" and "learn" are Make, "level" is Grow, "queue" is the cart
+local VIEW = { recipes = "make", learn = "make", make = "make", level = "grow", grow = "grow" }
+function T.View() return state.view == "grow" and "level" or "recipes" end
+
+function T.SetView(view)
+    if view == "queue" then
+        if FT.currentTab ~= "craft" then FT.SelectTab("craft") end
+        return T.ToggleCart(true)
+    end
+    state.view = VIEW[view] or "make"
+    if cart and cart:IsShown() then cart:Hide() end
+    if T.viewSeg then T.viewSeg:SetValue(state.view) end
+    if makeBox then makeBox:SetShown(state.view == "make") end
+    if growBox then growBox:SetShown(state.view == "grow") end
+    T.Refresh()
+end
+function T.RefreshPlan() if state.view == "grow" then T.RefreshGrow() end end
+
+function T.Refresh()
+    if not page then return end
+    FillChips()
+    FillFilters()
+    if state.view == "grow" then
+        T.RefreshGrow()
+    else
+        T.RefreshMake(true)
+    end
+    T.RefreshCart()
+end
+T.OnShow = T.Refresh
+
+function T.Build(p)
+    page = p
+    BuildTop(p)
+    BuildMake(p)
+    BuildGrow(p)
+    BuildCart(p)
+    T.SetView(state.view)
+end
+
+-- (Update 74) the header's search, on this page: the recipes' filter
+function T.HeaderFilter(text)
+    state.search = text or ""
+    if T.search then T.search:SetValue(state.search) end
+    FT.Debounce("craftSearch", 0.25, function() T.Refresh() end)
+end
+
+-- nothing picked (the tests: the empty panel)
+function T.ClearPick()
+    state.selected = nil
+    T.ShowPick()
+end
+
+-- a recipe from anywhere (a card, a move): its profession, Make, it picked - shown even when it doesn't pay today
+function T.Open(key)
+    local r = FT.Craft.Find(key)
+    if not r then
+        for _, x in ipairs(FT.Craft.AllRecipes() or {}) do if x.key == key then r = x end end
+    end
+    if not r then return end
+    state.prof = r.prof
+    state.view = "make"
+    if T.viewSeg then T.viewSeg:SetValue("make") end
+    if makeBox then makeBox:Show() end
+    if growBox then growBox:Hide() end
+    state.selected = key
+    T.opening = true
+    T.Refresh()
+    local seen
+    for _, x in ipairs(T.makeList and T.makeList.items or {}) do if x.r.key == key then seen = true end end
+    if not seen and (state.pays or state.sells) then state.pays, state.sells = false, false; state.selected = key; T.Refresh() end
+    T.opening = nil
+    T.Select(key)
+end
+
+-- kept live at the auction house: what the picked recipe makes, then its materials
+function T.LiveItems()
+    local x = T.pick and T.pick:IsVisible() and T.pick.x
+    if not x then return nil end
+    local list = { x.r.output }
+    for _, id in ipairs(FT.Craft.MarketMaterials(x.r)) do list[#list + 1] = id end
+    return list
+end
+
+-- a live price came in (id), or the auction house opened or closed (nil)
+function T.OnLive(_, id)
+    local x = T.pick and T.pick.x
+    if not x then return end
+    local mine = id == nil or id == x.r.output
+    for _, rg in ipairs(x.r.reagents or {}) do if rg.itemID == id then mine = true end end
+    if mine and T.makeList then
+        x.e = FT.Craft.Eval(x.r)
+        T.makeList:Refresh()
+        T.ShowPick()
+    end
+end
+
+-- item names and colours arrived
+function T.OnItems()
+    if T.makeList then T.makeList:Refresh() end
+    if T.pick and T.pick.x then T.ShowPick() end
+end
+
+FT.On("FT_QUEUE_CHANGED", function() T.RefreshCart(); if T.pick and T.pick.x then T.ShowPick() end end)
+FT.On("FT_CRAFTS_READY", function() if page and page:IsVisible() then T.Refresh() end end)
+-- the bags changed (bought, crafted): what's short follows, and the route's held mats
+FT.On("BAG_UPDATE_DELAYED", function()
+    FT.Debounce("craftBags", 1, function()
+        if not (page and page:IsVisible()) then return end
+        T.RefreshCart()
+        if state.view == "grow" then T.RefreshGrow() elseif T.pick and T.pick.x then T.ShowPick() end
+    end)
+end)
