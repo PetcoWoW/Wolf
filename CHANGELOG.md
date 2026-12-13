@@ -1,5 +1,13 @@
 # Wolf
 
+## Update 141 - sessions count traded gold
+
+- **A session counts the gold you trade**, for selling summons, portals and enchants in town: each finished trade
+  adds what they gave you less what you gave (a cancelled trade adds nothing). It counts in the session's worth and
+  gold an hour, shows as "Gold traded" with how many trades in the session window, next to the coin on its page, and
+  in a saved session's details. Start a session (right-click the minimap button) before you open shop.
+- Archived: tools/archive/update-141.
+
 ## Update 140 - the little wolf on Wolf's pick
 
 - **Wolf's pick on quest rewards** is now the minimap button's wolf, small and round in its gold ring, on the picked

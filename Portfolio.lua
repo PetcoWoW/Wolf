@@ -507,7 +507,8 @@ FT.On("PLAYER_LOGOUT", Seen)
 ---------------------------------------------------------------------------
 -- Sessions: a farming run (mining, herbs, a dungeon...) - everything you loot, what it's worth now, gold an hour.
 -- Counted from the game's own loot lines (yours only: "You receive loot", items pushed into your bags, gold you
--- loot), so mail, auction buys, trades and crafts never get in. Survives a /reload or a relog. AFK pauses it.
+-- loot), so mail, auction buys and crafts never get in. (Update 141) And gold you trade: what a finished trade gave
+-- you less what you gave (summons, portals, enchants sold in town). Survives a /reload or a relog. AFK pauses it.
 ---------------------------------------------------------------------------
 local Ses = {}
 FT.Session = Ses
@@ -934,7 +935,7 @@ end
 function Ses.Summary(s)
     s = s or FT.db.session
     if not s then return nil end
-    local items, worth, unpriced = {}, s.money or 0, 0
+    local items, worth, unpriced = {}, (s.money or 0) + (s.trade or 0), 0
     for id, qty in pairs(s.items or {}) do
         local unit, via = Ses.UnitValue(id)
         local v = (unit or 0) * qty
@@ -954,7 +955,8 @@ function Ses.Summary(s)
     local ok = secs >= RATE_AFTER
     return { worth = worth, perHour = ok and worth / secs * 3600 or nil,
         perHourNoBest = ok and #items > 1 and (worth - best) / secs * 3600 or nil, bestItem = items[1],
-        items = items, money = s.money or 0, secs = secs, unpriced = unpriced, rateIn = math.max(0, RATE_AFTER - secs) }
+        items = items, money = s.money or 0, trade = s.trade or 0, trades = s.trades or 0, secs = secs, unpriced = unpriced,
+        rateIn = math.max(0, RATE_AFTER - secs) }
 end
 
 function Ses.Start(auto)
@@ -967,7 +969,7 @@ function Ses.Start(auto)
     FT.db.session = { start = time(), since = time(), secs = 0, items = {}, money = 0, zone = Zone(), auto = auto or nil,
         lastAt = time(), loots = 0, instance = inside and ikind or nil }
     if not auto then
-        FT.Print(L["Session started: everything you loot counts. Stop it with a right-click on the minimap button."])
+        FT.Print(L["Session started: everything you loot and the gold you trade counts. Stop it with a right-click on the minimap button."])
     end
     FT.Fire("FT_SESSION_CHANGED")
 end
@@ -1333,6 +1335,41 @@ FT.On("CHAT_MSG_MONEY", function(msg)
         FT.Fire("FT_SESSION_LOOT")
     end
 end)
+-- (Update 141, Jay: "track traded gold as well, for people selling summons/ports/enchants in town") a finished trade:
+-- the gold they put in less the gold you put in, read while the trade window is open (the last amounts both of you
+-- accepted), counted when the game says the trade is done. Only into a session that's running.
+local tradeIn, tradeOut = 0, 0
+local function TradeRead()
+    tradeIn = (GetTargetTradeMoney and GetTargetTradeMoney()) or 0
+    tradeOut = (GetPlayerTradeMoney and GetPlayerTradeMoney()) or 0
+end
+FT.On("TRADE_SHOW", function() tradeIn, tradeOut = 0, 0 end)
+FT.On("TRADE_MONEY_CHANGED", TradeRead)
+FT.On("TRADE_ACCEPT_UPDATE", TradeRead)
+function Ses.Traded(net)
+    local s = FT.db and FT.db.session
+    if not s or s.paused or not net or net == 0 then return end
+    -- (once a trade, however many times the game's line arrives: kept on the session itself)
+    local now = time()
+    if s.tradeAt == now then return end
+    s.tradeAt = now
+    s.trade = (s.trade or 0) + net
+    s.trades = (s.trades or 0) + 1
+    s.lastAt = time()
+    FT.Fire("FT_SESSION_LOOT")
+end
+FT.On("UI_INFO_MESSAGE", function(...)
+    local done = ERR_TRADE_COMPLETE or "Trade complete."
+    for i = 1, select("#", ...) do
+        if select(i, ...) == done then
+            Ses.Traded(tradeIn - tradeOut)
+            tradeIn, tradeOut = 0, 0
+            return
+        end
+    end
+end)
+FT.On("TRADE_CLOSED", function() C_Timer.After(1, function() tradeIn, tradeOut = 0, 0 end) end)
+
 -- away from the keyboard: paused, and on again when you're back (only if AFK paused it)
 FT.On("PLAYER_FLAGS_CHANGED", function(unit)
     if unit ~= "player" or not FT.db.session then return end

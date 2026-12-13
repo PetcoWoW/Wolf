@@ -2038,6 +2038,9 @@ function FT.UpdateHUD()
     end
     local lines = {}
     if (sum.money or 0) > 0 then lines[#lines + 1] = { text = L["Gold looted"], value = FT.Money(sum.money, "short") } end
+    if (sum.trade or 0) ~= 0 then
+        lines[#lines + 1] = { text = L["Gold traded"] .. FT.C("dim", " x" .. FT.Num(sum.trades or 0)), value = ((sum.trade) < 0 and "-" or "") .. FT.Money(math.abs(sum.trade), "short") }
+    end
     for _, it in ipairs(sum.items) do
         lines[#lines + 1] = { item = it, text = FT.ItemText(it.id, 22) .. FT.C("dim", " x" .. FT.Num(it.qty)),
             value = it.unit and FT.Money(math.floor(it.value), "short") or FT.C("dim", L["no price"]) }

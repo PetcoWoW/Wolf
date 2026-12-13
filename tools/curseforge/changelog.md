@@ -1,3 +1,8 @@
+**Wolf - Update 141: sessions count traded gold**
+
+- Selling summons, portals or enchants in town? A session now counts the gold from each finished trade (what you got
+  less what you gave) in its worth and gold an hour.
+
 **Wolf - Update 140: the little wolf on Wolf's pick**
 
 - Quest rewards: Wolf's pick is now a small wolf on the picked reward's icon corner, like rest XP's hearthstone. Hover

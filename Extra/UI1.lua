@@ -114,7 +114,8 @@ function FT.ShowSessionCard(refresh, anchor)
     -- (Update 72) the active time, and how long it's been in all when the pauses add up
     local total = time() - (s.start or time())
     d.time:SetText((total - sum.secs >= 120 and string.format(L["active %s of %s"], FT.Duration(sum.secs), FT.Duration(total))
-        or string.format(L["%s of farming"], FT.Duration(sum.secs))) .. ((sum.money or 0) > 0 and (FT.C("dim", "  ·  ") .. string.format(L["%s of it coin"], FT.Money(sum.money, "gold"))) or ""))
+        or string.format(L["%s of farming"], FT.Duration(sum.secs))) .. ((sum.money or 0) > 0 and (FT.C("dim", "  ·  ") .. string.format(L["%s of it coin"], FT.Money(sum.money, "gold"))) or "")
+        .. ((sum.trade or 0) ~= 0 and (FT.C("dim", "  ·  ") .. string.format(L["%s traded"], ((sum.trade < 0) and "-" or "") .. FT.Money(math.abs(sum.trade), "gold"))) or ""))
     y = y - UI.Size(11) - 10
     -- the best loot
     for i, r in ipairs(d.best) do

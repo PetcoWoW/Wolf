@@ -1247,6 +1247,7 @@ function ST.Refresh()
                 list[#list + 1] = it
             end
             if (s.money or 0) > 0 then list[#list + 1] = { text = L["Gold looted"], value = s.money } end
+            if (s.trade or 0) > 0 then list[#list + 1] = { text = L["Gold traded"], value = s.trade } end
             local sum = FT.Session.Summary(s)
             list[#list + 1] = { text = string.format(L["Worth %s at today's prices"], FT.Money(math.floor(sum.worth), "short"))
                 .. ((s.found == nil) and ("  ·  " .. L["prices when found are kept from this update on"]) or "") }

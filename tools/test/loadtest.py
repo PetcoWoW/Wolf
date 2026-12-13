@@ -854,6 +854,24 @@ step("session", function()
     if row and row.item then row:GetScript("OnEnter")(row) end
     print("panel rows:", hud.total, "offset:", hud.offset, "just looted:", hud.just:GetText() or "")
   end
+  -- (Update 141) a finished trade: 25g a portal in, 0 out; one you pay into: 2g out; one cancelled: nothing
+  local before = FT.Session.Summary().worth
+  local tin, tout = 0, 0
+  local gT, gP = GetTargetTradeMoney, GetPlayerTradeMoney
+  GetTargetTradeMoney, GetPlayerTradeMoney = function() return tin end, function() return tout end
+  mock.fire("TRADE_SHOW"); tin = 250000; mock.fire("TRADE_ACCEPT_UPDATE", 1, 1)
+  mock.fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE or "Trade complete."); mock.fire("TRADE_CLOSED")
+  mock.run(2)
+  mock.fire("TRADE_SHOW"); tin, tout = 0, 20000; mock.fire("TRADE_MONEY_CHANGED")
+  mock.fire("UI_INFO_MESSAGE", 0, ERR_TRADE_COMPLETE or "Trade complete."); mock.fire("TRADE_CLOSED")
+  mock.run(2)
+  mock.fire("TRADE_SHOW"); tin, tout = 990000, 0; mock.fire("TRADE_ACCEPT_UPDATE", 1, 0); mock.fire("TRADE_CLOSED")
+  mock.run(2)
+  GetTargetTradeMoney, GetPlayerTradeMoney = gT, gP
+  local ts = FT.Session.Summary()
+  assert(ts.trade == 230000 and ts.trades == 2, "traded gold: 25g in, 2g out, the cancelled one not at all")
+  assert(math.floor(ts.worth - before + 0.5) == 230000, "traded gold counts in the session's worth")
+  FT.UpdateHUD()
   local sum = FT.Session.Summary()
   print(string.format("session: %d items, worth %d, per hour %s, money %d, %ds, no price %d", #sum.items, sum.worth, tostring(sum.perHour and math.floor(sum.perHour)), sum.money, sum.secs, sum.unpriced or 0))
   print("value check: tooltip price", FT.Price(10620), "session unit", (FT.Session.UnitValue(10620)), "from", FT.PriceFrom(10620))
