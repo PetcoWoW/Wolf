@@ -368,7 +368,10 @@ local function NewBox(parent)
         -- (Update 137, Jay: "when there's too much text in a box... everything gets cut off") each line shrinks a
         -- little before anything is cut, the title a little more
         UI.FitSize(self.title, title, 12, 3)
+        -- (a bigger text size: the lines step further apart, and the boxes are laid out taller to match)
+        local ts, ls = UI.RowH(15), UI.RowH(13)
         for i, t in ipairs(self.lines) do
+            t:SetPoint("TOPLEFT", 7, -6 - ts - (i - 1) * ls)
             UI.SetTextColor(t, s[6])
             UI.FitSize(t, lines[i] or "", 11, 2)
             if (t:GetStringWidth() or 0) > (t:GetWidth() or 0) + 0.5 then UI.FitBits(t, lines[i] or "") end
@@ -381,7 +384,8 @@ local function NewBox(parent)
             UI.SetTexColor(self.tag.bg, tagColor or "up", 0.16)
             self.tag:SetWidth(math.ceil(self.tag.text:GetStringWidth()) + 10)
             self.tag:ClearAllPoints()
-            self.tag:SetPoint("TOPLEFT", 7, -6 - 15 - #lines * 13 - 3)
+            self.tag:SetHeight(UI.RowH(14))
+            self.tag:SetPoint("TOPLEFT", 7, -6 - ts - #lines * ls - 3)
         end
     end
     return b
@@ -961,7 +965,7 @@ local function BuildBook(box)
     right.unlock.a:SetPoint("TOPLEFT", 10, -27)
     right.unlock.a:SetPoint("RIGHT", -10, 0)
     UI.WordWrap(right.unlock.a, true)
-    if right.unlock.a.SetMaxLines then right.unlock.a:SetMaxLines(2) end
+    if right.unlock.a.SetMaxLines then right.unlock.a:SetMaxLines(3) end   -- (three at a bigger text size)
     right.unlock.b = UI.Text(right.unlock, 11, "muted")
     right.unlock.b:SetPoint("TOPLEFT", right.unlock.a, "BOTTOMLEFT", 0, -4)
     right.unlock.b:SetPoint("RIGHT", -10, 0)
@@ -1144,6 +1148,14 @@ function T.FillPick(x)
     for _, k in ipairs({ "icon", "name", "kind", "unlock", "where", "go", "map" }) do right[k]:SetShown(any) end
     for _, r in ipairs(right.kv) do r:SetShown(any) end
     if not x then return end
+    -- (a small window at a big text size: the seven rows close up so the unlock box and buttons stay inside)
+    local rh = UI.RowH(28)
+    local H = right:GetHeight() or 0
+    if H > 0 then rh = math.max(UI.RowH(18), math.min(rh, math.floor((H - 82 - UI.RowH(76) - UI.RowH(80)) / 7))) end
+    for i, r in ipairs(right.kv) do
+        r:SetHeight(rh)
+        r:SetPoint("TOPLEFT", 14, -82 - (i - 1) * rh)
+    end
     local skill = state.prof
     local _, st = R.Standing()
     right.icon:SetItem(x.makes > 0 and x.makes or x.id)
@@ -1292,13 +1304,16 @@ function T.DrawTree()
     local REPS = FT.REPS
     local camp = R.Camp()
     local total, st = R.Standing()
-    local gutter = W >= 640 and 56 or 46
+    local gutter = UI.RowH(W >= 640 and 56 or 46)   -- (the row labels' room grows with the text size)
     local step = math.floor((W - gutter) / 4)
     local bw = step - 16
     local X = {}
     for i = 1, 4 do X[i] = gutter + (i - 1) * step end
-    local h1, hd, he = 52, 66, 84
-    local gap = math.max(20, math.floor((H - (3 * h1 + hd + he)) / 4))
+    local more = UI.RowH(0)   -- (each line's extra height at a bigger text size)
+    local h1, hd, he = 52 + 3 * more, 66 + 4 * more, 84 + 5 * more
+    local gap = math.max(6, math.floor((H - (3 * h1 + hd + he)) / 4))
+    -- (no room under the chain - the smallest window at the biggest text: the footnote steps aside)
+    if T.mid.note then T.mid.note:SetShown(3 * h1 + hd + he + 4 * gap <= H) end
     local Y = { 0 }
     Y[2] = Y[1] + h1 + gap
     Y[3] = Y[2] + h1 + gap
@@ -1400,7 +1415,8 @@ function T.DrawTree()
             local lines = { x.favor > 0 and string.format(L["%s Favor (%s)"], Num(x.favor), bw >= 136 and Silver(fg) or Gold(fg)) or L["Favor cost not known yet"] }
             if x.payback then
                 lines[2] = string.format(bw >= 136 and L["profit %s each"] or L["profit %s"], Money(x.profit))
-                lines[3] = string.format(L["pays back: %d crafts"], math.ceil(x.payback - 0.05))
+                local n = math.ceil(x.payback - 0.05)
+                lines[3] = string.format(n == 1 and L["pays back: %d craft"] or L["pays back: %d crafts"], n)
             elseif x.makes == 0 then
                 lines[2] = L["an enchant: a service"]
             else
@@ -1463,8 +1479,8 @@ function T.FillLeft()
     local w = left.card.track:GetWidth()
     left.card.bar:SetShown(w and w > 0 and frac > 0)
     if w and w > 0 then left.card.bar:SetWidth(math.max(1, w * math.min(1, frac))) end
-    UI.FitSize(left.card.sub, st >= 4 and L["Exalted"] or string.format(L["%s · %s / %s"], L[R.STAND[st]], Num(total - lo), Num(hi - lo)), 11, 3)
-    for _, r in ipairs(left.rows) do UI.FitSize(r.name, r.name.word, 12, 2) end
+    UI.FitSize(left.card.sub, st >= 4 and L["Exalted"] or string.format(L["%s · %s / %s"], L[R.STAND[st]], Num(total - lo), Num(hi - lo)), 11, 4)
+    for _, r in ipairs(left.rows) do UI.FitSize(r.name, r.name.word, 12, 3) end
 end
 
 function T.FillRight()

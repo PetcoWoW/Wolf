@@ -492,7 +492,7 @@ local function BuildPick(box)
     -- how many
     d.howLabel = UI.Text(card, 12, "muted")
     d.howLabel:SetText(L["How many"])
-    d.minus = UI.Button(card, "-", 30, 26, "default", function() state.howMany = math.max(1, (d.n or 1) - 1); T.ShowPick() end)
+    d.minus = UI.Button(card, "−", 30, 26, "default", function() state.howMany = math.max(1, (d.n or 1) - 1); T.ShowPick() end)
     d.howN = UI.Text(card, 15, "text", "CENTER")
     d.howN:SetWidth(40)
     d.plus = UI.Button(card, "+", 30, 26, "default", function() state.howMany = math.min(BATCH_MAX * 5, (d.n or 1) + 1); T.ShowPick() end)
@@ -720,7 +720,7 @@ local function BuildMake(p)
     UI.OnSize(box, function(self, w)
         local pw = math.floor(w * PICK_SHARE)
         local lw = w - pw - 14 - 28
-        T.makeSum:SetWidth(lw - 56) -- (Update 137: "show ›" after it, not over its last words)
+        T.makeSum:SetWidth(lw)
         head:ClearAllPoints()
         head:SetPoint("TOPLEFT", 14, -50)
         head:SetWidth(lw)
@@ -779,7 +779,7 @@ function T.RefreshMake(keep)
     if any then
         -- "show ›" right after the line's last word
         T.allLink:ClearAllPoints()
-        T.allLink:SetPoint("BOTTOMLEFT", T.makeSum, "BOTTOMRIGHT", 6, 0)
+        T.allLink:SetPoint("TOPRIGHT", T.makeSum, "BOTTOMRIGHT", 0, -1)
     end
     T.ShowPick()
 end
@@ -1011,7 +1011,7 @@ function T.RefreshGrow()
     T.routePlan, T.routeProf = plan, prof
     local skill = plan and plan.skill or (SkillOf(prof or "") or 1)
     local finished = skill >= 300
-    left.sub:SetText(finished and FT.C("up", L["at 300: nothing left to level"]) or plan and string.format(L["%d to %d, %s"], skill, plan.to or 300,
+    left.sub:SetText(finished and FT.C("up", L["at 300: nothing left to level"]) or plan and string.format(L["%d → %d, %s"], skill, plan.to or 300,
         state.way == "cheap" and L["cheapest materials first"] or L["the guide's path"]) or "")
     local w = left.trackBg:GetWidth()
     left.track:SetShown(plan ~= nil and w > 0)

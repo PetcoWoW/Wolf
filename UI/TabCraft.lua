@@ -919,11 +919,11 @@ local function BuildGrow(p)
         cols = {
             { key = "mat", title = "", width = "fill", make = MatCell, cellHeight = 26 },
             { key = "need", title = "", width = 76, justify = "RIGHT" },
-            { key = "price", title = "", width = 66, justify = "RIGHT" },
+            { key = "price", title = "", width = 82, justify = "RIGHT" },
         },
         update = function(row, m, i)
             local c = row.cells
-            c.mat.range:SetText(m.from and m.to and (m.from .. "–" .. m.to) or "")
+            UI.FitSize(c.mat.range, m.from and m.to and (m.from .. "–" .. m.to) or "", 11, 3)
             UI.SetTextColor(c.mat.range, m.first and "accent" or "dim")
             c.mat.icon:SetItem(m.id)
             -- (Jay: "some of the items are cut off") a long name shrinks a little before it's cut

@@ -21,7 +21,7 @@ local function Pct(v)
     -- (Update 135) rounded half away from zero: −18.2% is −18% (it read −19% before)
     local p = math.floor(math.abs(v) * 100 + 0.5) * (v < 0 and -1 or 1)
     if p == 0 then return "±0%" end
-    return (p > 0 and "+" or "-") .. math.abs(p) .. "%"
+    return (p > 0 and "+" or "−") .. math.abs(p) .. "%"
 end
 local function PctColor(v) return (v or 0) <= -0.005 and "down" or ((v or 0) >= 0.005 and "up" or "dim") end
 local function Money(c) return c and FT.Money(math.floor(c + 0.5), "short") or "" end
@@ -1526,7 +1526,7 @@ function I.FillFarm()
             .. FT.C("dim", "  ·  " .. string.format(L["about %s an hour, usually %s"], Gold(h.now), Gold(h.usual)))
             .. (#list > 1 and FT.C("dim", "  ·  " .. string.format(L["+%d more"], #list - 1)) or "")
     else
-        hotText = L["nothing's jumped on real sales today"] .. FT.C("dim", "   " .. L["(what sold, not what's listed)"])
+        hotText = L["nothing's jumped on real sales today"] .. FT.C("dim", "   " .. L["(counts what sold, not what's listed: a green at a silly price can't make a farm hot)"])
     end
     f.hot.text:SetText(hotText)
     f.hot.newSpots:SetShown(newN > 0)

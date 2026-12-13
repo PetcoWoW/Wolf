@@ -28,7 +28,7 @@ local function Pct(v)
     -- (Update 135) rounded half away from zero: −18.2% is −18% (it read −19% before)
     local p = math.floor(math.abs(v) * 100 + 0.5) * (v < 0 and -1 or 1)
     if p == 0 then return "+0%" end
-    return (p > 0 and "+" or "-") .. math.abs(p) .. "%"
+    return (p > 0 and "+" or "−") .. math.abs(p) .. "%"
 end
 local function ChangeColor(state, ch)
     if state == "falling" then return "down" end
@@ -750,7 +750,7 @@ function T.BuildNews(p, above)
     end
     -- opened: each group before and now, and the link
     lead.movedLabel = UI.Text(lead, 10, "dim")
-    lead.movedLabel:SetText(L["WHAT IT MOVED  ·  BEFORE IT › NOW, VS NORMAL"])
+    lead.movedLabel:SetText(L["WHAT IT MOVED  ·  BEFORE IT → NOW, VS NORMAL"])
     lead.moved = {}
     for i = 1, 4 do
         local t = UI.Text(lead, 12, "text")
@@ -899,12 +899,12 @@ function T.FillNews()
             L_.hold[3]:SetText(c and c.have and (L["Wolf:"] .. " " .. FT.C(c.verdict == "BUY" and "up" or (c.verdict == "WAIT" and "down" or "accent"), c.have)
                 .. ((c.short and c.short ~= "") and FT.C("muted", " - " .. c.short) or "")) or "")
         else
-            L_.hold[3]:SetText(FT.C("accent", L["Click: the story, before › now, Wolf's call"]))
+            L_.hold[3]:SetText(FT.C("accent", L["Click: the story, before → now, Wolf's call"]))
         end
     else
         L_.hold[1]:SetText(FT.C("dim", L["Nothing of yours in it."]))
         L_.hold[2]:SetText("")
-        L_.hold[3]:SetText(open and "" or FT.C("accent", L["Click: the story, before › now"]))
+        L_.hold[3]:SetText(open and "" or FT.C("accent", L["Click: the story, before → now"]))
     end
     -- opened: before and now for each group, and the link
     local movedShown = open and math.min(4, #lead.moved) or 0
@@ -922,7 +922,7 @@ function T.FillNews()
                 for j = d1.n, 1, -1 do if d1.values[j] then now, li = d1.values[j], j break end end
                 if li then for j = li - 24, 1, -1 do if d1.values[j] then before = d1.values[j] break end end end
             end
-            t:SetText((m.name or "") .. "   " .. (before and (FT.C("dim", Pct(before - 1)) .. FT.C("dim", "  ›  ")) or "") .. (now and Pct(now - 1) or "")
+            t:SetText((m.name or "") .. "   " .. (before and (FT.C("dim", Pct(before - 1)) .. FT.C("dim", "  →  ")) or "") .. (now and Pct(now - 1) or "")
                 .. "   " .. FT.C(ch >= 0 and "up" or "down", "(" .. Pct(ch) .. ")"))
         end
     end

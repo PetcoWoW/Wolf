@@ -1,5 +1,27 @@
 # Wolf
 
+## Update 137 - Recipes, honest Holdings, raid sources
+
+- **Reputation > Recipes** (new, first in the tab), built to your signed picture R2: pick a profession and see every
+  recipe the supply camp sells, grouped under the standing it needs - green learned, gold you can buy it now, grey
+  locked. Best value first in each standing: what pays back first, then what makes a profit. Each shows its Favor and
+  what one earns; "PAYS BACK IN N" on the quick ones. The picked recipe on the right: what it needs, costs, sells for,
+  sells a day, materials, profit a craft and how many crafts it pays back in; how to unlock it (the reputation and the
+  gold in today's cheapest writs, then the Favor); who sells it and where, Writs to the standing ›, Show on map. On the
+  left: each profession with how many of the camp's recipes you know, and your camp's standing.
+- **Craft > Train: materials in route order** (your signed picture T1): the auction house list now runs top to bottom
+  as the route on the left needs it, each with the skill where it starts, and vendor goods apart. Cheap steps show
+  silver and copper ("1s 62c"), not "0".
+- **Holdings counts what really sells:** a gray counts at what a vendor pays, never someone's 30g listing; everything
+  else at what it sold for, a listing only where the market is real. Holdings and Today now show the same worth. The
+  calls are off Holdings (Invest's Yours has them).
+- **Where things come from** (the game's data of Dec 13): every supply-camp item has its line (33 more Merchant's
+  Favor recipes); the Barrow Deeps recipes say they drop from its raid trash; Hyjal's ammo schematics name their quest;
+  Scale of Onyxia says skin her.
+- **Fits at every size:** the camp path's boxes and labels grow with the text size, Train's ranges and prices fit,
+  long item names on Invest end in "...", the spot buttons and "no change today" fit their space, no arrow or minus
+  squares, "pays back: 1 craft".
+
 ## Update 136 - Reputation
 
 - **A new tab, Reputation** (after Craft), built to your signed picture R1:

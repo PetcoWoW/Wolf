@@ -1,3 +1,13 @@
+**Wolf - Update 137: Recipes, honest Holdings, raid sources**
+
+- Reputation > Recipes: every recipe your supply camp sells for a profession, under the standing it needs - learned,
+  buy it now or locked - with its Favor, what one earns and how many crafts it pays back in; the picked one says how to
+  unlock it and where to buy it.
+- Craft > Train: the materials to buy run in the order the route needs them; cheap steps show silver and copper.
+- Holdings counts what really sells (grays at a vendor's price, not a silly listing) and matches Today.
+- Where things come from: every camp recipe, the Barrow Deeps raid recipes, Hyjal's ammo schematics.
+- Text fits at every size: the camp path, Train, Invest's names, the spot buttons.
+
 **Wolf - Update 136: Reputation**
 
 - A new Reputation tab: your supply camp's path as a chain (done, where you are, to do), the gold and days to each
