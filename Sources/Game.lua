@@ -1073,7 +1073,7 @@ FT.On("MERCHANT_UPDATE", function() FT.Debounce("merchant", 0.5, ReadMerchant) e
 -- (Update 109, the Forever AH addons study: AHledger values a quest's rewards and marks the best) Quest rewards: when a
 -- quest offers a choice, each reward's worth to you - the auction house's price after its cut when it can be sold
 -- there, else what a vendor pays (most quest rewards bind when picked: a vendor is all they're worth in gold) - and
--- the best one gets a thin outline and "Wolf's pick" under its name. Quiet: no sound, nothing in chat; hover a reward for its worth.
+-- the best one gets the minimap button's little wolf on its icon's corner. Quiet: no sound, nothing in chat; hover a reward for its worth.
 ---------------------------------------------------------------------------
 local Q = {}
 FT.QuestPick = Q
@@ -1097,52 +1097,40 @@ local function Button(i)
         or (QuestInfoRewardsFrame and QuestInfoRewardsFrame.RewardButtons and QuestInfoRewardsFrame.RewardButtons[i])
 end
 
--- (Update 139, Jay's Q2: "subtle ... a gray border outline ... something that complements what's already in the game")
--- a thin dark outline around the picked reward, icon and name slot, and "Wolf's pick" in small brown words under
--- its name; the name steps up a little to make room, and back when the mark goes. (The yellow words above the icon:
--- tools/archive/update-139/Game.lua.)
+-- (Update 140, Jay's W1: "how REST XP has a little hearthstone on the corner ... a little wolf logo, whatever is on
+-- the minimap button") the minimap button's wolf, small and round in its gold ring, on the picked reward's icon's
+-- top-left corner: no outline, no words (on the parchment and the dark name slot words didn't show - Update 139's
+-- outline and words: tools/archive/update-140/Game.lua). Hover it: what it means. Clicks go through to the reward.
 local marks = {}
-local function NameOf(button)
-    return button.Name or (button.GetName and button:GetName() and _G[button:GetName() .. "Name"])
+local function IconOf(button)
+    local icon = button.Icon
+    if type(icon) == "table" then return icon end
+    return button.GetName and button:GetName() and _G[button:GetName() .. "IconTexture"]
 end
 local function Mark(button)
     local m = marks[button]
     if m then return m end
-    m = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    m:SetPoint("TOPLEFT", button, "TOPLEFT", -2, 2)
-    m:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
-    if m.SetBackdrop then
-        m:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
-        m:SetBackdropBorderColor(0.16, 0.12, 0.08, 0.55)
-    end
-    m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    m.text:SetTextColor(0.36, 0.29, 0.2)
-    m.text:SetText(L["Wolf's pick"])
-    local name = NameOf(button)
-    if name then
-        m.text:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -1)
-    else
-        m.text:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 46, 4)
-    end
-    m:SetScript("OnShow", function()
-        local n = NameOf(button)
-        if n and n.GetPoint and not m.namePoint then
-            local p, rel, rp, x, y = n:GetPoint(1)
-            if p then
-                m.namePoint = { p, rel, rp, x, y }
-                n:SetPoint(p, rel, rp, x, (y or 0) + 5)
-            end
-        end
+    m = CreateFrame("Frame", nil, button)
+    m:SetSize(13, 13)
+    m:SetFrameLevel(button:GetFrameLevel() + 5)
+    local icon = IconOf(button)
+    m:SetPoint("CENTER", icon or button, "TOPLEFT", 1, -1)
+    m.badge = FT.UI.Portrait(m, 11, FT.LOGO)
+    m.badge:SetPoint("CENTER")
+    m:EnableMouse(true)
+    if m.SetMouseClickEnabled then m:SetMouseClickEnabled(false) end
+    m:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(L["Wolf's pick"], 1, 0.82, 0)
+        GameTooltip:AddLine(L["The reward worth the most gold: sold at the auction house or to a vendor."], 0.9, 0.9, 0.9, true)
+        GameTooltip:Show()
     end)
-    m:SetScript("OnHide", function()
-        local n, at = NameOf(button), m.namePoint
-        if n and at then n:SetPoint(at[1], at[2], at[3], at[4], at[5]) end
-        m.namePoint = nil
-    end)
-    m:Hide() -- (made shown: hidden first, so its first Show steps the name up)
+    m:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    m:Hide()
     marks[button] = m
     return m
 end
+function Q.MarkOf(button) return marks[button] end -- (for the tests)
 
 -- the choices of the quest open now: the best one's index and each one's worth ({ i, id, worth, how })
 function Q.Pick()

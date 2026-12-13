@@ -369,7 +369,14 @@ step("quest reward pick", function()
     local _, list2 = FT.QuestPick.Pick()
     assert(list2[2].how == "vendor", "barely over a vendor: the vendor's price")
     ah[9102] = 90000
+    -- (Update 140, Jay's W1) the wolf on the picked reward's icon corner
+    local b = _G.QuestInfoRewardsFrameQuestInfoItem2 or CreateFrame("Button", "QuestInfoRewardsFrameQuestInfoItem2", UIParent)
+    b:SetSize(147, 41); b:Show()
+    local icon = _G.QuestInfoRewardsFrameQuestInfoItem2IconTexture or b:CreateTexture("QuestInfoRewardsFrameQuestInfoItem2IconTexture", "ARTWORK")
+    icon:SetSize(39, 39); icon:SetPoint("TOPLEFT")
     FT.QuestPick.Show()
+    local badge = FT.QuestPick.MarkOf(b)
+    assert(badge and badge:IsShown() and badge.badge, "the wolf on the pick's icon")
   end)
   GetNumQuestChoices, GetQuestItemLink, GetQuestItemInfo, FT.Price, FT.SellPriceKnown, FT.Tradeable, C_Item.GetItemInfo = unpack(keep, 1, 7)
   if not ok then error(err, 0) end

@@ -1,3 +1,8 @@
+**Wolf - Update 140: the little wolf on Wolf's pick**
+
+- Quest rewards: Wolf's pick is now a small wolf on the picked reward's icon corner, like rest XP's hearthstone. Hover
+  it to see what it means.
+
 **Wolf - Update 139: Wolf's pick you can see, and no auction for a few copper**
 
 - Quest rewards: Wolf's pick gets a thin outline and "Wolf's pick" under its name, easier to spot and still quiet.

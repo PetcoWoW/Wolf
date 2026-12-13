@@ -1,5 +1,12 @@
 # Wolf
 
+## Update 140 - the little wolf on Wolf's pick
+
+- **Wolf's pick on quest rewards** is now the minimap button's wolf, small and round in its gold ring, on the picked
+  reward's icon corner (your W1, like rest XP's hearthstone). No outline, no words - on the dark name box the words
+  didn't show. Hover the wolf: what it means. Clicking it still picks the reward.
+- Archived: tools/archive/update-140 (Update 139's outline and words).
+
 ## Update 139 - Wolf's pick you can see, and no auction for a few copper
 
 - **Wolf's pick on quest rewards** (your Q2): a thin dark outline around the reward Wolf picks, and "Wolf's pick" in
