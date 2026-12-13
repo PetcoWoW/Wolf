@@ -497,22 +497,42 @@ end
 -- (Update 133) the price block: { label, value, kind = "vendor" | "auction" | "de", best = true on the one that pays
 -- most }. The auction house counts after its cut; an item that sells under one a day says "slow" by its price.
 local SLOW_PER_DAY = 1
+-- (Update 139, Jay: "the vendor is 5s 20c and the auction 5s 80c, so it tells you to auction ... you've got to think
+-- about the cost of putting it in the auction, and does it even sell that close to vendor price?") the auction is
+-- worth listing only when, after its cut, it pays a vendor's price plus the deposit you put down (about 15% of what a
+-- vendor pays, a day's listing) - and a slow seller (under one sale a day) first loses the deposits of the times it'll
+-- likely come back unsold (three at most). Both the tooltip and the quest pick ask it.
+function FT.WorthListing(itemID, net, vendor)
+    if not net or net <= 0 then return false end
+    if not vendor or vendor <= 0 then return true end
+    local deposit = vendor * 0.15
+    local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(itemID)
+    if rate and (rate.hours or 0) >= 12 and (rate.perDay or 0) < SLOW_PER_DAY then
+        local again = math.min(3, math.max(1, math.ceil(1 / math.max(rate.perDay or 0, 0.05)) - 1))
+        net = net - deposit * again
+    end
+    return net >= vendor + deposit
+end
+
 function FT.TipPriceBlock(itemID, s, de, noAuction)
     local out = {}
     local vendor = FT.VendorSell and FT.VendorSell(itemID) or 0
     local price = not noAuction and s and s.price or nil
     local net = price and price * (1 - FT.Cut()) or 0
+    -- (Update 139, V2) barely over a vendor: the vendor's line goes green, the auction's gray, "not worth listing"
+    local weak = price and vendor > 0 and not FT.WorthListing(itemID, net, vendor)
     local best, bestV = nil, 0
     if vendor > bestV then best, bestV = "vendor", vendor end
-    if net > bestV then best, bestV = "auction", net end
+    if net > bestV and not weak then best, bestV = "auction", net end
     if de and de > bestV then best, bestV = "de", de end
     if vendor > 0 then out[#out + 1] = { L["Vendor"], FT.Money(math.floor(vendor), "short"), kind = "vendor", best = best == "vendor" } end
     if price then
         local _, _, age = FT.PriceTag(s.source, s.t)
         local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(itemID)
         local slow = rate and (rate.hours or 0) >= 12 and (rate.perDay or 0) < SLOW_PER_DAY
-        out[#out + 1] = { L["Auction"], FT.Money(price, "short") .. (slow and FT.C("down", "  " .. L["slow"]) or "")
-            .. (age and FT.C("dim", "  " .. age) or ""), kind = "auction", price = true, best = best == "auction" }
+        out[#out + 1] = { L["Auction"], FT.Money(price, "short") .. ((slow and not weak) and FT.C("down", "  " .. L["slow"]) or "")
+            .. (age and FT.C("dim", "  " .. age) or ""), kind = "auction", price = true, best = best == "auction",
+            weak = weak or nil }
     end
     if de then out[#out + 1] = { L["Disenchant"], FT.Money(math.floor(de), "short"), kind = "de", best = best == "de" } end
     -- one option alone isn't a choice: nothing green
@@ -760,6 +780,9 @@ local function Overwrite(tt, i, label, value, lc, vc)
 end
 
 local GREEN = { 0.25, 0.85, 0.35 }
+-- (Update 139, V2) an auction price barely over a vendor's: gray, and why after its name
+local WEAK = { 0.54, 0.55, 0.6 }
+local function WeakWords() return "  ·  " .. L["not worth listing"] end
 local function AddLines(tt, itemID)
     if not itemID or not FT.S or not FT.S.tooltip then return end
     if tt.IsForbidden and tt:IsForbidden() then return end
@@ -778,14 +801,16 @@ local function AddLines(tt, itemID)
     for _, l in ipairs(lines or {}) do
         if l.kind and atr[l.kind] then
             local lc, vc = l.best and GREEN or { 0.8, 0.82, 0.86 }, l.best and GREEN or { 1, 1, 1 }
-            Overwrite(tt, atr[l.kind], l[1], l[2], lc, vc)
+            if l.weak then lc, vc = WEAK, WEAK end
+            Overwrite(tt, atr[l.kind], l[1] .. (l.weak and WeakWords() or ""), l[2], lc, vc)
             if l.kind == "vendor" then saidVendor = true end
         elseif l.kind then
             local skip = l.kind == "vendor" and hasVendor
             if not skip then
                 local label = (l.kind == "auction" and hasAuction) and "Wolf" or l[1]
                 local lc, vc = l.best and GREEN or { 0.8, 0.82, 0.86 }, l.best and GREEN or { 1, 1, 1 }
-                if l.kind == "auction" and hasAuction and not l.best then label = "|cfff0b90bWolf|r" end
+                if l.kind == "auction" and hasAuction and not l.best and not l.weak then label = "|cfff0b90bWolf|r" end
+                if l.weak then lc, vc, label = WEAK, WEAK, label .. WeakWords() end
                 tt:AddDoubleLine(label, l[2], lc[1], lc[2], lc[3], vc[1], vc[2], vc[3])
                 if l.kind == "vendor" then saidVendor = true end
             end

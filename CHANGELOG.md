@@ -1,5 +1,16 @@
 # Wolf
 
+## Update 139 - Wolf's pick you can see, and no auction for a few copper
+
+- **Wolf's pick on quest rewards** (your Q2): a thin dark outline around the reward Wolf picks, and "Wolf's pick" in
+  small brown words under its name, in the quest frame's own look. (Was: small yellow words above the icon.)
+- **Not worth listing** (your V2): when the auction house pays barely more than a vendor, the tooltip's Vendor line
+  goes green and the Auction line gray with "not worth listing". The auction now has to beat a vendor by more than the
+  deposit you put down (about 15% of the vendor's price), after its 5% cut, and a slow seller first loses the deposits
+  of the times it'll likely come back unsold. Your example, vendor 5s 20c and auction 5s 80c: vendor it. The quest pick
+  uses the same rule.
+- Archived: tools/archive/update-139 (the old tooltip block and the yellow pick).
+
 ## Update 138 - Alt-click stays quiet
 
 - **Alt-clicking an item no longer puts its price card in your chat box** (a CurseForge comment). It's off for

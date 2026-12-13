@@ -1073,7 +1073,7 @@ FT.On("MERCHANT_UPDATE", function() FT.Debounce("merchant", 0.5, ReadMerchant) e
 -- (Update 109, the Forever AH addons study: AHledger values a quest's rewards and marks the best) Quest rewards: when a
 -- quest offers a choice, each reward's worth to you - the auction house's price after its cut when it can be sold
 -- there, else what a vendor pays (most quest rewards bind when picked: a vendor is all they're worth in gold) - and
--- the best one gets a small gold mark, "Wolf's pick". Quiet: no sound, nothing in chat; hover a reward for its worth.
+-- the best one gets a thin outline and "Wolf's pick" under its name. Quiet: no sound, nothing in chat; hover a reward for its worth.
 ---------------------------------------------------------------------------
 local Q = {}
 FT.QuestPick = Q
@@ -1085,7 +1085,9 @@ function Q.Worth(id)
     local vendor = FT.SellPriceKnown(id) or 0
     local ah = (bind ~= 1) and FT.Tradeable(id) and FT.Price(id) or nil
     local atAH = ah and ah * (1 - FT.Cut()) or 0
-    if atAH > vendor then return atAH, "ah" end
+    -- (Update 139) the auction counts only when it's worth listing (the tooltip's rule: a vendor's price plus the
+    -- deposit, after the cut; a slow seller's likely lost deposits first)
+    if atAH > vendor and (not FT.WorthListing or FT.WorthListing(id, atAH, vendor)) then return atAH, "ah" end
     if vendor > 0 then return vendor, "vendor" end
     return nil
 end
@@ -1095,16 +1097,49 @@ local function Button(i)
         or (QuestInfoRewardsFrame and QuestInfoRewardsFrame.RewardButtons and QuestInfoRewardsFrame.RewardButtons[i])
 end
 
+-- (Update 139, Jay's Q2: "subtle ... a gray border outline ... something that complements what's already in the game")
+-- a thin dark outline around the picked reward, icon and name slot, and "Wolf's pick" in small brown words under
+-- its name; the name steps up a little to make room, and back when the mark goes. (The yellow words above the icon:
+-- tools/archive/update-139/Game.lua.)
 local marks = {}
+local function NameOf(button)
+    return button.Name or (button.GetName and button:GetName() and _G[button:GetName() .. "Name"])
+end
 local function Mark(button)
     local m = marks[button]
     if m then return m end
-    m = CreateFrame("Frame", nil, button)
-    m:SetSize(64, 14)
-    m:SetPoint("BOTTOMLEFT", button, "TOPLEFT", 2, -2)
+    m = CreateFrame("Frame", nil, button, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    m:SetPoint("TOPLEFT", button, "TOPLEFT", -2, 2)
+    m:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
+    if m.SetBackdrop then
+        m:SetBackdrop({ edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+        m:SetBackdropBorderColor(0.16, 0.12, 0.08, 0.55)
+    end
     m.text = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    m.text:SetPoint("LEFT", 0, 0)
-    m.text:SetText("|TInterface\\MoneyFrame\\UI-GoldIcon:10:10:0:0|t " .. L["Wolf's pick"])
+    m.text:SetTextColor(0.36, 0.29, 0.2)
+    m.text:SetText(L["Wolf's pick"])
+    local name = NameOf(button)
+    if name then
+        m.text:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -1)
+    else
+        m.text:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 46, 4)
+    end
+    m:SetScript("OnShow", function()
+        local n = NameOf(button)
+        if n and n.GetPoint and not m.namePoint then
+            local p, rel, rp, x, y = n:GetPoint(1)
+            if p then
+                m.namePoint = { p, rel, rp, x, y }
+                n:SetPoint(p, rel, rp, x, (y or 0) + 5)
+            end
+        end
+    end)
+    m:SetScript("OnHide", function()
+        local n, at = NameOf(button), m.namePoint
+        if n and at then n:SetPoint(at[1], at[2], at[3], at[4], at[5]) end
+        m.namePoint = nil
+    end)
+    m:Hide() -- (made shown: hidden first, so its first Show steps the name up)
     marks[button] = m
     return m
 end

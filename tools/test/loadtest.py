@@ -363,6 +363,12 @@ step("quest reward pick", function()
     local pick, list = FT.QuestPick.Pick()
     assert(pick == 2, "the one the auction house pays most for: " .. tostring(pick))
     assert(list[1].how == "vendor" and list[2].how == "ah", "a vendor where it pays more")
+    -- (Update 139) an auction price barely over the vendor's counts as the vendor's: 9102 at 1,100 (1,045 after the
+    -- cut) against 1,000 at a vendor
+    ah[9102] = 1100
+    local _, list2 = FT.QuestPick.Pick()
+    assert(list2[2].how == "vendor", "barely over a vendor: the vendor's price")
+    ah[9102] = 90000
     FT.QuestPick.Show()
   end)
   GetNumQuestChoices, GetQuestItemLink, GetQuestItemInfo, FT.Price, FT.SellPriceKnown, FT.Tradeable, C_Item.GetItemInfo = unpack(keep, 1, 7)
@@ -3852,6 +3858,17 @@ step("tooltip price block", function()
   b = B(999001, { price = 15000, source = "scan", t = time() }, 12500)
   FT.VendorSell = realV
   assert(b[1].best and not b[2].best, "Vendor green once the cut counts")
+  -- (Update 139, Jay's example) vendor 5s 20c, auction 5s 80c (5s 51c after the cut, under 5s 20c plus its 78c
+  -- deposit): the vendor green, the auction gray, "not worth listing"
+  FT.VendorSell = function() return 520 end
+  b = B(999001, { price = 580, source = "scan", t = time() }, nil)
+  FT.VendorSell = realV
+  assert(b[1].best and not b[2].best and b[2].weak, "barely over a vendor: the vendor green, the auction not worth listing")
+  -- and clearly over one, it's still the auction's: 5s 20c at a vendor, 8s on the auction house
+  FT.VendorSell = function() return 520 end
+  b = B(999001, { price = 800, source = "scan", t = time() }, nil)
+  FT.VendorSell = realV
+  assert(b[2].best and not b[2].weak, "well over a vendor: the auction green")
   -- disenchanting wins
   FT.VendorSell = function() return 500 end
   b = B(999001, { price = 9000, source = "scan", t = time() }, 20000)

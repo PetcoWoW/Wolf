@@ -1,3 +1,9 @@
+**Wolf - Update 139: Wolf's pick you can see, and no auction for a few copper**
+
+- Quest rewards: Wolf's pick gets a thin outline and "Wolf's pick" under its name, easier to spot and still quiet.
+- Tooltips: when the auction house pays barely more than a vendor, Vendor goes green and Auction says "not worth
+  listing" - the auction has to beat a vendor by more than its deposit, after the cut. Quest picks follow the same rule.
+
 **Wolf - Update 138: Alt-click stays quiet**
 
 - Alt-clicking an item no longer puts its price card in your chat box (thanks for the comment). It's off for everyone;
