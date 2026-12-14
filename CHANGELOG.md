@@ -10,7 +10,7 @@
 - **/wolf share test now tells you whether the server's Wolf network works for you**: whether you're in the server's
   hidden Wolf channel (and if not, why), whether the game carries Wolf's messages each way, and how many other Wolf
   users you've heard this last hour on the server channel, in your guild and in your group.
-- `/wolf perf`'s test tool (tools/test/memtest.py) plays at any frame rate (--fps) and shows Wolf's busiest seconds.
+- The login test (tools/test/memtest.py) plays at any frame rate (--fps) and shows Wolf's busiest seconds.
 - Archived: tools/archive/update-143 (Core.lua, Sources/Share.lua).
 
 ## Update 142 - trades start a session
