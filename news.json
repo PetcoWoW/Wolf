@@ -2,6 +2,18 @@
  "v": 1,
  "entries": [
   {
+   "id": "wh-384226",
+   "kind": "rule",
+   "text": "Over 350 Items Buffed from Onyxia, Barrow Deeps, Hyjal Summit Raids in WoW: Forever",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384226/over-350-items-buffed-from-onyxia-barrow-deeps-hyjal-summit-in-wow-forever",
+   "seen": "2026-12-14",
+   "at": 1797282434,
+   "strength": 2,
+   "scope": "all",
+   "groups": []
+  },
+  {
    "id": "wh-384203",
    "kind": "rule",
    "text": "More Changes to Anara Chillwind in Hyjal Summit - WoW: Forever Hotfixes for December 11th",
