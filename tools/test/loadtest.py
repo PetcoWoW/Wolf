@@ -5892,6 +5892,7 @@ step("price exchange: the wire", function()
   -- first pass is the one that counts)
   if mock.reloaded then return end
   local X, H = FT.Share, FT.Hist
+  for _, by in pairs(X.heardOn) do wipe(by) end -- (Update 143: who was heard before this step isn't in its record)
   -- on a whole second, and steps of a quarter: every time comes out the same, run after run
   mock.now = math.ceil(mock.now)
   local log, sent = {}, {}

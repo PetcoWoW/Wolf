@@ -237,7 +237,7 @@ function FT.Job(name, n, step, done, budget)
     local i, errs = 1, 0               -- the next step, the steps that errored
     local spent, frames, worst = 0, 0, 0 -- ms of work, frames it took, the longest frame
     local began = GetTime()
-    local ticker, over = nil, false
+    local ticker, over, waited = nil, false, 0
     running = running + 1
     local function Over() -- (once: the job no longer counts among those sharing the frame)
         if over then return end
@@ -247,7 +247,10 @@ function FT.Job(name, n, step, done, budget)
     end
     local function Frame()
         local left = PotLeft()
-        if left < 0.25 then return end -- (the frame's share is spent: this job's turn is the next frame)
+        -- (the frame's share is spent: this job's turn is the next frame - but never more than two frames running, so a
+        -- big job's long step can't keep the ones after it waiting)
+        if left < 0.25 and waited < 2 then waited = waited + 1 return end
+        waited = 0
         local mine = math.max(0.25, left / math.max(1, running - potRan))
         potRan = potRan + 1
         local t0 = clock()
