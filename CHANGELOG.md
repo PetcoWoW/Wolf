@@ -1,5 +1,18 @@
 # Wolf
 
+## Update 143 - easier on your CPU at login, and a network check
+
+- **Logging in and reloading are lighter on your computer.** Wolf works out its lists (crafts, market, farming,
+  search) a little each frame after you log in. Each of those jobs used to take its own slice of every frame, so the
+  half dozen that start together took most of each frame, and at a high frame rate even more each second. Now they
+  share one slice: a quarter of a frame at most (under 2 ms at 144 fps, 4 ms at 60), split fairly between them, so a
+  scan you start isn't kept waiting. The lists take a few seconds longer to be ready; the game keeps its frames.
+- **/wolf share test now tells you whether the server's Wolf network works for you**: whether you're in the server's
+  hidden Wolf channel (and if not, why), whether the game carries Wolf's messages each way, and how many other Wolf
+  users you've heard this last hour on the server channel, in your guild and in your group.
+- `/wolf perf`'s test tool (tools/test/memtest.py) plays at any frame rate (--fps) and shows Wolf's busiest seconds.
+- Archived: tools/archive/update-143 (Core.lua, Sources/Share.lua).
+
 ## Update 142 - trades start a session
 
 - **A trade that brings you gold starts a session by itself** when none is running: a trading session ("Orgrimmar ·

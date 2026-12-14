@@ -16,6 +16,7 @@ ap.add_argument("root")
 ap.add_argument("feed")
 ap.add_argument("saved", nargs="?")
 ap.add_argument("--seconds", type=float, default=120)
+ap.add_argument("--fps", type=float, default=60, help="the frame rate played at (GetFramerate says it too)")
 ap.add_argument("--top", type=int, default=25)
 ap.add_argument("--fresh", action="store_true", help="measure a first-ever login (default: a returning player's, after a first session is saved)")
 ap.add_argument("--profile", action="store_true", help="where the time goes in frames over 50 ms (slows every frame down: the times read high)")
@@ -139,7 +140,8 @@ ms_login = timed(lua.eval('function() mock.fire("PLAYER_LOGIN") end'))
 ms_world = timed(lua.eval('function() mock.fire("PLAYER_ENTERING_WORLD", true, false) end'))
 lua.execute('mock.t0 = mock.now')
 frame = lua.eval('mock.frame')
-step = 1 / 60
+step = 1 / a.fps
+lua.execute("function GetFramerate() return %f end" % a.fps)
 frames, peak, t = [], mem(False), 0.0
 prof, profiles = lua.eval('mock.profiled'), []
 peak_at = 0
@@ -237,6 +239,11 @@ for ms, at, top in profiles:
     for pct, k in top: print("      %3d%%  %s" % (pct, k))
 sc = lua.eval('mock.slowCalls')
 print("  slow calls: \n    " + "\n    ".join(sc[i] for i in range(1, min(len(sc), 25) + 1)))
+# (Update 143) Wolf's share of the game's main thread, second by second: what a CPU meter sees of Wolf
+bysec = {}
+for ms, tt in frames: bysec[int(tt)] = bysec.get(int(tt), 0) + ms
+busy = sorted(bysec.items(), key=lambda x: -x[1])[:3]
+print("  busiest seconds (Wolf's work in that second): " + ", ".join("%.0f ms @%ds (%.0f%%)" % (v, k, v / 10) for k, v in busy))
 print("  frames over 16 ms: %d, over 50 ms: %d; Wolf's time in all frames: %.0f ms"
       % (sum(1 for f in frames if f[0] > 16), sum(1 for f in frames if f[0] > 50), sum(f[0] for f in frames)))
 

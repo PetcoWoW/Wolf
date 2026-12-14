@@ -964,6 +964,23 @@ local STREAM = {
     E = function(sender) Finish(sender, true) end,
 }
 
+-- (Update 143, Jay: "not really sure if Wolf users and the chat channel for prices actually works in game") every
+-- Wolf message heard from someone else, by the way it came: the test below says who's been heard where this hour
+local heardOn = { C = {}, GUILD = {}, PARTY = {}, RAID = {} }
+X.heardOn = heardOn
+FT.On("CHAT_MSG_ADDON", function(prefix, _, channel, sender)
+    if type(prefix) ~= "string" or prefix:sub(1, 4) ~= "WOLF" or not sender or IsMe(sender) then return end
+    if channel == "CHANNEL" then channel = "C" end
+    if channel == "INSTANCE_CHAT" then channel = "PARTY" end
+    local by = heardOn[channel]
+    if by then by[Short(sender)] = time() end
+end)
+function X.HeardThisHour(key)
+    local n, now = 0, time()
+    for k, t in pairs(heardOn[key] or {}) do if now - t <= 3600 then n = n + 1 else heardOn[key][k] = nil end end
+    return n
+end
+
 -- our own test message came back: that way works (and the compact characters came as they went, or not)
 local function TestEcho(channel, f)
     if not (test and f[1] == "T" and f[3] == test.token) then return end
@@ -1040,12 +1057,34 @@ function X.Test()
             FT.Print("  " .. WayName(key) .. ": " .. L["the game refused to send it (code %s)"]:format(tostring(code)))
         end
     end
+    -- (Update 143) the server's channel when we aren't in it: why
+    local N = FT.Net
+    if not (N and N.ChanID and N.ChanID()) then
+        local why
+        if FT.S.net == false or FT.S.sharePrices == false or FT.S.netRealm == false then
+            why = L["off in Settings > Exchange (Share with every Wolf on the server)"]
+        elseif N and N.chan and N.chan.failed then
+            why = L["the game wouldn't let Wolf join any of its three channel names"]
+        elseif N and N.chan and N.chan.name then
+            why = L["joining %s..."]:format(N.chan.name)
+        else
+            why = L["not joined yet (Wolf joins 15 seconds after you log in)"]
+        end
+        FT.Print("  " .. WayName("C") .. ": " .. why)
+    end
     C_Timer.After(3, function()
         if test ~= t then return end
         test = nil
         for _, key in ipairs(t.sent) do
             local way = WayName(key) .. (key == "W" and (" (" .. t.self .. ")") or "")
             FT.Print("  " .. way .. ": " .. TestResult(t, key))
+        end
+        -- (Update 143) the other half: is anyone else out there - other Wolf users heard this last hour, by way
+        local c, g, p = X.HeardThisHour("C"), X.HeardThisHour("GUILD"), X.HeardThisHour("PARTY") + X.HeardThisHour("RAID")
+        if c + g + p == 0 then
+            FT.Print("  " .. L["Other Wolf users heard this last hour: none yet"])
+        else
+            FT.Print("  " .. L["Other Wolf users heard this last hour: %d on the server's Wolf channel, %d in your guild, %d in your group"]:format(c, g, p))
         end
     end)
 end

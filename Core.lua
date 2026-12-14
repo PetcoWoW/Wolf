@@ -4,7 +4,7 @@ local L = FT.L
 
 -- The version being released: a copy straight from the repository (not packaged) has no version in its TOC yet
 -- (the packager puts the tag there) and shows this one. Set it with every release.
-local RELEASE = "v0.142"
+local RELEASE = "v0.143"
 -- (Update 85.4, Jay) the hotfix of this update: shown after its number ("Update 85.4"), so you can tell which one you
 -- have. (Dec 7, Jay: "let's not do point updates anymore... even a hotfix will just go to the next whole number") every
 -- release, a hotfix too, is the next whole update (RELEASE and the TOC's version); this stays 0
@@ -202,6 +202,24 @@ end
 local FRAME_MS, FIGHT_MS = 4, 2 -- of a 16 ms frame (60 fps): a quarter, so loading in stays smooth
 local clock = debugprofilestop
 FT.Clock = clock
+
+-- (Update 143, Jay: "when Wolf launches, and on reloads, it makes it really bad, like 47% CPU") every job used to take
+-- its own 4 ms of every frame, so the half dozen that start at login took 4 ms each, together most of every frame -
+-- and at a high frame rate the more frames, the more work a second. Now the jobs share one budget a frame: a quarter
+-- of the frame's length (at 144 fps under 2 ms, at 60 about 4), 4 ms at most, 2 in a fight. The work is the same; it
+-- takes a few seconds longer and the game keeps its frames. The share is split between the jobs running (each its
+-- part of what's left when its turn comes), so a scan you started isn't kept waiting behind the lists made at login.
+local POT_SHARE = 0.25
+local potAt, potUsed, potRan, running = -1, 0, 0, 0
+local function PotLeft()
+    local now = GetTime()
+    if now ~= potAt then potAt, potUsed, potRan = now, 0, 0 end
+    local fps = (GetFramerate and GetFramerate()) or 60
+    if not fps or fps <= 0 then fps = 60 end
+    local share = math.min(FRAME_MS, math.max(1, 1000 / fps * POT_SHARE))
+    if InCombatLockdown and InCombatLockdown() then share = math.min(share, FIGHT_MS) end
+    return share - potUsed
+end
 FT.perf = {} -- name -> its last run: { n, ms (work), frames, worst (the longest frame), wall (seconds), at, runs }
 
 function FT.PerfNote(name, n, ms, frames, worst, wall)
@@ -219,10 +237,21 @@ function FT.Job(name, n, step, done, budget)
     local i, errs = 1, 0               -- the next step, the steps that errored
     local spent, frames, worst = 0, 0, 0 -- ms of work, frames it took, the longest frame
     local began = GetTime()
-    local ticker
+    local ticker, over = nil, false
+    running = running + 1
+    local function Over() -- (once: the job no longer counts among those sharing the frame)
+        if over then return end
+        over = true
+        running = math.max(0, running - 1)
+        ticker:Cancel()
+    end
     local function Frame()
+        local left = PotLeft()
+        if left < 0.25 then return end -- (the frame's share is spent: this job's turn is the next frame)
+        local mine = math.max(0.25, left / math.max(1, running - potRan))
+        potRan = potRan + 1
         local t0 = clock()
-        local stop = t0 + math.min(budget or FRAME_MS, (InCombatLockdown and InCombatLockdown()) and FIGHT_MS or FRAME_MS)
+        local stop = t0 + math.min(budget or FRAME_MS, mine)
         while i <= n do
             -- (Update 85.4) a step that errors is skipped (it was retried every frame, forever: the same item failing
             -- 60 times a second); ten errors end the job
@@ -231,22 +260,25 @@ function FT.Job(name, n, step, done, budget)
                 errs = errs + 1
                 FT.Error(r)
                 if errs >= 10 then
-                    ticker:Cancel()
+                    potUsed = potUsed + (clock() - t0)
+                    Over()
                     if done then pcall(done) end
                     return
                 end
             elseif r == false then
-                ticker:Cancel()
+                potUsed = potUsed + (clock() - t0)
+                Over()
                 return
             end
             i = i + 1
             if clock() >= stop then break end
         end
         local d = clock() - t0
+        potUsed = potUsed + d
         spent, frames = spent + d, frames + 1
         if d > worst then worst = d end
         if i > n then
-            ticker:Cancel()
+            Over()
             FT.PerfNote(name, n, spent, frames, worst, GetTime() - began)
             if done then
                 local ok, err = pcall(done)
@@ -255,7 +287,7 @@ function FT.Job(name, n, step, done, budget)
         end
     end
     ticker = C_Timer.NewTicker(0, Frame)
-    function job.Cancel() ticker:Cancel() end
+    function job.Cancel() Over() end
     -- how far it is: done, of
     function job.Progress() return math.min(i - 1, n), n end
     return job

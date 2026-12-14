@@ -88,6 +88,8 @@ print: Exchange test: which ways the game carries Wolf's hidden messages (the re
 send WOLFBBD GUILD: T | 1 | 100000 | !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{}~
 send WOLFBBD PARTY: T | 1 | 100000 | !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{}~
 send WOLFBBD WHISPER Jay: T | 1 | 100000 | !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{}~
+print:   the server's Wolf channel: the game wouldn't let Wolf join any of its three channel names
 print:   guild: sent, but it didn't come back: this way seems not to work here
 print:   group: sent, but it didn't come back: this way seems not to work here
 print:   whisper (Jay): sent, but it didn't come back: this way seems not to work here
+print:   Other Wolf users heard this last hour: 0 on the server's Wolf channel, 6 in your guild, 2 in your group

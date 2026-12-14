@@ -8574,6 +8574,21 @@ step("network", function()
   assert(not N.SoldText(id + 1), "another house's sale isn't taken")
   print("network: sent " .. n .. " changed prices; " .. ft:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "; " .. N.SoldText(id))
   IsInGuild = realGuild
+  -- (Update 143) /wolf share test says who's been heard, and where: one Wolf on the server's channel, one in the guild
+  do
+    mock.fire("CHAT_MSG_ADDON", "WOLFNET1", "L\t1", "CHANNEL", "Stranger-Realm")
+    mock.fire("CHAT_MSG_ADDON", "WOLFBBD", "A\t1", "GUILD", "Guildie-Realm")
+    assert(FT.Share.HeardThisHour("C") == 1 and FT.Share.HeardThisHour("GUILD") >= 1, "who's heard, by way")
+    local printed, realPrint = {}, FT.Print
+    FT.Print = function(t) printed[#printed + 1] = tostring(t) end
+    FT.Share.Test()
+    mock.run(4, 0.5)
+    FT.Print = realPrint
+    local all = table.concat(printed, "\n")
+    assert(all:find("heard this last hour: 1 on the server", 1, true), "the test tells of the channel's Wolfs: " .. all)
+    assert(all:find("not joined yet", 1, true) or all:find("joining", 1, true) or all:find("wouldn't let", 1, true)
+      or all:find("Wolf channel: works", 1, true) or all:find("off in Settings", 1, true), "and of the channel itself: " .. all)
+  end
 end)
 -- v0.43: opens on Today, search from any page, what you pick up, where a recipe comes from
 step("v0.43", function()

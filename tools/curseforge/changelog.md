@@ -1,3 +1,10 @@
+**Wolf - Update 143: easier on your CPU at login**
+
+- Logging in and reloading no longer spike your CPU: Wolf's background work after login now shares one small slice of
+  each frame instead of each job taking its own. Your lists are ready a few seconds later; your frame rate stays put.
+- /wolf share test now shows whether you're connected to the server's Wolf network and how many other Wolf users
+  you've heard this hour, on the server channel, in your guild and in your group.
+
 **Wolf - Update 142: trades start a session**
 
 - Selling summons, portals or enchants? The first trade that brings you gold starts a trading session by itself - it
