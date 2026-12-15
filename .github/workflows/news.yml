@@ -34,7 +34,9 @@ jobs:
         run: node tools/news/test.mjs
       - name: Compare with Claude's Intel
         if: ${{ inputs.compare == 'true' }}
-        run: node tools/news/compare.mjs
+        run: |
+          node tools/news/peek.mjs "https://www.wowhead.com/forever/news/massive-crafting-cost-nerfs-in-wow-forever-384156"
+          node tools/news/compare.mjs
       - name: The news branch
         if: ${{ inputs.compare != 'true' }}
         run: |
