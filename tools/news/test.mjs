@@ -41,5 +41,12 @@ assert.equal(r.lean, undefined);
 r = readStory(`<p>${"word ".repeat(60)} ${a(1, "A")} ${a(2, "B")} ${a(3, "C")} ${a(4, "D")} now sold by vendors.</p>`);
 assert.equal(r.lean, undefined);
 
+// Wowhead's real form: the story as markup in its page's script
+page = `<script>WH.markup.printHtml("[db=classicplus]Costs cut.\\r\\n[ul][li][b][spell=1252344 tempname=\\"Enriched Thorium Breastplate\\"] &nbsp;[\\/b][color=lightblue]Reagent [item=251291] amount decreased from 24 to 16.[\\/color][\\/li][li][b][spell=1 tempname=\\"X\\"][\\/b]Reagent [item=7079] amount decreased from 2 to 1.[\\/li][\\/ul]", "x");</script><a href="/forever/item=19019/thunderfury">Thunderfury</a> now sold by vendors`;
+r = readStory(page);
+assert.equal(r.lean, "down");
+assert.deepEqual(r.items.sort((x, y) => x - y), [7079, 251291]);
+assert.ok(!r.items.includes(19019), "only the story, not the page around it");
+
 assert.ok(lines(`<p>x ${a(5, "Five")}</p>`)[0].includes("[[5]]Five"));
 console.log("news reader: all checks passed");

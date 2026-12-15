@@ -8,8 +8,21 @@
 const unescape = (s) => s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
   .replace(/&quot;/g, '"').replace(/&#39;|&apos;|&#8217;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
 
-// the page as lines of text, each item link kept as [[id]] before its name
+// the page as lines of text, each item kept as [[id]]. Wowhead's story is markup inside its page's script
+// (WH.markup.printHtml("...[li]Reagent [item=251291] amount decreased from 24 to 16.[/li]...")): read that when it's
+// there - the story only, not the comments or the sidebars - else the page's own links.
 export function lines(html) {
+  const m = html.match(/WH\.markup\.printHtml\("((?:[^"\\]|\\.)*)"/);
+  if (m) {
+    let body;
+    try { body = JSON.parse(`"${m[1]}"`); } catch { body = m[1].replace(/\\(.)/g, "$1"); }
+    return unescape(body
+      .replace(/\[\/?(li|ul|ol|tr|td|h\d|p|br|table)\b[^\]]*\]/gi, "\n")
+      .replace(/\[(?!item=)[^\]]*\]/gi, " ")
+      .replace(/\[item=(\d+)[^\]]*\]/gi, " [[$1]] ")
+      .replace(/<[^>]+>/g, " "))
+      .split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter((l) => l.length > 0);
+  }
   return unescape(html
     .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<a\b[^>]*href="[^"]*?\/item=(\d+)[^"]*"[^>]*>([\s\S]*?)<\/a>/gi, (_, id, t) => ` [[${id}]]${t.replace(/<[^>]+>/g, "")} `)
