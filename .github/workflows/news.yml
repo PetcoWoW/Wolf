@@ -49,6 +49,9 @@ jobs:
           fi
       - name: Read Wowhead
         if: ${{ inputs.compare != 'true' }}
+        # (Dec 15, 2026) each story's page read for its items and which way they go (tools/news/read.mjs): checked against
+        # Claude's Intel on the Dec 9-14 stories - both leans it gave matched Claude's, none the wrong way
+        env: { NEWS_READ: "on" }
         run: node tools/news/watch.mjs /tmp/news/news.json
       - name: Save it when it changed
         if: ${{ inputs.compare != 'true' }}
