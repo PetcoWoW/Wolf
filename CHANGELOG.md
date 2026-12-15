@@ -1,5 +1,26 @@
 # Wolf
 
+## Update 144 - Calls that keep up, news that counts, routes that add up
+
+- **A dip that's over stops saying BUY.** Wolf's dip calls come from the hourly prices, read at login or a /reload, so a
+  dip bought out during your session used to stay a BUY until then. Now a fresh price seen live - your search or scan,
+  or another Wolf's - back near its usual ends it: "back near its usual price: the dip is over".
+- **News that says an item is going down turns its dip into a Trap.** Replayed on every US auction house after the
+  Dec 9-11 hotfixes: dips on items a story said would fall (crafting costs cut, vendor prices cut, flasks needing fewer
+  herbs) bounced back half as often as other dips (36% against 63%) and three in four stayed down - the same in both
+  halves of the houses. A dip on an item with a "down" story this week now says why: "news: Crafting costs cut on
+  ~190 recipes".
+- **News reaches Today and your buys.** A story that names items (Intel's) is tied to their groups: it shows on
+  Today's news when its group moves, and a "down" story holds back buys in its falling group, like the news watcher's.
+- **Leveling routes add up again.** The routes now take the game's own recipes: since the Dec 9 cuts Superior Mana
+  Potion needs 1 Sungrass and 1 Blindweed, not 2 and 2, so the Alchemy route no longer asks you to buy twice the herbs
+  (six steps changed).
+- **Today says when newer prices are waiting.** The hourly prices come in at login or a /reload; once yours are over
+  70 minutes old, Right now's line ends with "/reload for the newest hourly prices". Nothing in chat.
+- The login test can start at the price file's own time (--at-feed) and run Lua first (WOLF_PRE), for live tests on
+  real data.
+- Archived: tools/archive/update-144 (Extra/Logic3.lua, Extra/Logic21.lua, Extra/Logic24.lua, Extra/UI19.lua).
+
 ## Update 143 - easier on your CPU at login, and a network check
 
 - **Logging in and reloading are lighter on your computer.** Wolf works out its lists (crafts, market, farming,

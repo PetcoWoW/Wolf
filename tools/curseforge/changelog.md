@@ -1,3 +1,12 @@
+**Wolf - Update 144: calls that keep up**
+
+- A BUY on a dip now ends as soon as anyone's live price shows the dip is over - no more buying a dip that's gone.
+- News that says an item is going down (crafting cost cuts, vendor price cuts) turns its dip into a Trap and says why:
+  on every US auction house after the Dec 9-11 hotfixes, those dips bounced back half as often as others.
+- Alchemy's leveling route asked for twice the herbs Superior Mana Potions need since the Dec 9 cuts: fixed, along with
+  every route now following the game's current recipes.
+- Today quietly says when newer hourly prices are waiting for a /reload.
+
 **Wolf - Update 143: easier on your CPU at login**
 
 - Logging in and reloading no longer spike your CPU: Wolf's background work after login now shares one small slice of
