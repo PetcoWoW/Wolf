@@ -1,5 +1,21 @@
 # Wolf
 
+## Update 145 - Calls from the newest prices, without a /reload
+
+- **The hourly read now travels Wolf to Wolf.** The price file only comes in at login or a /reload, so a long session
+  made its calls from an old read. Now any Wolf that has a newer read (someone who logged in or reloaded after the
+  robot's last one) says so on the hidden Wolf channel; once two Wolfs say the same read, the Wolfs behind ask for it
+  and one sends it: the items in a dip with their numbers, and every group's state - about 15 KB, a message a second or
+  so, never in chat. Each Wolf checks it against the fingerprint the two said, goes by it, and can pass it on.
+  Tested on two real hourly files: a Wolf on the older one, sent the newer read this way, then matched the newer
+  file's calls on 729 of 732 items (the 3 left are cheap-listing snipes, which come from the listings themselves).
+- **What changed, marked (your pick, F2).** On Invest > Dips, a buy the newer read added has a thin gold edge and NEW
+  for that hour; a buy it ended stays once, dimmed - "the dip is over: back at its usual price · was a buy at 12:32" -
+  then goes. Today's Right now line says which read the calls are from: "calls from the 1:32 read".
+- When no Wolf with a newer read is around, nothing changes: the /reload note from 144 still shows.
+- Archived: tools/archive/update-145 (Sources/Feed.lua, Sources/Net.lua, Extra/Logic21.lua, Extra/Logic24.lua,
+  Extra/UI19.lua, Extra/UI21.lua).
+
 ## Update 144 - Calls that keep up, news that counts, routes that add up
 
 - **A dip that's over stops saying BUY.** Wolf's dip calls come from the hourly prices, read at login or a /reload, so a

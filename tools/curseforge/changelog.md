@@ -1,3 +1,10 @@
+**Wolf - Update 145: calls from the newest prices, no /reload needed**
+
+- Wolfs now pass the newest hourly read to each other over the hidden Wolf channel: when someone on your server has
+  newer prices, your calls update to them in a minute or two, without a /reload. Checked by two Wolfs before it's used.
+- Invest > Dips marks what the newer read changed: a new buy gets a gold edge and NEW; a buy that ended shows once,
+  dimmed, then goes. Today says which read your calls are from.
+
 **Wolf - Update 144: calls that keep up**
 
 - A BUY on a dip now ends as soon as anyone's live price shows the dip is over - no more buying a dip that's gone.
