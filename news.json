@@ -94,6 +94,19 @@
    "read": true
   },
   {
+   "id": "wh-384248",
+   "kind": "rule",
+   "text": "Health and Damage Nerfs to Barrow Deeps and Hyjal Summit Raids - WoW: Forever Hotfixes for December 15, 2026",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384248/health-and-damage-nerfs-to-barrow-deeps-and-hyjal-summit-raids-wow-forever",
+   "seen": "2026-12-15",
+   "at": 1797371582,
+   "strength": 2,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384226",
    "kind": "rule",
    "text": "Over 350 Items Buffed from Raids and End-Game in WoW: Forever",
@@ -257,7 +270,8 @@
    "strength": 2,
    "scope": "all",
    "groups": [],
-   "at": 1796853639
+   "at": 1796853639,
+   "read": true
   },
   {
    "id": "wh-384159",
@@ -269,7 +283,8 @@
    "strength": 1,
    "scope": "all",
    "groups": [],
-   "at": 1796835600
+   "at": 1796835600,
+   "read": true
   },
   {
    "id": "wh-384158",
@@ -282,7 +297,8 @@
    "strength": 1,
    "scope": "all",
    "groups": [],
-   "at": 1796830800
+   "at": 1796830800,
+   "read": true
   }
  ]
 }
