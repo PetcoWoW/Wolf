@@ -57,6 +57,10 @@ def step(pid, st, who):
         ids = byName.get(name, [])
         for i in ids:
             if (pid, i) in outName: rid, out = outName[(pid, i)]; break
+    # (Update 144) the game's recipe (Data/Recipes.lua, from Blizzard's API, hotfixes included) x the crafts wins over the
+    # guide's own counts: the Dec 9 crafting-cost cuts halved herbs the guides still listed (Superior Mana Potion 2+2 -> 1+1)
+    if mats is not None and reag.get((pid, name)):
+        mats = None
     if mats is None:
         per = reag.get((pid, name))
         if not per: raise SystemExit("no reagents for " + name)

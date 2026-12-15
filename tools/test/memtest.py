@@ -16,6 +16,7 @@ ap.add_argument("root")
 ap.add_argument("feed")
 ap.add_argument("saved", nargs="?")
 ap.add_argument("--seconds", type=float, default=120)
+ap.add_argument("--at-feed", action="store_true", help="start the game's clock 10 minutes after the price file was built (a real-time login)")
 ap.add_argument("--fps", type=float, default=60, help="the frame rate played at (GetFramerate says it too)")
 ap.add_argument("--top", type=int, default=25)
 ap.add_argument("--fresh", action="store_true", help="measure a first-ever login (default: a returning player's, after a first session is saved)")
@@ -41,6 +42,12 @@ if not a.fresh and not a.saved:
 lua = L51.LuaRuntime(unpack_returned_tuples=True)
 lua.execute(open(os.path.join(here, 'wowmock.lua')).read())
 lua.execute(open(os.path.join(here, 'layout.lua')).read())
+# (a file of Lua run before the addon loads: e.g. the real item classes, /tmp/realitems.lua)
+if os.environ.get("WOLF_PRE"): lua.execute(open(os.environ["WOLF_PRE"], encoding="utf-8").read())
+if a.at_feed:
+    import re as _re
+    _b = _re.search(r'built = (\d+)', open(a.feed, encoding='utf-8', errors='replace').read(5000))
+    if _b: lua.execute("mock.now = %d" % (int(_b.group(1)) + 600))
 toc = [l.strip().replace('\\', '/') for l in open(os.path.join(a.root, 'WolfOfBootyBay.toc')) if l.strip() and not l.startswith('#')]
 ns = lua.eval('{}')
 loader = lua.eval('''function(src, name, ns)
