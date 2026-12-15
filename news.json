@@ -2,6 +2,18 @@
  "v": 1,
  "entries": [
   {
+   "id": "wh-384221",
+   "kind": "rule",
+   "text": "Rallying Cry of the Dragonslayer World Buff is Fantastic for Leveling in Forever",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384221/rallying-cry-of-the-dragonslayer-world-buff-is-fantastic-for-leveling-in-forever",
+   "seen": "2026-12-15",
+   "at": 1797293672,
+   "strength": 2,
+   "scope": "all",
+   "groups": []
+  },
+  {
    "id": "wh-384226",
    "kind": "rule",
    "text": "Over 350 Items Buffed from Raids and End-Game in WoW: Forever",
