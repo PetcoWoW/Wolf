@@ -211,7 +211,45 @@ end
 local FLAG_WORDS = {
     unsold = "most listings aren't selling", calm = "it rarely moves this much", shock = "a far bigger drop than its usual swings",
     quiet = "buyers have gone quiet", dumped = "it's being dumped", group = "its whole group is down",
+    news = "news says it's going down",
 }
+
+-- (Update 144) the news guard. The Dec 9-11 replay (every US house, the three days after): clean dips on items a
+-- story said would go down bounced 10%+ 36% of the time against 63% for the rest, and 75% stayed 15%+ down against
+-- 56% - the same way in both halves of the houses. So a dip on an item with a "down" story this week is a Trap,
+-- the story its reason. Only a story about the item itself (its items), not one about what it's made into.
+local NEWS_DAYS = 7
+local newsDown, newsAt = nil, nil
+local function NewsDown(id)
+    local I = FT.Intel
+    if not (I and I.On and I.On("intel") and I.Entries) then return nil end
+    if not newsDown or not newsAt or GetTime() - newsAt > 300 then
+        newsDown, newsAt = {}, GetTime()
+        local today = FT.Day()
+        for _, e in ipairs(I.Entries()) do
+            local seen = I.DayOf and I.DayOf(e.seen)
+            if e.lean == "down" and type(e.items) == "table" and seen and seen >= today - NEWS_DAYS then
+                for _, item in ipairs(e.items) do
+                    local had = newsDown[item]
+                    if not had or (I.DayOf(had.seen) or 0) < seen then newsDown[item] = e end
+                end
+            end
+        end
+    end
+    return newsDown[id]
+end
+E.NewsDown = NewsDown
+FT.On("FT_INTEL_CHANGED", function() newsDown = nil end)
+
+-- (Update 144, Jay's freshness test: a BUY on a dip stayed a BUY after the dip was gone, until a /reload) the price
+-- seen live - your search or scan, another Wolf's - within the last 90 minutes, newer than the hourly file, with its
+-- cheapest listing back at 95% of the usual or more: the dip is over. Taking a buy away is always safe.
+local BACK, BACK_AGE = 0.95, 90 * 60
+local function Bounced(x)
+    local h = FT.Feed and FT.Feed.House and FT.Feed.House()
+    return x.now and x.t and x.usual and h and x.t > (h.t or 0) and time() - x.t <= BACK_AGE and x.now >= x.usual * BACK
+end
+E.Bounced = Bounced
 E.FLAG_WORDS = FLAG_WORDS
 
 function E.Read(id)
@@ -293,10 +331,18 @@ function E.Call(id)
     elseif x.cheap then
         verdict, tag = "BUY", "snipe"
         plain = string.format(L["a cheap listing, %d%% under its usual low"], math.floor((1 - x.now / x.usualLow) * 100 + 0.5))
-    elseif x.dip and #x.flags >= 2 then
+    elseif x.dip and Bounced(x) then
+        verdict, tag = "HOLD", "bounced"
+        plain = L["back near its usual price: the dip is over"]
+    elseif x.dip and (#x.flags >= 2 or NewsDown(id)) then
         verdict, tag = "WAIT", "trap"
         local w = {}
-        for i, f in ipairs(x.flags) do w[i] = L[FLAG_WORDS[f]] end
+        local story = NewsDown(id)
+        if story then
+            x.flags[#x.flags + 1] = "news"
+            w[1] = story.title and string.format(L["news: %s"], story.title) or L[FLAG_WORDS.news]
+        end
+        for _, f in ipairs(x.flags) do if f ~= "news" then w[#w + 1] = L[FLAG_WORDS[f]] end end
         plain = L["falling for a reason"] .. ": " .. table.concat(w, ", ")
         short = w[1]
     elseif x.dip and #x.flags == 1 then

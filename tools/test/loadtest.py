@@ -4067,6 +4067,49 @@ end)
 
 -- (Update 131) Make gold's lanes: Crafts that pay (a ready cooldown first, on its character), Markets to watch (a
 -- group on the move, the study's buys), Levelers; Hold is gone
+-- (Update 144) the news guard and the dip that's over (Jay's freshness test, the Dec 9-11 replay)
+step("news guard and bounced dips", function()
+  local E, F = FT.Engine, FT.Feed
+  local saveRead, savePrice, saveFeed = F.Read, FT.Price, FT.FEED.intel
+  local id = 992001
+  local r = { usual = 1000, vwap = 800, swing = 0.2, thru = 0.7, salesx = 1 }
+  local seenAt, src = time() - 7200, "feed"
+  local nowP = 800
+  F.Read = function(i) return i == id and r or saveRead(i) end
+  FT.Price = function(i) if i == id then return nowP, seenAt, src end return savePrice(i) end
+  local ok, err = pcall(function()
+    local function Call() E.Forget(); return E.Call(id) end
+    local c = Call()
+    assert(c.verdict == "BUY" and c.tag == "dip", "a clean dip: BUY (" .. c.verdict .. "/" .. c.tag .. ")")
+    -- a "down" story about it this week: a Trap, the story its reason
+    FT.FEED.intel = { v = 1, entries = { { id = "t-down", kind = "rule", lean = "down", strength = 3, src = "wowhead", title = "Crafting costs cut",
+      text = "A test story.", items = { id }, seen = date("%Y-%m-%d", time()), scope = "all", url = "https://www.wowhead.com/x" } } }
+    FT.Intel.Changed()
+    c = Call()
+    assert(c.verdict == "WAIT" and c.tag == "trap" and c.plain:find("Crafting costs cut", 1, true), "news down: a trap with the story (" .. tostring(c.plain) .. ")")
+    -- a story about something else, or one that says up: no guard
+    FT.FEED.intel.entries[1].lean = "up"; FT.Intel.Changed()
+    assert(Call().tag == "dip", "an up story isn't a guard")
+    FT.FEED.intel.entries[1].lean = "down"; FT.FEED.intel.entries[1].seen = date("%Y-%m-%d", time() - 10 * 86400); FT.Intel.Changed()
+    assert(Call().tag == "dip", "a story over a week old isn't")
+    FT.FEED.intel = saveFeed; FT.Intel.Changed()
+    -- the dip is over: a fresh live price back near the usual (newer than the hourly file, an hour old here)
+    local h = F.House()
+    local keepT = h.t
+    h.t = time() - 3600
+    seenAt, src, nowP = time() - 60, "peer", 970
+    c = Call()
+    assert(c.verdict == "HOLD" and c.tag == "bounced", "back at its usual live: no buy (" .. c.verdict .. "/" .. c.tag .. ")")
+    nowP = 900
+    assert(Call().tag == "dip", "still 10% under: still a dip")
+    nowP, seenAt = 970, time() - 3 * 3600
+    assert(Call().tag == "dip", "a live price 3 hours old doesn't end it")
+    h.t = keepT
+  end)
+  F.Read, FT.Price, FT.FEED.intel = saveRead, savePrice, saveFeed
+  FT.Intel.Changed(); E.Forget()
+  assert(ok, err)
+end)
 step("make gold lanes", function()
   local T, E, F, CR = FT.Tabs.signals, FT.Engine, FT.Feed, FT.Craft
   local keepReady = CR.ReadyCooldowns
@@ -4188,6 +4231,19 @@ step("update 132", function()
     if TT.rightNow and TT.rightNow:IsVisible() then
       TT.FillRightNow()
       assert(TT.rightNow.hero.chart.pts and #TT.rightNow.hero.chart.pts >= 2, "the hero chart has its line")
+      -- (Update 144) an hourly file over 70 minutes old: the line says a /reload brings the newest
+      do
+        local h = FT.Feed.House()
+        local keepT = h.t
+        h.t = time() - 600
+        TT.FillRightNow()
+        assert(not TT.rightNow.net:GetText():find("/reload", 1, true), "a fresh file: no note")
+        h.t = time() - 2 * 3600
+        TT.FillRightNow()
+        assert(TT.rightNow.net:GetText():find("/reload for the newest hourly prices", 1, true), "an old file: the note")
+        h.t = keepT
+        TT.FillRightNow()
+      end
       assert(TT.rightNow.side.rows[1]:IsShown(), "the group is listed")
       -- (Update 135, Jay: "1 month is kind of pointless") 1D and 1W only; the big three first, always
       assert(#TT.rightNow.hero.ranges == 2, "1D and 1W")

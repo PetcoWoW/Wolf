@@ -536,6 +536,11 @@ function T.FillRightNow()
     local bits = {}
     if onChan then bits[#bits + 1] = n == 1 and L["you're the first Wolf on your server this hour"] or string.format(L["%d Wolfs on your server"], n) end
     if t then bits[#bits + 1] = string.format(L["prices %s"], FT.Ago(t)) end
+    -- (Update 144, Jay: "a big part of the whole Wolf thing was to keep the prices fresh") the hourly file is only read
+    -- at login or a /reload: once it's over 70 minutes old a newer one is waiting (the companion and the Den both
+    -- bring one an hour), so the line says so - quietly, no chat, no pop-up
+    local h = FT.Feed and FT.Feed.House and FT.Feed.House()
+    if h and h.t and h.t > 0 and time() - h.t > 70 * 60 then bits[#bits + 1] = L["/reload for the newest hourly prices"] end
     box.net:SetText(table.concat(bits, "  ·  "))
     UI.SetTexColor(box.netDot, onChan and "up" or "dim", 1)
     box.netDot:SetShown(#bits > 0)
