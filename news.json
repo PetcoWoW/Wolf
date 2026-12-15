@@ -27,6 +27,42 @@
    "groups": []
   },
   {
+   "id": "wh-384244",
+   "kind": "rule",
+   "text": "Ice Bear Claims World First 22/22 Raid Tier Completion in WoW: Forever",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384244/ice-bear-claims-world-first-22-22-raid-tier-completion-in-wow-forever",
+   "seen": "2026-12-15",
+   "at": 1797360675,
+   "strength": 1,
+   "scope": "all",
+   "groups": []
+  },
+  {
+   "id": "wh-384243",
+   "kind": "rule",
+   "text": "Final Boss Nerfed - Barrow Deeps and Hyjal Summit Raid Nerfs in WoW: Forever",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384243/the-wild-king-nerfed-barrow-deeps-and-hyjal-summit-raid-nerfs-in-wow-forever",
+   "seen": "2026-12-15",
+   "at": 1797360328,
+   "strength": 2,
+   "scope": "all",
+   "groups": []
+  },
+  {
+   "id": "wh-384242",
+   "kind": "rule",
+   "text": "Backpedal as Fast as a Mount with New Trinket - Initial Items from Final Bosses of Barrow Deeps Raid",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384242/backpedal-as-fast-as-a-mount-with-new-trinket-initial-look-at-items-from-final",
+   "seen": "2026-12-15",
+   "at": 1797357595,
+   "strength": 1,
+   "scope": "all",
+   "groups": []
+  },
+  {
    "id": "wh-384226",
    "kind": "rule",
    "text": "Over 350 Items Buffed from Raids and End-Game in WoW: Forever",
