@@ -11,7 +11,8 @@
    "at": 1797293672,
    "strength": 2,
    "scope": "all",
-   "groups": []
+   "groups": [],
+   "read": true
   },
   {
    "id": "wh-384230",
@@ -24,7 +25,8 @@
    "at": 1797297132,
    "strength": 2,
    "scope": "all",
-   "groups": []
+   "groups": [],
+   "read": true
   },
   {
    "id": "wh-384244",
@@ -36,7 +38,8 @@
    "at": 1797360675,
    "strength": 1,
    "scope": "all",
-   "groups": []
+   "groups": [],
+   "read": true
   },
   {
    "id": "wh-384243",
@@ -48,7 +51,8 @@
    "at": 1797360328,
    "strength": 2,
    "scope": "all",
-   "groups": []
+   "groups": [],
+   "read": true
   },
   {
    "id": "wh-384242",
@@ -60,7 +64,8 @@
    "at": 1797357595,
    "strength": 1,
    "scope": "all",
-   "groups": []
+   "groups": [],
+   "read": true
   },
   {
    "id": "wh-384226",
@@ -72,7 +77,8 @@
    "at": 1797282434,
    "strength": 2,
    "scope": "all",
-   "groups": []
+   "groups": [],
+   "read": true
   },
   {
    "id": "wh-384203",
