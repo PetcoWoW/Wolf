@@ -1,0 +1,263 @@
+-- Wolf: Invest's numbers (Update 135, Jay's signed pictures; this file was a spare). Invest took Make gold's place:
+-- Dips, Levelers, Raiders, Yours and Farm. One pass over everything the robot reads makes Dips' parts - how many items
+-- are under their normal price at once (a wide drop), the clean dips Wolf backs, the groups the news holds back, the
+-- early signs - and the weekday pattern Raiders draws. The pass is done a slice a frame (a few hundred items each), so
+-- opening Invest never stalls the game (the "script ran too long" of 132), and kept until new prices come.
+--
+-- The rules are the price study's (the wolf-market-read notes): a market dip is a trading price 15%+ under usual; a
+-- clean one has no trap flag; a group falling or piling up gets no buy calls; listings thinning at a steady price is a
+-- mild up sign (27% rose 5%+ against 16%). No price targets, no sell-by dates (Jay's invest rule).
+local _, FT = ...
+local L = FT.L
+
+local I = {}
+FT.Invest = I
+
+local DIP = 0.85          -- a market dip: trading 15%+ under its usual
+local WIDE = 100          -- this many items in a dip at once: the market moving, not bargains
+local BUSY = 100          -- a clean buy sells over this many a day (the signed picture)
+local AGREE = 0.10        -- the cheapest listing within 10% of the trading price: it agrees
+local THIN, STEADY = 0.70, 0.03 -- listings down 30%+ on the day while the price holds (within 3% of the day before)
+local SLICE = 250         -- items a frame
+local STORY_DAYS = 7
+
+-- the stories this week that touched a group Wolf reads: { e, seen, groups = { key... } }
+function I.Stories()
+    local I_ = FT.Intel
+    if not (I_ and I_.On and I_.On("intel") and I_.Entries) then return {} end
+    local today, out = FT.Day(), {}
+    for _, e in ipairs(I_.Entries()) do
+        local seen = I_.DayOf and I_.DayOf(e.seen)
+        if type(e.groups) == "table" and #e.groups > 0 and seen and seen >= today - STORY_DAYS and not e.shift then
+            out[#out + 1] = { e = e, seen = seen, groups = e.groups }
+        end
+    end
+    table.sort(out, function(a, b) return (a.seen or 0) > (b.seen or 0) end)
+    return out
+end
+
+-- the groups held back: a group a story touched that is still falling or piling up (a group comes off once its price
+-- stops falling for 6 hours - the engine calls it settling - and its items get calls again at the new normal)
+function I.Held()
+    local E = FT.Engine
+    local out, seen = {}, {}
+    if not (E and E.GroupOf) then return out end
+    for _, st in ipairs(I.Stories()) do
+        for _, g in ipairs(st.groups) do
+            local s = E.GroupOf(g)
+            if not seen[g] and s and (s.state == "falling" or s.state == "watching") then
+                seen[g] = true
+                out[#out + 1] = { key = g, name = s.name, state = s.state, story = st }
+            end
+        end
+    end
+    return out, seen
+end
+
+-- an item's tag, as Invest shows it (one engine, one set of words): BUY (a buy the study backs), HELD (its group fell
+-- with the news: waiting for it to settle), RISKY (a dip with one warning sign), FALLING (falling for a reason), NORMAL
+function I.Tag(c)
+    if not c then return "NORMAL" end
+    if c.verdict == "BUY" then return "BUY" end
+    local tag = c.tag or ""
+    if tag:find("^group_") then return "HELD" end
+    if tag == "risky" then return "RISKY" end
+    if c.verdict == "WAIT" then return "FALLING" end
+    return "NORMAL"
+end
+I.TAG_COLOR = { BUY = "up", HELD = "orange", RISKY = "accent", FALLING = "down", NORMAL = "dim", SIGN = "blue" }
+
+-- an item's tag in a line: what it means for this item
+function I.Why(c, tag)
+    local E = FT.Engine
+    if tag == "BUY" then
+        if c and c.tag == "snipe" then return L["a lone cheap listing: the rest trade at its normal price"] end
+        return L["selling normally: dips like this bounce 7 times in 10"]
+    end
+    if tag == "HELD" then
+        local g = c and c.group
+        return string.format(L["fell with %s after the news"], (g and g.name) or L["its group"])
+    end
+    local f = c and c.flags and c.flags[1]
+    local words = f and E and E.FLAG_WORDS and E.FLAG_WORDS[f]
+    if tag == "RISKY" then return words and L[words] or L["a dip with one warning sign"] end
+    if tag == "FALLING" then return words and (L["falling for a reason: "] .. L[words]) or L["falling for a reason"] end
+    return L["at its normal price"]
+end
+
+---------------------------------------------------------------------------
+-- The pass: every item the robot reads, a slice a frame
+---------------------------------------------------------------------------
+local result, stamp, running, waiting = nil, nil, false, {}
+
+local function Stamp()
+    local F = FT.Feed
+    local h = F and F.House and F.House()
+    return tostring(h and h.t or 0) .. ":" .. tostring(FT.house or "")
+end
+
+local function Finish(acc)
+    table.sort(acc.buys, function(a, b) return a.dev < b.dev end)
+    table.sort(acc.signs, function(a, b) return a.l24 < b.l24 end)
+    acc.wide = acc.dips >= WIDE
+    acc.at = time()
+    result, running = acc, false
+    local cbs = waiting
+    waiting = {}
+    for _, fn in ipairs(cbs) do pcall(fn, acc) end
+    FT.Fire("FT_INVEST_READY")
+end
+
+local function Run()
+    local F, E = FT.Feed, FT.Engine
+    if not (F and F.ReadIDs and F.Read and E and E.Call) then running = false return end
+    local ids = {}
+    for id in pairs(F.ReadIDs() or {}) do ids[#ids + 1] = id end
+    table.sort(ids)
+    local _, heldSet = I.Held()
+    local acc = { dips = 0, read = #ids, buys = {}, signs = {}, heldCount = {}, stamp = Stamp() }
+    local i = 0
+    local function Step()
+        local stop = math.min(#ids, i + SLICE)
+        for k = i + 1, stop do
+            local id = ids[k]
+            local r = F.Read(id)
+            if r and r.usual and r.usual > 0 then
+                if r.vwap and r.vwap <= r.usual * DIP then
+                    acc.dips = acc.dips + 1
+                    local g = E.Group and E.Group(id)
+                    if g and heldSet[g] then acc.heldCount[g] = (acc.heldCount[g] or 0) + 1 end
+                    local c = E.Call(id)
+                    -- a clean dip: fell on its own (no flag), busy, and the cheapest listing agrees with the trading price
+                    if c and c.verdict == "BUY" and c.tag == "dip" then
+                        local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
+                        local perDay = (rate and rate.perDay) or (c.market and c.market.perDay) or 0
+                        local now = FT.Price(id)
+                        if perDay > BUSY and now and math.abs(now / r.vwap - 1) <= AGREE then
+                            acc.buys[#acc.buys + 1] = { id = id, now = r.vwap, low = now, usual = r.usual, dev = r.vwap / r.usual - 1, perDay = perDay, c = c }
+                        end
+                    end
+                end
+                if r.l24 and r.l24 <= THIN and r.p24 and math.abs(r.p24 - 1) <= STEADY then
+                    acc.signs[#acc.signs + 1] = { id = id, l24 = r.l24 }
+                end
+            end
+        end
+        i = stop
+        if i < #ids then C_Timer.After(0, Step) else Finish(acc) end
+    end
+    Step()
+end
+
+-- the pass's result (nil while it runs; fn is called when a pass it waited for is done - not when the result is
+-- already there, so a page can ask from its own fill). New prices: worked out again.
+function I.Scan(fn)
+    local s = Stamp()
+    if result and stamp == s then return result end
+    if fn then waiting[#waiting + 1] = fn end
+    if not running then
+        running, stamp = true, s
+        C_Timer.After(0, Run)
+    end
+    return nil
+end
+FT.On("FT_GROUPS_CHANGED", function() stamp = nil end)
+
+---------------------------------------------------------------------------
+-- Raiders: what raiders buy, and when
+---------------------------------------------------------------------------
+-- the consumables (Wolf's raid list) and their materials; kind: flask / elixir / potion / food / mats
+local KIND_OF = { [3] = "flask", [2] = "elixir", [1] = "potion", [5] = "food" }
+function I.RaidRows()
+    local Fu, E = FT.Futures, FT.Engine
+    local out, seen = {}, {}
+    local function Add(id, kind)
+        if not id or seen[id] then return end
+        seen[id] = true
+        local c = E and E.Call and E.Call(id)
+        local s = FT.An and FT.An.Stats(id)
+        -- the trading price the call was made on (the cheapest listing can sit above it), else today's
+        local now = (c and c.market and (c.market.vwap or c.market.now)) or FT.Price(id)
+        local normal = c and c.market and c.market.normal or (s and (s.fair or s.avg))
+        if not (now and normal and normal > 0) then return end
+        local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
+        local tag = I.Tag(c)
+        out[#out + 1] = { id = id, kind = kind, c = c, tag = tag, why = I.Why(c, tag), now = now, normal = normal,
+            dev = now / normal - 1, perDay = rate and rate.perDay or (c and c.market and c.market.perDay) or 0 }
+    end
+    for _, x in ipairs(Fu and Fu.Consumables and Fu.Consumables() or {}) do
+        local g = E and E.Group and E.Group(x.id)
+        local kind = g and math.floor(g / 100) == 0 and KIND_OF[g % 100] or "potion"
+        Add(x.id, kind)
+    end
+    local ok, mats = pcall(function() return Fu and Fu.Materials and Fu.Materials(40) end)
+    for _, m in ipairs(ok and mats or {}) do Add(m.id, "mats") end
+    -- what to act on first: held, falling, risky, buys; then the busiest
+    local rank = { HELD = 1, FALLING = 2, RISKY = 3, BUY = 0, NORMAL = 4 }
+    table.sort(out, function(a, b)
+        if rank[a.tag] ~= rank[b.tag] then return rank[a.tag] < rank[b.tag] end
+        return a.perDay > b.perDay
+    end)
+    return out
+end
+
+-- when raiders buy: the raid consumables' sales by weekday against their week's average, from the price file's daily
+-- sales (two weeks of this auction house). { [1..7] = share (1 = average), Monday first }, days counted; nil: too few
+local week, weekAt
+function I.Weekdays()
+    local s = Stamp()
+    if week and weekAt == s then return week.share, week.days end
+    local F, Fu = FT.Feed, FT.Futures
+    if not (F and F.SoldDays and Fu and Fu.Consumables) then return nil end
+    local byDay = {}
+    for _, x in ipairs(Fu.Consumables()) do
+        for rd, v in pairs(F.SoldDays(x.id) or {}) do byDay[rd] = (byDay[rd] or 0) + v end
+    end
+    -- whole weeks only, so each weekday counts the same number of times
+    local days = {}
+    for rd in pairs(byDay) do days[#days + 1] = rd end
+    table.sort(days)
+    local n = #days - (#days % 7)
+    if n < 7 then week, weekAt = { share = nil, days = 0 }, s return nil end
+    local sum, cnt = {}, {}
+    local total = 0
+    for k = #days - n + 1, #days do
+        local rd = days[k]
+        local wd = tonumber(date("!%w", rd * 86400 + 43200)) -- 0 = Sunday
+        local i = wd == 0 and 7 or wd
+        sum[i] = (sum[i] or 0) + byDay[rd]
+        cnt[i] = (cnt[i] or 0) + 1
+        total = total + byDay[rd]
+    end
+    local avg = total / n
+    local share = {}
+    for i = 1, 7 do share[i] = (cnt[i] and avg > 0) and (sum[i] / cnt[i]) / avg or nil end
+    week, weekAt = { share = share, days = n }, s
+    return share, n
+end
+
+---------------------------------------------------------------------------
+-- Yours: what you hold, with the market's call on each
+---------------------------------------------------------------------------
+function I.Holdings()
+    local P, E = FT.Port, FT.Engine
+    local out, total, falling = {}, 0, 0
+    for id, h in pairs(P and P.Holdings and P.Holdings() or {}) do
+        local n = h.total or 0
+        local each = n > 0 and P.UnitValue and P.UnitValue(id)
+        if each and each > 0 then
+            local c = E and E.Call and E.Call(id)
+            local tag = I.Tag(c)
+            local worth = each * n
+            total = total + worth
+            if tag == "FALLING" or tag == "HELD" then falling = falling + 1 end
+            out[#out + 1] = { id = id, n = n, worth = worth, c = c, tag = tag, say = tag ~= "NORMAL" }
+        end
+    end
+    local rank = { FALLING = 1, HELD = 1, RISKY = 2, BUY = 3, NORMAL = 9 }
+    table.sort(out, function(a, b)
+        if rank[a.tag] ~= rank[b.tag] then return rank[a.tag] < rank[b.tag] end
+        return a.worth > b.worth
+    end)
+    return out, total, falling
+end

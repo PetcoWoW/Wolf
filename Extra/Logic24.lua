@@ -21,6 +21,29 @@ local THIN, STEADY = 0.70, 0.03 -- listings down 30%+ on the day while the price
 local SLICE = 250         -- items a frame
 local STORY_DAYS = 7
 
+-- (Update 144, Jay: "even if we get Intel, I don't really see the add-on dynamically changing anything") a story
+-- that names items but no groups (the Intel writer's: it names items, the news watcher names groups) touches the
+-- groups of its materials and consumables - the game's own class*100+subclass for each item, the engine's groups.
+-- Today's news tile ties any story to its groups; holding buys back, a story that says its items go up doesn't
+-- explain a fall, so it holds nothing (I.Stories leaves those out).
+local storyGroups = setmetatable({}, { __mode = "k" })
+local function GroupsOf(e)
+    if type(e.groups) == "table" and #e.groups > 0 then return e.groups end
+    if storyGroups[e] ~= nil then return storyGroups[e] or nil end
+    local E = FT.Engine
+    local out, seen = {}, {}
+    if type(e.items) == "table" and E and E.Group then
+        for _, id in ipairs(e.items) do
+            local g = E.Group(id)
+            local cls = g and math.floor(g / 100)
+            if g and (cls == 0 or cls == 7) and not seen[g] and #out < 8 then seen[g] = true; out[#out + 1] = g end
+        end
+    end
+    storyGroups[e] = #out > 0 and out or false
+    return #out > 0 and out or nil
+end
+I.GroupsOf = GroupsOf
+
 -- the stories this week that touched a group Wolf reads: { e, seen, groups = { key... } }
 function I.Stories()
     local I_ = FT.Intel
@@ -28,8 +51,9 @@ function I.Stories()
     local today, out = FT.Day(), {}
     for _, e in ipairs(I_.Entries()) do
         local seen = I_.DayOf and I_.DayOf(e.seen)
-        if type(e.groups) == "table" and #e.groups > 0 and seen and seen >= today - STORY_DAYS and not e.shift then
-            out[#out + 1] = { e = e, seen = seen, groups = e.groups }
+        local groups = (type(e.groups) == "table" and #e.groups > 0) and e.groups or (e.lean ~= "up" and GroupsOf(e))
+        if groups and seen and seen >= today - STORY_DAYS and not e.shift then
+            out[#out + 1] = { e = e, seen = seen, groups = groups }
         end
     end
     table.sort(out, function(a, b) return (a.seen or 0) > (b.seen or 0) end)

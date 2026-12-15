@@ -9259,6 +9259,27 @@ step("v0.51", function()
         local mv = { key = 709, name = "Herb", state = "falling", change = -0.18 }
         FT.Engine.Movers = function() return { mv } end
         do
+          -- (Update 144) a story that names items and no groups: its items' groups (13926 Golden Pearl: the game's own)
+          do
+            local g = FT.Engine.Group(13926)
+            local keepKey = mv.key
+            mv.key = g
+            assert(g and FT.Invest.GroupsOf(FT.FEED.intel.entries[1])[1] == g, "a story's groups from its items")
+            assert(Ours(), "its items' group moved: it's news, with no groups of its own")
+            local held = false
+            local keepGroupOf = FT.Engine.GroupOf
+            FT.Engine.GroupOf = function(k) return k == g and { name = "Test", state = "falling" } or nil end
+            for _, h in ipairs(FT.Invest.Held()) do if h.key == g then held = true end end
+            assert(held, "and buys in its falling group are held back for it")
+            FT.FEED.intel.entries[1].lean = "up"
+            FT.Intel.Changed()
+            held = false
+            for _, h in ipairs(FT.Invest.Held()) do if h.story.e.id == "t-news" then held = true end end
+            assert(not held, "a story that says up holds nothing back")
+            FT.FEED.intel.entries[1].lean = "down"
+            FT.Engine.GroupOf = keepGroupOf
+            mv.key = keepKey
+          end
           FT.FEED.intel.entries[1].groups = { mv.key }
           FT.Intel.Changed()
           TT.newsLead, TT.newsOpen = FT.FEED.intel.entries[1], nil

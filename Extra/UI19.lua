@@ -819,7 +819,9 @@ function T.BigStories()
     local out = {}
     for _, x in ipairs(T.NewsRows and T.NewsRows(7) or {}) do
         local moved, most = {}, 0
-        for _, gk in ipairs(type(x.e.groups) == "table" and x.e.groups or {}) do
+        -- (Update 144) a story naming items, not groups (the Intel writer's): its items' groups
+        local gs = FT.Invest and FT.Invest.GroupsOf and FT.Invest.GroupsOf(x.e) or (type(x.e.groups) == "table" and x.e.groups)
+        for _, gk in ipairs(gs or {}) do
             local m = byKey[gk]
             if m and m.change then moved[#moved + 1] = m; most = math.max(most, math.abs((T.DayOf(m.key)) or m.change)) end
         end
