@@ -68,6 +68,19 @@
    "read": true
   },
   {
+   "id": "wh-384168",
+   "kind": "rule",
+   "text": "How to Open the Locked Doors in Barrow Deeps to Fight Final Raid Bosses",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384168/how-to-open-the-locked-doors-in-barrow-deeps-to-fight-final-raid-bosses",
+   "seen": "2026-12-15",
+   "at": 1797367300,
+   "strength": 1,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384226",
    "kind": "rule",
    "text": "Over 350 Items Buffed from Raids and End-Game in WoW: Forever",
@@ -90,7 +103,8 @@
    "strength": 2,
    "scope": "all",
    "groups": [],
-   "at": 1797042240
+   "at": 1797042240,
+   "read": true
   },
   {
    "id": "wh-384202",
@@ -102,7 +116,8 @@
    "strength": 1,
    "scope": "all",
    "groups": [],
-   "at": 1797039445
+   "at": 1797039445,
+   "read": true
   },
   {
    "id": "wh-384200",
@@ -119,7 +134,8 @@
     2,
     3
    ],
-   "at": 1797027394
+   "at": 1797027394,
+   "read": true
   },
   {
    "id": "wh-384199",
@@ -135,7 +151,8 @@
     2,
     3
    ],
-   "at": 1797022852
+   "at": 1797022852,
+   "read": true
   },
   {
    "id": "wh-384192",
@@ -147,7 +164,8 @@
    "strength": 2,
    "scope": "all",
    "groups": [],
-   "at": 1796955390
+   "at": 1796955390,
+   "read": true
   },
   {
    "id": "wh-384190",
