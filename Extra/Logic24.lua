@@ -116,12 +116,55 @@ local result, stamp, running, waiting = nil, nil, false, {}
 
 local function Stamp()
     local F = FT.Feed
-    local h = F and F.House and F.House()
-    return tostring(h and h.t or 0) .. ":" .. tostring(FT.house or "")
+    local t = F and F.ReadT and F.ReadT() or 0
+    return tostring(t) .. ":" .. tostring(FT.house or "")
 end
+
+-- (Update 145, Jay's pick F2) when a newer read comes over the Wolf network: the buys it added are marked NEW for an
+-- hour (a thin gold edge on the row), and a buy it ended stays once, dimmed - "the dip is over · was a buy at 1:05" -
+-- then goes. Only when there was a list before to compare with.
+local FRESH_FOR = 3600
+local fresh = nil -- { t, at, was = { id = row }, wasT, new = { id = true }, ended = { row... }, endedShown }
+local Fresh = {}
+FT.Fresh = Fresh
+function Fresh.Before()
+    if not result then return nil end
+    local was = {}
+    for _, x in ipairs(result.buys) do was[x.id] = x end
+    local F = FT.Feed
+    return { was = was, wasT = F and F.ReadT and F.ReadT() or nil }
+end
+function Fresh.After(before, t)
+    if not before then fresh = nil return end
+    fresh = { t = t, at = time(), was = before.was, wasT = before.wasT }
+    stamp = nil
+end
+function Fresh.State() return fresh end
+function I.FreshNew(id)
+    return fresh and fresh.new and fresh.new[id] and time() - fresh.at < FRESH_FOR or false
+end
+-- the buys the new read ended, once: the page that shows them says so (Seen), and the next fill drops them
+function I.FreshEnded()
+    if not (fresh and fresh.ended) or fresh.endedShown then return {} end
+    return fresh.ended
+end
+function I.FreshSeen() if fresh and fresh.ended then fresh.endedShown = true end end
 
 local function Finish(acc)
     table.sort(acc.buys, function(a, b) return a.dev < b.dev end)
+    -- (Update 145) the first list after a newer read: what it added and what it ended
+    if fresh and not fresh.new and fresh.t == (FT.Feed.ReadT and FT.Feed.ReadT()) then
+        fresh.new, fresh.ended = {}, {}
+        local now = {}
+        for _, x in ipairs(acc.buys) do
+            now[x.id] = true
+            if not fresh.was[x.id] then fresh.new[x.id] = true end
+        end
+        for id, x in pairs(fresh.was) do
+            if not now[id] then fresh.ended[#fresh.ended + 1] = { id = id, now = x.now, usual = x.usual, dev = x.dev, perDay = x.perDay, over = true, wasT = fresh.wasT } end
+        end
+        table.sort(fresh.ended, function(a, b) return a.id < b.id end)
+    end
     table.sort(acc.signs, function(a, b) return a.l24 < b.l24 end)
     acc.wide = acc.dips >= WIDE
     acc.at = time()

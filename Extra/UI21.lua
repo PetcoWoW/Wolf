@@ -139,16 +139,43 @@ local function BuildDips(p)
             row.line = UI.HLine(row, "line", 0.6)
             row.line:SetPoint("TOPLEFT", 0, 0)
             row.line:SetPoint("TOPRIGHT", 0, 0)
+            -- (Update 145, F2) a buy the newest read added: a thin gold edge and NEW after its name
+            row.edge = row:CreateTexture(nil, "ARTWORK")
+            row.edge:SetPoint("TOPLEFT", -8, -2)
+            row.edge:SetPoint("BOTTOMLEFT", -8, 2)
+            row.edge:SetWidth(3)
+            UI.SetTexColor(row.edge, "accent", 1)
+            row.new = Chip(row, 34, 14)
+            row.new:Set("NEW", "accent")
         end,
         update = function(row, x)
-            row.tag:Set("BUY")
             row.icon:SetItem(x.id)
             UI.FitBits(row.name, FT.Name(x.id) or FT.ItemText(x.id, 40))   -- (a long name ends in "..." at any text size)
-            row.why:SetText(I.Why(x.c, "BUY"))
-            row.price:SetText(Money(x.now) .. "  " .. FT.C("up", Pct(x.dev)))
             row.normal:SetText(L["normal"] .. " " .. Money(x.usual))
-            row.perDay:SetText(FT.Num(math.floor(x.perDay + 0.5)))
-            row.buy:For(x.id, x.now)
+            row.perDay:SetText(FT.Num(math.floor((x.perDay or 0) + 0.5)))
+            if x.over then
+                -- (Update 145, F2) a buy the newest read ended: once, dimmed, then it goes
+                row.tag:Set("OVER", "dim")
+                local was = x.wasT and FT.Tabs.today and FT.Tabs.today.Clock and FT.Tabs.today.Clock(x.wasT)
+                row.why:SetText(L["the dip is over: back at its usual price"] .. (was and FT.C("dim", "  ·  " .. string.format(L["was a buy at %s"], was)) or ""))
+                row.price:SetText(FT.C("dim", Money(x.usual)))
+                row.buy:Hide()
+                row:SetAlpha(0.55)
+            else
+                row.tag:Set("BUY")
+                row.why:SetText(I.Why(x.c, "BUY"))
+                row.price:SetText(Money(x.now) .. "  " .. FT.C("up", Pct(x.dev)))
+                row.buy:Show()
+                row.buy:For(x.id, x.now)
+                row:SetAlpha(1)
+            end
+            local new = not x.over and I.FreshNew and I.FreshNew(x.id)
+            row.edge:SetShown(new and true or false)
+            row.new:SetShown(new and true or false)
+            if new then
+                row.new:ClearAllPoints()
+                row.new:SetPoint("LEFT", row.name, "LEFT", math.min(row.name:GetStringWidth(), row.name:GetWidth()) + 8, 0)
+            end
         end,
         onClick = function(x) if x and x.id then FT.PeekItem(x.id) end end,
         onEnter = function(row, x) if x and x.id then UI.TipItem(row, x.id) end end,
@@ -246,7 +273,16 @@ local function FillDips(f)
     if acc then
         left.title:SetText(L["BUYS WOLF BACKS"] .. FT.C("dim", "  ·  " .. #acc.buys))
         left.list:SetEmptyText(L["No clean dip right now: nothing fell on its own while selling over 100 a day with its cheapest listing agreeing."])
-        left.list:SetItems(acc.buys, true)
+        -- (Update 145, F2) the buys the newest read ended follow, once
+        local ended = I.FreshEnded and I.FreshEnded() or {}
+        local rows = acc.buys
+        if #ended > 0 then
+            rows = {}
+            for _, x in ipairs(acc.buys) do rows[#rows + 1] = x end
+            for _, x in ipairs(ended) do rows[#rows + 1] = x end
+            if f:IsVisible() and I.FreshSeen then I.FreshSeen() end
+        end
+        left.list:SetItems(rows, true)
     else
         left.title:SetText(L["BUYS WOLF BACKS"])
         left.list:SetEmptyText(L["Reading the market..."])
@@ -1617,6 +1653,7 @@ function I.Build(p)
     view:HookScript("OnShow", function() if I.lane then I.Show(I.lane) end end)
     view:HookScript("OnHide", function() view.hint:Hide() end)
     FT.On("FT_INVEST_READY", function() if view:IsVisible() and I.lane == "dips" then FILL.dips() end end)
+    FT.On("FT_READ_CHANGED", function() if view:IsVisible() and I.lane == "dips" then FT.Debounce("investFill", 1, FILL.dips) end end)
     FT.On("FT_HOT_READY", function() if view:IsVisible() and I.lane == "farm" then I.FillFarm() end end)
     FT.On("FT_PRICES_CHANGED", function() if view:IsVisible() and I.lane == "farm" then FT.Debounce("investFarm", 1, I.FillFarm) end end)
     FT.On("FT_WATCH_CHANGED", function() if view:IsVisible() and I.lane == "yours" then FT.Debounce("investYours", 0.2, I.FillYours) end end)

@@ -646,6 +646,158 @@ local function OnVendor(sender, side, a, npc, zone, b, lim)
 end
 
 ---------------------------------------------------------------------------
+-- R: the newest hourly read, Wolf to Wolf (Update 145, Jay's pick F2: "keep the prices fresh, and the add-on ever
+-- changing with the prices"). The price file comes in at login or a /reload, so a Wolf playing for hours made its
+-- calls from an old read. Now a Wolf that has a newer read says so (H: its time and fingerprint, one short message);
+-- a Wolf behind asks (Q) once two Wolfs have said the same read; one Wolf that has it sends it (D, in pieces: the
+-- items in a dip and every group's state, about 16 KB, a piece a second or so); the Wolf that asked puts it
+-- together, checks it against the fingerprint the two said, and goes by it (Sources\Feed.lua, F.Overlay) - then it
+-- has the read too, and answers the next one who asks. Never in chat; waits in fights and instances like the rest.
+---------------------------------------------------------------------------
+local R_PIECE = 180            -- characters of the read in a message
+local R_MAX_PIECES = 200       -- a read of more pieces than this isn't one
+local R_SAY_EVERY = 20 * 60    -- say what read we have, at most this often (and when it changes)
+local R_ASK_GAP = 5 * 60       -- ask for the same read at most this often
+local R_SENT_GAP = 10 * 60     -- a read someone sent in the last 10 minutes isn't sent again for a while
+local R_KEEP = 15 * 60         -- pieces of a read not finished in 15 minutes are let go
+local R_AGREE = 2              -- Wolfs that must say the same read before it's used
+local rHeard = {}              -- "t:sig" -> { t, sig, who = { name = true }, n }
+local rParts = {}              -- "t:sig" -> { n, got, parts = {}, at }
+local rAsked, rSent, rWait = {}, {}, {}
+local rSaidAt, rSaidKey = 0, nil
+N.read = { heard = rHeard, parts = rParts }
+
+local function RKey(t, sig) return tostring(t) .. ":" .. tostring(sig) end
+-- the read we have and can send: this file's (once packed) or the newer one we were sent
+local function OurRead()
+    local F = FT.Feed
+    local o = F and F.Overlay and F.Overlay()
+    if o then return o.t, o.sig, o.payload end
+    local h = F and F.House and F.House()
+    if not h then return nil end
+    local payload, sig = F.ReadPayload()
+    if payload then return h.t, sig, payload end
+    return nil
+end
+N.OurRead = OurRead
+
+local function SayRead(force)
+    local t, sig = OurRead()
+    if not (t and sig) or #Channels() == 0 then return end
+    local key = RKey(t, sig)
+    if not force and key == rSaidKey and time() - rSaidAt < R_SAY_EVERY then return end
+    rSaidKey, rSaidAt = key, time()
+    Push("R", PROTO, FT.houseKey or "?", "H", Enc(t), sig)
+end
+N.SayRead = SayRead
+
+local function SendRead(t, sig)
+    local ot, osig, payload = OurRead()
+    if ot ~= t or osig ~= sig or not payload then return end
+    local key = RKey(t, sig)
+    if rSent[key] and time() - rSent[key] < R_SENT_GAP then return end
+    rSent[key] = time()
+    local n = math.ceil(#payload / R_PIECE)
+    if n > R_MAX_PIECES then return end
+    for i = 1, n do
+        Push("R", PROTO, FT.houseKey or "?", "D", Enc(t), sig, Enc(i), Enc(n), payload:sub((i - 1) * R_PIECE + 1, i * R_PIECE))
+    end
+end
+N.SendRead = SendRead
+
+local function Use(t, sig, payload, from)
+    local F = FT.Feed
+    if not (F and F.ReadFromPayload and F.Fingerprint) or F.Fingerprint(payload) ~= sig then return false end
+    local items, groups, n = F.ReadFromPayload(payload)
+    if not items then return false end
+    if (F.ReadT and F.ReadT() or 0) >= t then return false end
+    local was = FT.Fresh and FT.Fresh.Before and FT.Fresh.Before() or nil
+    F.SetOverlay({ t = t, sig = sig, items = items, groups = groups, payload = payload, from = Short(from), at = time(), n = n })
+    FT.Fire("FT_READ_CHANGED", t)
+    FT.Fire("FT_PRICES_CHANGED", "read")
+    if FT.Fresh and FT.Fresh.After then FT.Fresh.After(was, t) end
+    SayRead(true)
+    return true
+end
+N.UseRead = Use
+
+local function Agreed(key)
+    local h = rHeard[key]
+    return h and h.n >= R_AGREE
+end
+
+local function TryFinish(key, from)
+    local p = rParts[key]
+    if not (p and p.got == p.n and Agreed(key)) then return end
+    local payload = table.concat(p.parts)
+    rParts[key] = nil
+    Use(p.t, p.sig, payload, from)
+end
+
+local function OnRead(sender, side, what, tw, sig, a, b, piece)
+    if side ~= FT.houseKey or type(sig) ~= "string" or #sig < 2 or #sig > 16 then return end
+    local t = Dec(tw)
+    if not t or t <= 0 or t > time() + 900 then return end
+    local key = RKey(t, sig)
+    local readT = FT.Feed and FT.Feed.ReadT and FT.Feed.ReadT() or 0
+    if what == "H" then
+        local h = rHeard[key]
+        if not h then h = { t = t, sig = sig, who = {}, n = 0 }; rHeard[key] = h end
+        local who = Short(sender)
+        if not h.who[who] then h.who[who] = true; h.n = h.n + 1 end
+        -- newer than ours, said by two: ask (once in a while), unless it's on its way
+        if t > readT and Agreed(key) and not rParts[key] and (not rAsked[key] or time() - rAsked[key] >= R_ASK_GAP) then
+            rAsked[key] = time()
+            Push("R", PROTO, FT.houseKey or "?", "Q", Enc(t), sig)
+        end
+        TryFinish(key, sender)
+    elseif what == "Q" then
+        -- someone behind: one Wolf that has it sends it - each waits a few seconds, and whoever hears another start stays out
+        local ot, osig = OurRead()
+        if ot ~= t or osig ~= sig or rWait[key] then return end
+        if rSent[key] and time() - rSent[key] < R_SENT_GAP then return end
+        rWait[key] = true
+        C_Timer.After(3 + math.random() * 12, function()
+            rWait[key] = nil
+            if rSent[key] and time() - rSent[key] < R_SENT_GAP then return end
+            SendRead(t, sig)
+        end)
+    elseif what == "D" then
+        rSent[key] = rSent[key] or time() -- (someone is sending it: the others stay out)
+        if t <= readT then return end
+        local i, n = Dec(a), Dec(b)
+        if not (i and n and n >= 1 and n <= R_MAX_PIECES and i >= 1 and i <= n and type(piece) == "string") then return end
+        local p = rParts[key]
+        if not p then p = { t = t, sig = sig, n = n, got = 0, parts = {}, at = time() }; rParts[key] = p end
+        if p.n ~= n then return end
+        if not p.parts[i] then p.parts[i] = piece; p.got = p.got + 1 end
+        -- (the one sending it has it: that counts as one Wolf saying it)
+        local h = rHeard[key]
+        if not h then h = { t = t, sig = sig, who = {}, n = 0 }; rHeard[key] = h end
+        local who = Short(sender)
+        if not h.who[who] then h.who[who] = true; h.n = h.n + 1 end
+        TryFinish(key, sender)
+    end
+end
+N.OnRead = OnRead
+
+-- old pieces go; what we have is said now and then
+local function RTick()
+    local now = time()
+    for k, p in pairs(rParts) do if now - p.at > R_KEEP then rParts[k] = nil end end
+    for k, h in pairs(rHeard) do if now - h.t > 6 * 3600 then rHeard[k] = nil end end
+    SayRead(false)
+end
+N.RTick = RTick
+FT.On("FT_SCAN_DONE", function(mode)
+    if mode ~= "feed" then return end
+    -- this file packed in the background, then said (a minute after login: the channel has joined by then)
+    C_Timer.After(60, function()
+        if FT.Feed and FT.Feed.ReadPayload then FT.Feed.ReadPayload(function() SayRead(true) end) end
+    end)
+end)
+
+---------------------------------------------------------------------------
 -- Messages
 ---------------------------------------------------------------------------
 FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
@@ -665,6 +817,7 @@ FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     elseif kind == "V" then OnVendor(sender, a, b, c, d, e, select(8, strsplit("\t", text)))
     elseif kind == "U" then N.OnUsage(sender, a, b)
     elseif kind == "W" then OnNews(sender, a, b, c, d)
+    elseif kind == "R" then OnRead(sender, a, b, c, d, e, select(8, strsplit("\t", text)))
     end
 end)
 
@@ -781,4 +934,5 @@ FT.On("FT_READY", function()
     C_Timer.After(120, function() pcall(N.SendUsage) end)
     C_Timer.After(150, function() pcall(N.SendNews) end)
     FT.Ticker(FARM_EVERY, function() N.SendFarm(false); N.SendObjects(false) end)
+    FT.Ticker(60, function() if On() then pcall(RTick) end end)
 end)

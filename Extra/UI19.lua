@@ -540,7 +540,14 @@ function T.FillRightNow()
     -- at login or a /reload: once it's over 70 minutes old a newer one is waiting (the companion and the Den both
     -- bring one an hour), so the line says so - quietly, no chat, no pop-up
     local h = FT.Feed and FT.Feed.House and FT.Feed.House()
-    if h and h.t and h.t > 0 and time() - h.t > 70 * 60 then bits[#bits + 1] = L["/reload for the newest hourly prices"] end
+    local o = FT.Feed and FT.Feed.Overlay and FT.Feed.Overlay()
+    if o and time() - o.t <= 70 * 60 then
+        -- (Update 145, Jay's pick F2) a newer read came over the Wolf network: the calls are from it
+        local clock = T.Clock and T.Clock(o.t) or date("%H:%M", o.t)
+        bits[#bits + 1] = string.format(L["calls from the %s read"], clock)
+    elseif h and h.t and h.t > 0 and time() - (o and o.t or h.t) > 70 * 60 then
+        bits[#bits + 1] = L["/reload for the newest hourly prices"]
+    end
     box.net:SetText(table.concat(bits, "  ·  "))
     UI.SetTexColor(box.netDot, onChan and "up" or "dim", 1)
     box.netDot:SetShown(#bits > 0)
@@ -659,7 +666,7 @@ function T.FillPage()
     T.FillRightNow()
 end
 
-for _, ev in ipairs({ "FT_GROUPS_CHANGED", "FT_NET_CHANNEL", "FT_PRICES_CHANGED" }) do
+for _, ev in ipairs({ "FT_GROUPS_CHANGED", "FT_NET_CHANNEL", "FT_PRICES_CHANGED", "FT_READ_CHANGED" }) do
     FT.On(ev, function() FT.Debounce("todayRightNow", 2, function() if T.FillRightNow then T.FillRightNow() end end) end)
 end
 

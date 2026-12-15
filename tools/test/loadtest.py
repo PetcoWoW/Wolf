@@ -4067,6 +4067,104 @@ end)
 
 -- (Update 131) Make gold's lanes: Crafts that pay (a ready cooldown first, on its character), Markets to watch (a
 -- group on the move, the study's buys), Levelers; Hold is gone
+-- (Update 145, Jay's pick F2) the newest hourly read, passed Wolf to Wolf: said by two, asked for, sent in pieces,
+-- checked against its fingerprint, then the calls go by it; the buys it added are NEW, the ones it ended stay once
+step("fresh read over the network", function()
+  local F, N, E, I = FT.Feed, FT.Net, FT.Engine, FT.Invest
+  local saveHouse, saveIDs, saveSales, savePrice = F.House, F.ReadIDs, FT.Sales.Rate, FT.Price
+  local Enc = FT.Hist.Enc
+  -- a house of three items the robot read, at T0: A in a clean dip, B and C at their usual
+  local A, B, C = 993001, 993002, 993003
+  local T0 = math.floor(time()) - 2 * 3600
+  local function Rd(usual, vwap) return Enc(usual) .. "," .. Enc(200) .. "," .. Enc(vwap) .. "," .. Enc(700) .. "," .. Enc(1000) .. ",,,," end
+  local parts = { [A] = Rd(1000, 800), [B] = Rd(2000, 2000), [C] = Rd(500, 500) }
+  local text, raw = "", {}
+  for _, id in ipairs({ A, B, C }) do raw[id] = #text + 1; text = text .. parts[id] .. ";" end
+  local house = { t = T0, rdRaw = raw, text = { rd = text }, items = {}, raw = {} }
+  local ok, err = pcall(function()
+    F.House = function() return house end
+    F.ReadIDs = function() return raw end
+    FT.Sales.Rate = function(id) if parts[id] then return { perDay = 150 } end return saveSales(id) end
+    FT.Price = function(id) local r = parts[id] and F.Read(id); if r then return r.vwap, T0, "feed", 10 end return savePrice(id) end
+    E.Forget()
+    assert(E.Call(A).tag == "dip" and E.Call(B).tag == "fair", "before: A a dip, B at its usual")
+    -- Invest's list before the newer read (A a buy)
+    local function Scan()
+      local got
+      I.Scan(function(acc) got = acc end)
+      for _ = 1, 60 do if got then break end; mock.run(0.05, 0.01) end
+      return got or I.Scan()
+    end
+    local acc = Scan()
+    local hasA = false
+    for _, x in ipairs(acc.buys) do if x.id == A then hasA = true end end
+    assert(hasA, "A is a buy Wolf backs")
+    -- this file's read, packed as a Wolf passes it on: the items in a dip (A), in id order
+    local packed
+    F.ReadPayload(function(p, sg) packed = { p = p, sig = sg } end)
+    for _ = 1, 200 do if packed then break end; mock.run(0.05, 0.01) end
+    assert(packed and packed.p:find("^" .. Enc(A) .. "=") and not packed.p:find(Enc(B) .. "=", 1, true), "this file's read, packed: A's dip, not B")
+    assert(packed.sig == F.Fingerprint(packed.p), "with its fingerprint")
+    -- the read an hour later, as a Wolf with that file packs it: B in a dip now, A back at its usual
+    local T1 = T0 + 3600
+    local payload = Enc(B) .. "=" .. Enc(2000) .. "," .. Enc(200) .. "," .. Enc(1600) .. "," .. Enc(700) .. "," .. Enc(1000) .. "|"
+    local sig = F.Fingerprint(payload)
+    local keepKey = FT.houseKey
+    FT.houseKey = FT.houseKey or "Test-Alliance"
+    local side = FT.houseKey
+    local function Msg(from, ...) mock.fire("CHAT_MSG_ADDON", "WOLFNET1", table.concat({ "R", "1", side, ... }, "\t"), "CHANNEL", from .. "-Realm") end
+    local function Pieces(from, pay)
+      local n = math.ceil(#pay / 180)
+      for i = 1, n do Msg(from, "D", Enc(T1), sig, Enc(i), Enc(n), pay:sub((i - 1) * 180 + 1, i * 180)) end
+    end
+    -- one Wolf says it and sends it: not enough
+    Msg("Alpha", "H", Enc(T1), sig)
+    Pieces("Alpha", payload)
+    assert(not F.Overlay(), "one Wolf alone isn't enough")
+    -- a second says the same read: it's used
+    Msg("Bravo", "H", Enc(T1), sig)
+    local hk = N.read.heard[tostring(T1) .. ":" .. sig]
+    assert(F.Overlay() and F.Overlay().t == T1, "two Wolfs agree: the newer read is in (heard " .. tostring(hk and hk.n) .. ", on " .. tostring(FT.S.net) .. "/" .. tostring(FT.S.sharePrices) .. ")")
+    assert(F.ReadT() == T1, "the calls are from the newer read")
+    E.Forget()
+    assert(E.Call(B).tag == "dip", "B: a dip in the newer read (" .. E.Call(B).tag .. ")")
+    assert(E.Call(A).tag ~= "dip", "A: its dip is over in the newer read (" .. E.Call(A).tag .. ")")
+    -- F2: B is NEW on the buys, A stays once as over
+    acc = Scan()
+    assert(I.FreshNew(B), "B marked NEW")
+    local ended = I.FreshEnded()
+    assert(ended[1] and ended[1].id == A and ended[1].over, "A ended: shown once")
+    I.FreshSeen()
+    assert(#I.FreshEnded() == 0, "then it goes")
+    -- Today's line says which read
+    FT.Show("today")
+    local TT = FT.Tabs.today
+    TT.Refresh()
+    if TT.rightNow and TT.rightNow:IsVisible() then
+      TT.FillRightNow()
+      assert(TT.rightNow.net:GetText():find("calls from the", 1, true), "Today: calls from the newer read")
+    end
+    -- a wrong fingerprint, or an older read: nothing
+    local T2 = T1 + 3600
+    Msg("Alpha", "H", Enc(T2), "zzzz"); Msg("Bravo", "H", Enc(T2), "zzzz")
+    local n = 1
+    Msg("Alpha", "D", Enc(T2), "zzzz", Enc(1), Enc(n), payload)
+    assert(F.Overlay().t == T1, "a read that doesn't match its fingerprint isn't used")
+    -- we have it now: asked for it, we send it (after a few seconds), in pieces
+    local sent = N.queue and #N.queue or nil
+    Msg("Charlie", "Q", Enc(T1), sig)
+    mock.run(20, 0.5)
+    local ourT, ourSig, ourPay = N.OurRead()
+    assert(ourT == T1 and ourSig == sig and ourPay == payload, "we have the newer read to pass on")
+    -- a /reload into a file as new: the overlay steps aside
+    house.t = T1
+    assert(not F.Overlay(), "a file as new as the read: it's the file's again")
+    FT.houseKey = keepKey
+  end)
+  F.House, F.ReadIDs, FT.Sales.Rate, FT.Price = saveHouse, saveIDs, saveSales, savePrice
+  F.SetOverlay(nil); E.Forget()
+  assert(ok, err)
+end)
 -- (Update 144) the news guard and the dip that's over (Jay's freshness test, the Dec 9-11 replay)
 step("news guard and bounced dips", function()
   local E, F = FT.Engine, FT.Feed

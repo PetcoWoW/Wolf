@@ -368,13 +368,8 @@ end
 -- vwap, thru, salesx, p24, l24, p6, fell } - usual and vwap in copper, the rest as fractions (1 = its usual); a field
 -- the robot couldn't fill is nil. nil for an item it doesn't read (sells under 10 a day) or a feed from before.
 local READ_KEYS = { "usual", "swing", "vwap", "thru", "salesx", "p24", "l24", "p6", "fell" }
-function F.Read(itemID, house)
-    local h = F.House(house)
-    local at = h and h.rdRaw and h.rdRaw[itemID]
-    if not at then return nil end
-    local part = Piece(h.text.rd, at)
-    if not part then return nil end
-    local out, i = {}, 0
+local function ReadPart(part, out)
+    local i = 0
     for v in (part .. ","):gmatch("([^,]*),") do
         i = i + 1
         local k = READ_KEYS[i]
@@ -383,8 +378,122 @@ function F.Read(itemID, house)
         if n and i > 1 and k ~= "vwap" then n = n / 1000 end
         out[k] = n
     end
+    return out
+end
+
+---------------------------------------------------------------------------
+-- (Update 145, Jay's pick F2: calls from the newest read without a /reload) The robot's read of an hour later, passed
+-- Wolf to Wolf (Sources\Net.lua, "R"): the items in a dip then, with their numbers, and every group's state. While
+-- it's newer than this file's, it's the read: an item in it takes its numbers; an item this file has in a dip that the
+-- newer read doesn't is a dip no more (its trading price back at its usual); the groups are the newer read's.
+---------------------------------------------------------------------------
+local DIP_LINE = 0.85
+local overlay = nil -- { t, sig, items = { id = "part" }, groups = { g = "part" }, payload, from, at }
+function F.Overlay()
+    local o = overlay
+    if not o then return nil end
+    local h = F.House()
+    if not h or (h.t or 0) >= o.t then return nil end
+    return o
+end
+function F.SetOverlay(o) overlay = o end
+-- the read the calls are from: its time
+function F.ReadT()
+    local o = F.Overlay()
+    if o then return o.t end
+    local h = F.House()
+    return h and h.t or 0
+end
+
+local function BaseRead(itemID, house)
+    local h = F.House(house)
+    local at = h and h.rdRaw and h.rdRaw[itemID]
+    if not at then return nil end
+    local part = Piece(h.text.rd, at)
+    if not part then return nil end
+    local out = ReadPart(part, {})
     if not out.usual or out.usual <= 0 then return nil end
     return out
+end
+F.BaseRead = BaseRead
+
+function F.Read(itemID, house)
+    local out = BaseRead(itemID, house)
+    local o = (house == nil or house == FT.house) and F.Overlay()
+    if o and out then
+        local part = o.items[itemID]
+        if part then
+            ReadPart(part, out)
+        elseif out.vwap and out.vwap <= out.usual * DIP_LINE then
+            out.vwap = math.floor(out.usual + 0.5)
+        end
+    end
+    return out
+end
+
+-- what this file's read says, as Wolfs pass it on: the items in a dip (their first five numbers, as the file has
+-- them) and the groups (FT.Engine's read of this file), in id order, and its fingerprint. Built once a file, in the
+-- background; cb(payload, sig) when done.
+local function Fingerprint(text)
+    local hsh, n = 0, #text
+    for i = 1, n, 64 do
+        local bytes = { text:byte(i, math.min(n, i + 63)) }
+        for j = 1, #bytes do hsh = (hsh * 31 + bytes[j]) % 2147483629 end
+    end
+    return FT.Hist.Enc(hsh) .. FT.Hist.Enc(n)
+end
+F.Fingerprint = Fingerprint
+local built = nil -- { t, payload, sig }
+function F.ReadPayload(cb)
+    local h = F.House()
+    if not (h and h.rdRaw and h.text and h.text.rd) then return nil end
+    if built and built.t == h.t then if cb then cb(built.payload, built.sig) end return built.payload, built.sig end
+    local ids = {}
+    for id in pairs(h.rdRaw) do ids[#ids + 1] = id end
+    table.sort(ids)
+    local parts = {}
+    FT.Job("read:pack", #ids, function(k)
+        local id = ids[k]
+        local part = Piece(h.text.rd, h.rdRaw[id])
+        local r = part and ReadPart(part, {})
+        if r and r.usual and r.usual > 0 and r.vwap and r.vwap <= r.usual * DIP_LINE then
+            local five = part:match("^([^,]*,[^,]*,[^,]*,[^,]*,[^,]*)") or part
+            parts[#parts + 1] = FT.Hist.Enc(id) .. "=" .. five
+        end
+    end, function()
+        local gs = {}
+        local E = FT.Engine
+        local list = E and E.RobotGroups and E.RobotGroups() or {}
+        local keys = {}
+        for g in pairs(list) do keys[#keys + 1] = g end
+        table.sort(keys)
+        local function N(v) return v and FT.Hist.Enc(math.floor(v * 1000 + 0.5)) or "" end
+        for _, g in ipairs(keys) do
+            local x = list[g]
+            gs[#gs + 1] = FT.Hist.Enc(g) .. "=" .. (x.state or "quiet"):sub(1, 1) .. "," .. N(x.p24) .. "," .. N(x.l24) .. ","
+                .. N(x.day) .. "," .. N(x.p6) .. "," .. N(x.fell) .. "," .. (x.sample and FT.Hist.Enc(x.sample) or "")
+        end
+        local payload = table.concat(parts, ";") .. "|" .. table.concat(gs, ";")
+        built = { t = h.t, payload = payload, sig = Fingerprint(payload) }
+        if cb then cb(built.payload, built.sig) end
+    end)
+end
+
+-- a payload back to a read: nil when it isn't one
+function F.ReadFromPayload(payload)
+    if type(payload) ~= "string" then return nil end
+    local a, b = payload:match("^(.*)|(.*)$")
+    if not a then return nil end
+    local items, groups, n = {}, {}, 0
+    for k, v in a:gmatch("([%w]+)=([^;]*)") do
+        local id = FT.Hist.Dec(k)
+        if id and id > 0 then items[id] = v; n = n + 1 end
+    end
+    for k, v in b:gmatch("([%w]+)=([^;]*)") do
+        local g = FT.Hist.Dec(k)
+        if g then groups[g] = v end
+    end
+    return items, groups, n
 end
 -- every item the robot read, for walking a group (id -> true while iterating: pairs over the house's index)
 function F.ReadIDs(house)

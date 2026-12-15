@@ -78,18 +78,22 @@ end
 -- 4 Events: the group's state, from every item the robot read in it (cached until the feed changes)
 ---------------------------------------------------------------------------
 local groups, groupsAt = {}, nil
-local function GroupStates()
+local base, baseAt = {}, nil
+-- (Update 145) this file's own read of the groups (what a Wolf passes on), and the read Wolf goes by: a newer one
+-- from the Wolf network when it has come (Sources\Feed.lua, F.Overlay), else this file's
+local STATE_OF = { f = "falling", w = "watching", s = "settling", q = "quiet" }
+local function FileGroups()
     local F = FT.Feed
     local h = F and F.House and F.House()
     local at = h and h.t or 0
-    if groupsAt == at then return groups end
-    groupsAt = at
-    wipe(groups)
-    if not h then return groups end
+    if baseAt == at then return base end
+    baseAt = at
+    base = {}
+    if not h then return base end
     local acc = {}
     for id in pairs(F.ReadIDs()) do
         local g = Group(id)
-        local r = g and F.Read(id)
+        local r = g and ((F.Overlay and F.Overlay() and F.BaseRead) or F.Read)(id)
         if r then
             local a = acc[g]
             if not a then a = { day = {}, p24 = {}, l24 = {}, p6 = {}, fell = {}, sample = id }; acc[g] = a end
@@ -112,7 +116,27 @@ local function GroupStates()
             elseif s.l24 >= G_FLOOD and s.p24 >= G_FLAT then s.state = "watching"
             elseif s.fell and s.fell <= G_FALL and s.p6 and math.abs(s.p6 - 1) <= G_STILL and s.l24 <= G_EASED then s.state = "settling" end
         end
-        groups[g] = s
+        base[g] = s
+    end
+    return base
+end
+E.RobotGroups = FileGroups
+local function GroupStates()
+    local F = FT.Feed
+    local at = F and F.ReadT and F.ReadT() or 0
+    if groupsAt == at then return groups end
+    groupsAt = at
+    local o = F and F.Overlay and F.Overlay()
+    if not o then groups = FileGroups() return groups end
+    groups = {}
+    local function N(v) local n = v and v ~= "" and tonumber(v, 36) return n and n / 1000 or nil end
+    for g, part in pairs(o.groups) do
+        local st, p24, l24, day, p6, fell, sample = part:match("^(%a),([^,]*),([^,]*),([^,]*),([^,]*),([^,]*),?(.*)$")
+        if st then
+            local sid = sample and sample ~= "" and tonumber(sample, 36) or nil
+            if sid then Group(sid) end
+            groups[g] = { name = groupOf[g], state = STATE_OF[st] or "quiet", sample = sid, p24 = N(p24), l24 = N(l24), day = N(day), p6 = N(p6), fell = N(fell) }
+        end
     end
     return groups
 end
@@ -246,8 +270,8 @@ FT.On("FT_INTEL_CHANGED", function() newsDown = nil end)
 -- cheapest listing back at 95% of the usual or more: the dip is over. Taking a buy away is always safe.
 local BACK, BACK_AGE = 0.95, 90 * 60
 local function Bounced(x)
-    local h = FT.Feed and FT.Feed.House and FT.Feed.House()
-    return x.now and x.t and x.usual and h and x.t > (h.t or 0) and time() - x.t <= BACK_AGE and x.now >= x.usual * BACK
+    local readT = FT.Feed and FT.Feed.ReadT and FT.Feed.ReadT()
+    return x.now and x.t and x.usual and readT and x.t > readT and time() - x.t <= BACK_AGE and x.now >= x.usual * BACK
 end
 E.Bounced = Bounced
 E.FLAG_WORDS = FLAG_WORDS
@@ -305,8 +329,7 @@ end
 function E.Call(id)
     if not id then return nil end
     local F = FT.Feed
-    local h = F and F.House and F.House()
-    local at = h and h.t or 0
+    local at = F and F.ReadT and F.ReadT() or 0
     if cacheAt ~= at then wipe(cache); cacheAt = at end
     local c = cache[id]
     if c then return c end
