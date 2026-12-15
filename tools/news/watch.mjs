@@ -7,9 +7,10 @@
 // to the group it hits. The price robot merges news.json into the hourly price file; Wolfs pass new stories on.
 //   node tools/news/watch.mjs <news.json in/out> [feed.xml: a saved feed, for tests]
 import fs from "fs";
+import { readStory } from "./read.mjs";
 
 const FEED = "https://www.wowhead.com/news/rss/all";
-const KEEP_DAYS = 14, MAX = 60;
+const KEEP_DAYS = 14, MAX = 60, READ_PER_RUN = 6;
 
 // what makes a story market news, and how much (the first match sets the strength)
 const STRONG = /\b(hotfix(es)?|nerf(s|ed)?|buff(s|ed)?|recipe|reagent|crafting|profession|drop rate|vendor|auction|flask|patch notes|removed|added)\b/i;
@@ -93,6 +94,21 @@ if (process.argv[1] && process.argv[1].endsWith("watch.mjs")) {
     return e;
   });
   const next = merge(old, fresh, Date.now(), dropped);
+  // (Dec 15, 2026) each story's own page, read once: the items it names and which way they go (tools/news/read.mjs) -
+  // what the news guard (Update 144) needs, for free. A few a run; a page that can't be read is tried next run.
+  let opened = 0;
+  for (const e of next.entries) {
+    if (process.env.NEWS_READ !== "on" || e.read || opened >= READ_PER_RUN || !/^https:\/\/www\.wowhead\.com\//.test(e.url || "")) continue;
+    opened++;
+    try {
+      const r = await fetch(e.url, { headers: { "User-Agent": "Wolf news watcher (github.com/PetcoWoW/Wolf)" } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const got = readStory(await r.text());
+      e.read = true;
+      if (got.lean) { e.items = got.items; e.lean = got.lean; }
+      console.log(`news: read ${e.id}: ${got.lean ? `${got.n} items ${got.lean}` : "no clear lean"}`);
+    } catch (err) { console.log(`news: couldn't read ${e.id} (${err.message})`); }
+  }
   const before = JSON.stringify(old && old.entries), after = JSON.stringify(next.entries);
   if (before === after) { console.log("news: nothing new"); process.exit(0); }
   fs.writeFileSync(out, JSON.stringify(next, null, 1) + "\n");

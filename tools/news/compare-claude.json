@@ -1,0 +1,100 @@
+[
+ {
+  "id": "raid-loot-rework-dec14",
+  "title": "Most raid drops get reworked Dec 14",
+  "url": "https://www.wowhead.com/blue-tracker/topic/us/wow-forever-raid-items-update-incoming-2447823",
+  "items": null,
+  "lean": null
+ },
+ {
+  "id": "undermine-crate-raid-mats",
+  "title": "Dungeon supply crates now give Dark Runes and Death Lotus",
+  "url": "https://www.wowhead.com/forever/news/undermine-supply-crates-now-drop-more-valuable-rewards-384201",
+  "items": [
+   20520,
+   248822,
+   13755,
+   13422,
+   15417,
+   12364
+  ],
+  "lean": null
+ },
+ {
+  "id": "raid-de-loop-closed-dec10",
+  "title": "Crafted raid gear no longer disenchants to raid mats",
+  "url": "https://www.wowhead.com/forever/news/more-changes-to-anara-chillwind-in-hyjal-summit-wow-forever-hotfixes-for-384203",
+  "items": [
+   274030,
+   279271,
+   279258
+  ],
+  "lean": "up"
+ },
+ {
+  "id": "darkmoon-decks-open",
+  "title": "Darkmoon Faire decks can be completed now",
+  "url": "https://www.wowhead.com/forever/news/world-buffs-apply-in-all-capital-cities-wow-forever-hotfixes-for-december-9th-384166",
+  "items": null,
+  "lean": "up"
+ },
+ {
+  "id": "dungeon-mats-vendor-cut",
+  "title": "Vendor price cut 80% on 6 dungeon crafting mats",
+  "url": "https://www.wowhead.com/forever/news/vendor-price-nerfed-on-some-end-game-dungeon-crafting-materials-in-wow-forever-384132",
+  "items": [
+   273127,
+   273128,
+   273129,
+   273130,
+   273131,
+   273125
+  ],
+  "lean": "down"
+ },
+ {
+  "id": "cenarion-herb-bag-vendor",
+  "title": "Cenarion Herb Bag pattern now sold by Mishta",
+  "url": "https://www.wowhead.com/forever/news/off-screen-talents-fixed-class-tuning-now-live-wow-forever-hotfixes-for-december-384134",
+  "items": [
+   22251
+  ],
+  "lean": "down"
+ },
+ {
+  "id": "crafting-costs-cut-dec9",
+  "title": "Crafting costs cut on ~190 recipes",
+  "url": "https://www.wowhead.com/forever/news/massive-crafting-cost-nerfs-in-wow-forever-384156",
+  "items": [
+   12359,
+   3860,
+   251291,
+   13926,
+   7971,
+   7079,
+   4339,
+   4305,
+   14048,
+   11178,
+   7070,
+   7069,
+   7067,
+   7077,
+   3577,
+   14342,
+   249409,
+   249430,
+   249410,
+   11082,
+   11175
+  ],
+  "lean": "down"
+ },
+ {
+  "id": "youre-hired-crates",
+  "title": "New quest wants 3 more filled Waylaid Crates",
+  "url": "https://www.wowhead.com/forever/news/buffs-to-pet-health-and-changes-to-writs-wow-forever-hotfixes-for-december-8-384153",
+  "items": null,
+  "lean": "up"
+ }
+]

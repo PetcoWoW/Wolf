@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
+    inputs:
+      compare:
+        description: "Only compare the free story reader with Claude's Intel (saves nothing)"
+        required: false
+        default: "false"
 
 permissions:
   contents: write
@@ -25,7 +30,13 @@ jobs:
         with: { fetch-depth: 1 }
       - uses: actions/setup-node@v4
         with: { node-version: "20" }
+      - name: The reader's checks
+        run: node tools/news/test.mjs
+      - name: Compare with Claude's Intel
+        if: ${{ inputs.compare == 'true' }}
+        run: node tools/news/compare.mjs
       - name: The news branch
+        if: ${{ inputs.compare != 'true' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -37,8 +48,10 @@ jobs:
             ( cd /tmp/news && git checkout -q --orphan news && git rm -rq . 2>/dev/null || true )
           fi
       - name: Read Wowhead
+        if: ${{ inputs.compare != 'true' }}
         run: node tools/news/watch.mjs /tmp/news/news.json
       - name: Save it when it changed
+        if: ${{ inputs.compare != 'true' }}
         run: |
           cd /tmp/news
           git add news.json 2>/dev/null || exit 0
