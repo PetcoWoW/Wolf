@@ -297,7 +297,8 @@ local function OnLive(sender, side, tWire, payload)
     end
     if took > 0 then
         N.lastLive = { from = Short(sender), n = took, t = t }
-        FT.Debounce("netLive", 2, function() FT.Fire("FT_PRICES_CHANGED", "peer") end)
+        FT.PricesCameFrom("live", Short(sender), took, t)
+        FT.Debounce("netLive", 2, FT.PeerPricesChanged)
     end
 end
 

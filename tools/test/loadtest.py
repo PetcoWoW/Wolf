@@ -1514,35 +1514,17 @@ step("guided start", function()
   assert(T.moneyLine:IsShown() and T.goal == nil and T.tile == nil, "your money, nothing else")
   G.Set(nil)
   FT.db.goal, FT.db.goldLog = keepGoal, keepLog
-  -- the ladder: guided, step by step; Invest and Crates from step 3, the Book from step 4 (full Wolf: Wolf Beta has
-  -- neither, so no ladder)
+  -- (Update 146) the ladder is retired: a guided install (Jay's friend on CurseForge) sees every page - Dips, Levelers,
+  -- Raiders, Yours and the Book - at step 1, and the old setting is let go
   local LD = FT.Ladder
-  local keepGuided, keepLadder, keepEvents, keepFF, keepAsk = FT.S.guided, FT.db.ladder, FT.Journal.Events, FT.db.firstFlip, FT.AskReload
-  local asked = 0
-  FT.AskReload = function() asked = asked + 1 end
-  FT.S.guided, FT.db.ladder = true, nil
-  local events = {}
-  FT.Journal.Events = function() return events end
-  FT.db.firstFlip = nil
+  local keepGuided, keepLadder = FT.S.guided, FT.db.ladder
+  FT.S.guided, FT.db.ladder = true, { step = 1 }
   local ok2, err2 = pcall(function()
-  assert(LD.Step() == 1 and not LD.Open("levelmats") and not LD.Open("fund"), "step 1: Invest and the Book closed")
-  events = { { k = "S", t = time(), id = 2589, v = 100 } }
-  assert(LD.Step() == 2, "a sale: step 2")
-  FT.db.firstFlip = { done = true, income = 5000 }
-  assert(LD.Step() == 3 and LD.Open("levelmats") and not LD.Open("fund"), "the first flip sold: step 3, Invest open")
-  assert(asked == 1, "a reload offered for what opened")
-  FT.db.ladder.at3 = time() - 4 * 86400
-  local w = FT.Port.Worth
-  FT.Port.Worth = function() return 6000000 end
-  assert(LD.Step() == 4 and LD.Open("fund"), "three days on and 600g: step 4, the Book")
-  FT.Port.Worth = w
-  events = {}
-  assert(LD.Step() == 4, "never lower")
-  assert(LD.Line():find("4 of 4", 1, true), "the step line")
-  FT.S.guided = false
-  assert(LD.Open("levelmats") and LD.Open("fund") and LD.Line() == nil, "not guided: everything open, no line")
+    assert(not LD.On() and LD.Open("levelmats") and LD.Open("crates") and LD.Open("fund") and LD.Line() == nil, "retired: everything open, no step line")
+    FT.Fire("FT_READY")
+    assert(FT.S.guided == nil, "the old setting let go")
   end)
-  FT.S.guided, FT.db.ladder, FT.Journal.Events, FT.db.firstFlip, FT.AskReload = keepGuided, keepLadder, keepEvents, keepFF, keepAsk
+  FT.S.guided, FT.db.ladder = keepGuided, keepLadder
   if not ok2 then error(err2, 0) end
   -- the welcome
   FT.News.Welcome(); mock.run(0.2); FT.News.Hide()
@@ -4340,6 +4322,22 @@ step("update 132", function()
         TT.FillRightNow()
         assert(TT.rightNow.net:GetText():find("/reload for the newest hourly prices", 1, true), "an old file: the note")
         h.t = keepT
+        TT.FillRightNow()
+      end
+      -- (Update 146) prices from another Wolf: the line says whose
+      do
+        local hh = FT.Feed.House()
+        local keepHT = hh.t
+        hh.t = time() - 3600
+        FT.Fire("FT_PRICES_CHANGED", "peer")
+        FT.PricesCameFrom("scan", "Bravo", 500)
+        TT.FillRightNow()
+        assert(TT.rightNow.net:GetText():find("from Bravo's scan", 1, true), "another Wolf's scan: " .. TT.rightNow.net:GetText())
+        FT.PricesCameFrom("live", "Alpha", 20); FT.PricesCameFrom("live", "Charlie", 20)
+        TT.FillRightNow()
+        assert(TT.rightNow.net:GetText():find("from 3 Wolfs", 1, true), "live prices from several Wolfs: " .. TT.rightNow.net:GetText())
+        FT.priceNews, FT.priceWho = nil, {}
+        hh.t = keepHT
         TT.FillRightNow()
       end
       assert(TT.rightNow.side.rows[1]:IsShown(), "the group is listed")

@@ -402,6 +402,7 @@ end
 local seenAt = 0
 FT.On("FT_SCAN_DONE", function() seenAt = time() end)
 FT.On("FT_PRICES_CHANGED", function(source) if source and source ~= "feed" and source ~= "clear" then seenAt = time() end end)
+FT.On("FT_PEER_PRICES", function() seenAt = time() end)
 local function Fresh()
     local t = seenAt
     if FT.Net and FT.Net.lastLive and FT.Net.lastLive.t and FT.Net.lastLive.t > t then t = FT.Net.lastLive.t end
@@ -525,17 +526,31 @@ local function Flat(s)
     return k < 2 or (hi - lo) < 0.002
 end
 
-function T.FillRightNow()
-    local box = T.rightNow
-    if not (box and box:IsVisible()) then return end
-    local E = FT.Engine
-    local big, rest = T.Groups()
+-- (Update 146) the line on its own: drawn with Right now, and again when prices come from another Wolf (cheap: the
+-- charts aren't touched)
+local function NetLine(box)
     local n = FT.Net and FT.Net.WolfsHere and FT.Net.WolfsHere() or 1
     local onChan = FT.Net and FT.Net.ChanID and FT.Net.ChanID()
     local t = Fresh()
     local bits = {}
     if onChan then bits[#bits + 1] = n == 1 and L["you're the first Wolf on your server this hour"] or string.format(L["%d Wolfs on your server"], n) end
-    if t then bits[#bits + 1] = string.format(L["prices %s"], FT.Ago(t)) end
+    if t then
+        -- (Update 146, Jay) where the newest prices came from, when it wasn't Blizzard's hourly read: another Wolf's
+        -- scan, or the live prices Wolfs send as they play
+        local pn = FT.priceNews
+        local hf = FT.Feed and FT.Feed.House and FT.Feed.House()
+        if pn and time() - pn.t <= 3600 and pn.t >= (hf and hf.t or 0) then
+            if pn.kind == "scan" then
+                bits[#bits + 1] = string.format(L["prices %s from %s's scan"], FT.Ago(pn.t), pn.who or "?")
+            else
+                local k = FT.PriceSenders and FT.PriceSenders(600) or 1
+                bits[#bits + 1] = k > 1 and string.format(L["prices %s from %d Wolfs"], FT.Ago(pn.t), k)
+                    or string.format(L["prices %s from %s"], FT.Ago(pn.t), pn.who or "?")
+            end
+        else
+            bits[#bits + 1] = string.format(L["prices %s"], FT.Ago(t))
+        end
+    end
     -- (Update 144, Jay: "a big part of the whole Wolf thing was to keep the prices fresh") the hourly file is only read
     -- at login or a /reload: once it's over 70 minutes old a newer one is waiting (the companion and the Den both
     -- bring one an hour), so the line says so - quietly, no chat, no pop-up
@@ -551,6 +566,20 @@ function T.FillRightNow()
     box.net:SetText(table.concat(bits, "  ·  "))
     UI.SetTexColor(box.netDot, onChan and "up" or "dim", 1)
     box.netDot:SetShown(#bits > 0)
+end
+FT.On("FT_PRICE_NEWS", function()
+    FT.Debounce("todayNetLine", 2, function()
+        local box = T.rightNow
+        if box and box:IsVisible() then NetLine(box) end
+    end)
+end)
+
+function T.FillRightNow()
+    local box = T.rightNow
+    if not (box and box:IsVisible()) then return end
+    local E = FT.Engine
+    local big, rest = T.Groups()
+    NetLine(box)
 
     -- the chart: the one picked, else the big three's biggest mover
     local shown = {}

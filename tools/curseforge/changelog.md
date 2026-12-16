@@ -1,3 +1,11 @@
+**Wolf - Update 146: every Invest lane, smoother on busy servers**
+
+- Invest shows Dips, Levelers, Raiders and Yours from the start: the old one-step-at-a-time setting hid them for new
+  installs and is gone.
+- No more stutters when lots of Wolf users share prices: Wolf now batches their updates instead of redoing every list
+  each time. Today also draws much faster.
+- Today quietly says when your newest prices came from another Wolf user's scan.
+
 **Wolf - Update 145: calls from the newest prices, no /reload needed**
 
 - Wolfs now pass the newest hourly read to each other over the hidden Wolf channel: when someone on your server has

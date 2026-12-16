@@ -430,7 +430,12 @@ end
 -- many sold. range "1D": the last 48 hours, hour by hour (the robot's hourly lows), then now (the live median);
 -- "1W" and "1M": day by day (the feed's daily lows). A point too few items saw is nil: a gap, drawn as one.
 -- { values = { [i] = v|nil }, sold = { [i] = n }, times = { [i] = t }, n = points, turn = i (where it started to fall) }
-local series = setmetatable({}, { __mode = "v" })
+-- (Update 146, Jay: stutters) a group's chart took 10-15 ms and 2 MB to work out, Today's Right now asked for four
+-- each time it drew, and the cache was weak - the garbage collector emptied it, so every draw worked them out again
+-- (56 ms and 10 MB a draw). Now the part from the price file (every item's hours or days) is kept until the next read,
+-- and only the live point and the turn are worked out again.
+local series, seriesN = {}, 0
+local seriesBase, baseT = {}, nil
 local SERIES_ITEMS = 40
 local function ItemsOf(g)
     local F = FT.Feed
@@ -463,6 +468,11 @@ function E.Series(g, range)
     local key = g .. ":" .. range .. ":" .. (h.t or 0) .. ":" .. liveAt
     local c = series[key]
     if c then return c end
+    if seriesN > 60 then wipe(series); seriesN = 0 end
+    if baseT ~= h.t then wipe(seriesBase); baseT = h.t end
+    local bk = g .. ":" .. range
+    local b = seriesBase[bk]
+    if not b then
     local cols, sold, times = {}, {}, {}
     local n = 0
     if range == "1D" then
@@ -519,6 +529,12 @@ function E.Series(g, range)
         local col = cols[i]
         if col and #col >= 3 then values[i] = Med(col) end
     end
+    b = { values = values, sold = sold, times = times, n = n }
+    seriesBase[bk] = b
+    end
+    -- (a copy of the file's part: the live point goes on the copy)
+    local values, sold, times, n = {}, {}, {}, b.n
+    for i = 1, b.n do values[i], sold[i], times[i] = b.values[i], b.sold[i], b.times[i] end
     -- now: the live median, when Wolfs saw the group since the robot's read
     local lv = LiveStates()[g]
     if range == "1D" and lv then
@@ -549,6 +565,7 @@ function E.Series(g, range)
     c = { values = values, sold = sold, times = times, n = n, turn = turn, range = range, state = s and s.state, name = s and s.name or groupOf[g],
         day = (last and prev and prev > 0) and (last.v / prev - 1) or nil, level = last and (last.v - 1) or nil }
     series[key] = c
+    seriesN = seriesN + 1
     return c
 end
 
@@ -568,6 +585,7 @@ end
 local liveDirty = false
 E.LiveCheck = LiveCheck
 FT.On("FT_PRICES_CHANGED", function(source) if source ~= "feed" then liveDirty = true end end)
+FT.On("FT_PEER_PRICES", function() liveDirty = true end) -- (Update 146: a group's crash is still seen within a minute)
 FT.On("FT_READY", function()
     FT.Ticker(LIVE_EVERY, function()
         if liveDirty then liveDirty = false; LiveCheck() end

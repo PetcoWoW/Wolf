@@ -1,5 +1,21 @@
 # Wolf
 
+## Update 146 - Every Invest lane for everyone, smoother with a busy Wolf channel
+
+- **The guided ladder is gone.** New installs had "Guided: one step at a time" on, which hid Dips, Levelers, Raiders
+  and Yours until a step nobody could reach anymore (its first-flip card left in 135), so new players - CurseForge
+  ones most of all - saw only Farm in Invest. Every lane shows from the start now, and the setting is cleared on login.
+- **No more stutters from other Wolfs' prices.** On a busy server, other Wolfs' live prices came in every few seconds
+  and each batch made Wolf redo every list. Now a batch only marks things for an update, and the full redo runs at most
+  once every 5 minutes. Measured on the real hourly file with a busy channel: frames over 16 ms went from 14 to 1, and
+  the memory Wolf churns through fell by about two thirds.
+- **Today draws in a fraction of the time.** Its price lines kept being rebuilt from scratch (56 ms and 10 MB a draw);
+  the file part is now kept until new prices come in, and each draw only adds the live point (about 9 ms and 1 MB).
+- **Today says where your newest prices came from.** When prices newer than the hourly file reach you from another
+  Wolf, the Right now line says so, quietly: "prices just now from Bravo's scan", or "from 3 Wolfs". No chat, no sound.
+- Archived: tools/archive/update-146 (Core.lua, Data/Extra5.lua, UI/TabSettings.lua, Sources/Net.lua,
+  Sources/Share.lua, Extra/Logic21.lua, Extra/UI19.lua).
+
 ## Update 145 - Calls from the newest prices, without a /reload
 
 - **The hourly read now travels Wolf to Wolf.** The price file only comes in at login or a /reload, so a long session

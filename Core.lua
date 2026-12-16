@@ -4,7 +4,7 @@ local L = FT.L
 
 -- The version being released: a copy straight from the repository (not packaged) has no version in its TOC yet
 -- (the packager puts the tag there) and shows this one. Set it with every release.
-local RELEASE = "v0.145"
+local RELEASE = "v0.146"
 -- (Update 85.4, Jay) the hotfix of this update: shown after its number ("Update 85.4"), so you can tell which one you
 -- have. (Dec 7, Jay: "let's not do point updates anymore... even a hotfix will just go to the next whole number") every
 -- release, a hotfix too, is the next whole update (RELEASE and the TOC's version); this stays 0
@@ -167,6 +167,49 @@ eventFrame:SetScript("OnEvent", function(_, ...) FT.Fire(...) end)
 -- Run fn once, `delay` seconds after the last call with the same key. One timer per key, however
 -- often it is called (a full scan saves thousands of prices in a few frames).
 local pending = {}
+-- (Update 146, Jay: stutters, "AddOn Memory... 133.81 MB WolfOfBootyBay") other Wolfs' prices came in every few
+-- seconds on a busy server, and each batch said "prices changed" to all of Wolf - price stats, the craft list, the
+-- market, the search names, the calls: each thrown away and built again, 30 times in five minutes, and the garbage
+-- collector's pauses were the stutters. Now other Wolfs' prices are taken in as they come (FT_PEER_PRICES: the few
+-- things that only note them), and the whole of Wolf goes over them at most once every 5 minutes. Your own scans and
+-- searches still count at once.
+local PEER_EVERY = 300
+local peerAt, peerDue = -PEER_EVERY, false
+function FT.PeerPricesChanged()
+    FT.Fire("FT_PEER_PRICES")
+    if peerDue then return end
+    local wait = peerAt + PEER_EVERY - GetTime()
+    if wait <= 0 then
+        peerAt = GetTime()
+        FT.Fire("FT_PRICES_CHANGED", "peer")
+        return
+    end
+    peerDue = true
+    C_Timer.After(wait, function()
+        peerDue = false
+        peerAt = GetTime()
+        FT.Fire("FT_PRICES_CHANGED", "peer")
+    end)
+end
+
+-- (Update 146, Jay: "give Wolf users a notification when prices updated from a source other than the API, like other
+-- Wolf users' scans") the last prices from another Wolf: { kind = "scan" | "live", who, n, t }, and who sent live
+-- prices in the last 10 minutes. Today's Right now line says it (no chat, no pop-up: Jay's rule).
+FT.priceNews, FT.priceWho = nil, {}
+function FT.PricesCameFrom(kind, who, n, t)
+    t = t or time()
+    FT.priceNews = { kind = kind, who = who, n = n or 0, t = t }
+    if who then FT.priceWho[who] = time() end
+    FT.Fire("FT_PRICE_NEWS")
+end
+function FT.PriceSenders(within)
+    local n, now = 0, time()
+    for who, at in pairs(FT.priceWho) do
+        if now - at <= (within or 600) then n = n + 1 else FT.priceWho[who] = nil end
+    end
+    return n
+end
+
 function FT.Debounce(key, delay, fn)
     local due = GetTime() + delay
     local p = pending[key]

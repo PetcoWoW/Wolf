@@ -144,10 +144,12 @@ LD.STEPS = {
     { name = "Run the Book", what = "The full fund: every position with its plan, a monthly letter, a guard on losses, and Wolf's own record." },
 }
 
--- guided: on for a new install (Settings > Guided), off for anyone who had Wolf before it
+-- (Update 146, retired - Jay's friend on CurseForge had nothing in Invest but Farm) the guided start was on for every
+-- new install and hid Dips, Levelers, Raiders and Yours until step 3; but step 2's first flip left Today in 135 and
+-- never counted its income, so no one guided could reach step 3 - and nothing on screen said why. One Wolf, everything
+-- for everyone: the ladder is never on. (Its steps stay here, unused, for what still asks; archived in update-146.)
 function LD.On()
-    -- (Wolf Beta has no Invest and no Book: its later steps would open nothing - goals and selling smart it has)
-    return FT.S and FT.S.guided == true or false
+    return false
 end
 
 local function EverSold()
@@ -214,6 +216,6 @@ function LD.Tip(owner)
     GameTooltip:Show()
 end
 FT.On("FT_READY", function()
-    -- a new install starts guided; anyone who had Wolf before keeps everything (their setting stays as it was)
-    if FT.S and FT.S.guided == nil then FT.S.guided = FT.freshInstall and true or false end
+    -- (Update 146) the guided start is retired: its setting is let go
+    if FT.S then FT.S.guided = nil end
 end)

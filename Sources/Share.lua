@@ -778,7 +778,7 @@ end
 local function CatchUp(st)
     if GetTime() - st.shownAt <= 60 then return end
     st.shownAt = GetTime()
-    FT.Fire("FT_PRICES_CHANGED", "peer")
+    FT.PeerPricesChanged()
 end
 
 local function OnPlainData(sender, data)
@@ -835,6 +835,7 @@ local function Finish(sender, ended)
         end
     end
     FT.Print(L["Received %s prices from %s (their scan: %s)."]:format(FT.Num(st.taken), st.from, FT.Ago(st.t)))
+    FT.PricesCameFrom("scan", st.from, st.taken, st.t)
     FT.Fire("FT_SCAN_DONE", "peer")
     -- (Update 123) passed on: the Wolf users we know hear of it from us too
     if ended or st.got >= st.count * 0.9 then C_Timer.After(2 + math.random() * 3, function() X.Announce(st.t, st.got) end) end
@@ -1132,7 +1133,7 @@ FT.On("FT_SCAN_DONE", function(kind)
         if st.t < mine + NEWER_BY then
             ins[sender] = nil
             Log("receiving from", st.from, "ended - our own scan is fresher")
-            if st.taken > 0 then FT.Fire("FT_PRICES_CHANGED", "peer") end
+            if st.taken > 0 then FT.PeerPricesChanged() end
         end
     end
     if ask and not ask.manual then

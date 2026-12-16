@@ -73,10 +73,6 @@ local SETTINGS = {
             local c = FT.charKey and FT.db.chars[FT.charKey]
             if c then c.role = v ~= "auto" and v or nil end
         end },
-    -- (Update 96) a guided start (full Wolf)
-    guided = { "check", "Guided: one step at a time",
-        tip = "Wolf opens its tools a step at a time: selling smart first, then a first flip, then investing, then the Book. Each step opens once the one before has paid off. Off: everything now.",
-        after = function() FT.Fire("FT_LADDER_CHANGED") end },
     -- (Update 109) the quest window's "Wolf's pick" on the reward worth the most gold
     -- (Update 109, full Wolf) someone asking for an enchant you know: a line with what to charge and [Whisper]
     enchantCustomers = { "check", "Tell me about enchanting customers",
@@ -458,7 +454,7 @@ end
 -- The sections, in their columns: each a list of settings and rows. basic: shown when not everything is.
 ---------------------------------------------------------------------------
 local SECTIONS = {
-    { "Basics", "left", basic = true, rows = { "look", "realmType", "windowSize", "textSize", "ahBudget", "charRole", "guided",
+    { "Basics", "left", basic = true, rows = { "look", "realmType", "windowSize", "textSize", "ahBudget", "charRole",
         GoalRow, "mandate", "goldFloor", "dockAH", "meme", "tooltip", "ticker", "tickerMove", "showAdvanced" } },
     { "General", "left", rows = { "look", "autoLearn", "festive", "words", "font", "textSize", "windowSize", "scale", "ticker",
         "tickerMove", "minimap", "ahButton", "replaceAH",
