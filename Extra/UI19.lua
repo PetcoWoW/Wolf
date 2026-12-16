@@ -746,6 +746,8 @@ function T.BuildNews(p, above)
     box:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, -10)
     box:SetPoint("BOTTOMRIGHT", -12, 12)
     T.newsBox = box
+    -- (Update 149) nothing in it draws outside it, whatever the window's size
+    if box.SetClipsChildren then box:SetClipsChildren(true) end
     box.label = UI.Text(box, 11, "muted")
     box.label:SetPoint("TOPLEFT", 18, -12)
     box.label:SetText(L["NEWS"])
@@ -939,7 +941,16 @@ function T.FillNews()
     end
     if best then
         L_.hold[1]:SetText(FT.Num(best.n) .. " " .. (FT.Name(best.id) or "?"))
-        L_.hold[2]:SetText(L["worth"] .. " " .. FT.C("text", FT.Money(math.floor(bestV or 0), "short")) .. " " .. L["now"]
+        -- (Update 149) and, made by a recipe, what one costs to craft
+        local craftCost
+        local r = FT.Craft and ((FT.Craft.Best and FT.Craft.Best(best.id)) or (FT.Craft.RecipeFor and FT.Craft.RecipeFor(best.id)))
+        if r then
+            local e = FT.Craft.Eval(r)
+            if e.cost and e.cost > 0 and e.complete ~= false then craftCost = e.cost end
+        end
+        -- (fitted: on a narrow window the last bit goes rather than the line being cut)
+        UI.FitBits(L_.hold[2], L["worth"] .. " " .. FT.C("text", FT.Money(math.floor(bestV or 0), "short")) .. " " .. L["now"]
+            .. (craftCost and (FT.C("dim", "  ·  ") .. string.format(L["%s each to craft"], FT.C("text", FT.Money(math.floor(craftCost), "short")))) or "")
             .. (open and "" or ("  ·  " .. PillWord(best.g) .. " " .. L["today"])))
         local c = open and E and E.Call and E.Call(best.id)
         if open then
@@ -953,9 +964,40 @@ function T.FillNews()
         L_.hold[2]:SetText("")
         L_.hold[3]:SetText(open and "" or FT.C("accent", L["Click: the story, before › now"]))
     end
-    -- opened: before and now for each group, and the link
+    -- opened: before and now for each group, and the link.
+    -- (Update 149, Jay's screenshot: the opened story ran out of the window, over the footer and the game) it fits the
+    -- news box: room is the box's height. When the signed layout (the link under the groups) doesn't fit, the link
+    -- moves up beside the source and Close; if it still doesn't, fewer groups show ("+N more" on their label)
+    local url = lead.e.url
+    local headH = L_.head:GetStringHeight() or 16
+    local top = 10 + 18 + 8 + headH                       -- the tag row and the headline
+    local room = math.max(80, (box:GetHeight() or 0) - 32 - 12)
+    local holdH = 12 + 6 + 18 * 3                          -- what you hold in it: its label and three lines
+    -- tight: what you hold moves up beside the headline (under the tag row, clear of Close)
+    local holdUp = open and (top + 10 + holdH + 10 > room)
+    local holdTop = holdUp and (10 + 18 + 8) or (top + 10)
+    -- the link's row, when it's under the groups, runs the whole width: under both columns
+    local function Need(rows, linkUp)
+        local left = top + 10 + 14 + rows * 17
+        return math.max(left, holdTop + holdH) + ((url and not linkUp) and 36 or 0) + 10
+    end
     local movedShown = open and math.min(4, #lead.moved) or 0
+    local linkUp = false
+    if open then
+        if url and Need(movedShown, false) > room then linkUp = true end
+        while movedShown > 1 and Need(movedShown, linkUp) > room do movedShown = movedShown - 1 end
+    end
+    -- and if even that column runs past the bottom, its last lines go (the call first, then the worth)
+    local holdLines = 3
+    if open then
+        while holdLines > 1 and holdTop + 12 + 6 + 18 * holdLines + 10 > room do holdLines = holdLines - 1 end
+    end
+    for i = 1, 3 do L_.hold[i]:SetShown(i <= holdLines) end
     L_.movedLabel:SetShown(open)
+    if open then
+        local more = #lead.moved - movedShown
+        L_.movedLabel:SetText(L["WHAT IT MOVED  ·  BEFORE IT › NOW, VS NORMAL"] .. (more > 0 and ("  ·  " .. string.format(L["+%d more"], more)) or ""))
+    end
     for i, t in ipairs(L_.moved) do
         local m = i <= movedShown and lead.moved[i]
         t:SetShown(m and true or false)
@@ -973,8 +1015,7 @@ function T.FillNews()
                 .. "   " .. FT.C(ch >= 0 and "up" or "down", "(" .. Pct(ch) .. ")"))
         end
     end
-    local url = lead.e.url
-    L_.linkLabel:SetShown(open and url ~= nil)
+    L_.linkLabel:SetShown(open and url ~= nil and not linkUp)
     L_.link:SetShown(open and url ~= nil)
     L_.copied:SetShown(open and url ~= nil)
     if open and url then
@@ -983,24 +1024,35 @@ function T.FillNews()
         L_.copied:SetText(T.newsCopied == url and (UI.TICK .. " " .. L["Copied - paste it in your browser"]) or FT.C("dim", L["Ctrl+C to copy"]))
     end
     -- the lead's height: closed, its headline and pills; opened, the groups and the link under them
-    local y = -10 - 18 - 8 - (L_.head:GetStringHeight() or 16) - (open and 0 or (8 + 18))
+    local y = -top - (open and 0 or (8 + 18))
     L_.holdLabel:ClearAllPoints()
-    L_.holdLabel:SetPoint("TOPLEFT", L_, "TOPRIGHT", -256, open and (y - 10) or -12)
+    L_.holdLabel:SetPoint("TOPLEFT", L_, "TOPRIGHT", -256, open and -holdTop or -12)
     L_.rule:ClearAllPoints()
-    L_.rule:SetPoint("TOPRIGHT", L_, "TOPRIGHT", -270, open and (y - 10) or -10)
+    L_.rule:SetPoint("TOPRIGHT", L_, "TOPRIGHT", -270, open and -holdTop or -10)
     if open then
         L_.movedLabel:ClearAllPoints()
         L_.movedLabel:SetPoint("TOPLEFT", L_, "TOPLEFT", 10, y - 10)
+        L_.movedLabel:SetPoint("RIGHT", L_, "RIGHT", -280, 0)
         for i = 1, movedShown do
             L_.moved[i]:ClearAllPoints()
             L_.moved[i]:SetPoint("TOPLEFT", L_.movedLabel, "BOTTOMLEFT", 0, -4 - (i - 1) * 17)
             L_.moved[i]:SetPoint("RIGHT", L_, "RIGHT", -280, 0)
         end
+        local yHold = -holdTop - (12 + 6 + 18 * holdLines)
         y = y - 10 - 14 - movedShown * 17
-        if url then
+        -- (under the groups, the link's row starts below both columns)
+        if url and not linkUp then y = math.min(y, yHold) end
+        local ruleY = math.min(y, yHold) -- the divider stops above the link's row
+        if url and linkUp then
+            -- up top: the box between the source and Close, "Ctrl+C to copy" beside Close
+            L_.copied:ClearAllPoints()
+            L_.copied:SetPoint("RIGHT", L_.close, "LEFT", -10, 0)
+            L_.link:ClearAllPoints()
+            L_.link:SetPoint("LEFT", L_.ago, "RIGHT", 12, 0)
+            L_.link:SetPoint("RIGHT", L_.copied, "LEFT", -10, 0)
+        elseif url then
             L_.linkLabel:ClearAllPoints()
             L_.linkLabel:SetPoint("TOPLEFT", L_, "TOPLEFT", 10, y - 14)
-            L_.rule:SetPoint("BOTTOMRIGHT", L_, "TOPRIGHT", -270, y - 6)
             L_.link:ClearAllPoints()
             L_.link:SetPoint("LEFT", L_.linkLabel, "RIGHT", 10, 0)
             L_.link:SetPoint("RIGHT", L_, "RIGHT", -240, 0)
@@ -1009,10 +1061,13 @@ function T.FillNews()
             L_.copied:SetPoint("RIGHT", L_, "RIGHT", -10, 0)
             y = y - 14 - 22
         end
+        y = math.min(y, yHold)
+        L_.rule:SetPoint("BOTTOMRIGHT", L_, "TOPRIGHT", -270, ruleY - 2)
     end
     local leadH = math.max(open and 120 or 76, -y + 10)
+    if open then leadH = math.min(leadH, room) end
     L_:SetHeight(leadH)
-    if not (open and url) then L_.rule:SetPoint("BOTTOMRIGHT", L_, "BOTTOMRIGHT", -270, 10) end
+    if not open then L_.rule:SetPoint("BOTTOMRIGHT", L_, "BOTTOMRIGHT", -270, 10) end
     -- the other stories, a line each, newest first (as many as fit)
     local others = {}
     for _, x in ipairs(stories) do if x ~= lead then others[#others + 1] = x end end

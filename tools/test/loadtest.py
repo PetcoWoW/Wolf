@@ -767,6 +767,39 @@ for _, v in ipairs({ "portfolio", "sell", "chars", "journal" }) do
   step("portfolio view " .. v, function() FT.Show("portfolio"); FT.Tabs.portfolio.SetView(v) end)
   mock.run(0.5)
 end
+-- (Update 149, a CurseForge player: "When I go to the settings tab there are no settings or options at all") the
+-- Basics a new install sees: Realm type among them, on screen
+step("settings basics", function()
+  local keep = FT.S.showAdvanced
+  FT.S.showAdvanced = false
+  FT.Show("settings")
+  mock.run(0.5, 0.1)
+  mock.layout.Settle(WolfOfBootyBayFrame)
+  local seen = {}
+  local function walk(f, d)
+    if d > 30 then return end
+    for _, k in ipairs(f.__kids or {}) do
+      if k.__kind == "FontString" and k:IsVisible() then seen[k:GetText() or ""] = true end
+      walk(k, d + 1)
+    end
+  end
+  walk(WolfOfBootyBayFrame, 0)
+  for _, w in ipairs({ "Realm type", "Window size", "Sell alerts" }) do
+    assert(seen[FT.L[w]], "Settings shows " .. w)
+  end
+  -- and everything, both columns
+  FT.S.showAdvanced = true
+  FT.Tabs.settings.Layout()
+  mock.run(0.5, 0.1)
+  mock.layout.Settle(WolfOfBootyBayFrame)
+  seen = {}
+  walk(WolfOfBootyBayFrame, 0)
+  for _, w in ipairs({ "Realm type", "Scanning", "Signals", "Data" }) do
+    assert(seen[FT.L[w]], "Show all settings: " .. w)
+  end
+  FT.S.showAdvanced = keep
+  FT.Tabs.settings.Layout()
+end)
 step("settings all", function() FT.S.showAdvanced = true; FT.Show("settings"); FT.Tabs.settings.Layout(); FT.S.showAdvanced = false; FT.Tabs.settings.Layout() end)
 mock.run(1)
 step("overview moves", function()
@@ -3862,6 +3895,21 @@ step("item tooltips", function()
   end
   assert(not err, "a tooltip errors: " .. tostring(err))
   assert(n > 50 and lines == n, string.format("Wolf's line on every priced item: %d of %d", lines, n))
+  -- (Update 149, Jay: "hard to tell the price of a crafted item in terms of how much it is to craft it") a crafted
+  -- item with its materials priced: "To craft" and what it costs, the craft's profit beside it
+  local crafted, said = 0, 0
+  for _, r in ipairs(FT.Market.Rows()) do
+    local rc = FT.Craft.Best(r.id) or FT.Craft.RecipeFor(r.id)
+    local e = rc and FT.Craft.Eval(rc)
+    if e and e.complete and e.cost and e.cost > 0 then
+      crafted = crafted + 1
+      for _, l in ipairs(FT.TooltipLines(r.id, false) or {}) do
+        if l[1] == FT.L["To craft"] and tostring(l[2]):find(FT.Money(math.floor(e.cost), "short"), 1, true) then said = said + 1 end
+      end
+    end
+    if crafted >= 40 then break end
+  end
+  assert(crafted > 5 and said == crafted, ("a crafted item's cost to craft in its tooltip: %d of %d"):format(said, crafted))
   -- and through the game's hook, as a bag's or the auction house's tooltip has it (an item that isn't bound)
   local realInfo = C_Item.GetItemInfo
   C_Item.GetItemInfo = function(id) local t = { realInfo(id) } t[14] = 0 return unpack(t, 1, 14) end
@@ -9580,6 +9628,32 @@ step("v0.51", function()
           lead:GetScript("OnClick")(lead)
           assert(TT.newsOpen and lead.link:IsShown() and lead.link:GetText() == "https://www.wowhead.com/x", "opened: its link in the box")
           assert(lead.moved[1]:IsShown() and lead.close:IsShown(), "what it moved, and Close")
+          -- (Update 149, Jay's screenshot: the opened story ran out of the window) at every window size, the opened
+          -- story stays inside the news box, and nothing in it overlaps
+          do
+            local keepSize = FT.S.windowSize
+            for _, size in ipairs({ "min", "std", "max" }) do
+              FT.SetWindowSize(size)
+              TT.FillRightNow()
+              mock.layout.Settle(WolfOfBootyBayFrame)
+              TT.FillNews()
+              mock.layout.Settle(WolfOfBootyBayFrame)
+              local box = TT.newsBox
+              local lb, bb = lead:GetBottom(), box:GetBottom()
+              assert(lb and bb and lb >= bb - 1, ("%s window: the opened story ends at %s, the news box at %s"):format(size, tostring(lb), tostring(bb)))
+              for _, t in ipairs({ lead.head, lead.movedLabel, lead.moved[1], lead.linkLabel, lead.copied, lead.hold[1], lead.hold[2], lead.hold[3] }) do
+                if t:IsShown() and (t:GetText() or "") ~= "" then
+                  local tb = t:GetBottom()
+                  assert(tb and tb >= bb - 1, ("%s window: %q is below the news box"):format(size, (t:GetText() or ""):sub(1, 30)))
+                end
+              end
+              local ov = mock.layout.Overlaps(box)
+              assert(#ov == 0, ("%s window: %d overlapping texts in the opened story (%s / %s)"):format(size, #ov,
+                ov[1] and tostring(ov[1][1].text) or "", ov[1] and tostring(ov[1][2].text) or ""))
+            end
+            FT.SetWindowSize(keepSize) -- (nil: the default, as it was)
+            TT.FillRightNow()
+          end
           local keepCtrl = IsControlKeyDown
           IsControlKeyDown = function() return true end
           local chat = 0

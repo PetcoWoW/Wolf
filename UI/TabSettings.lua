@@ -517,8 +517,12 @@ function T.Build(p)
         local y = 0
         for i, spec in ipairs(SECTIONS) do
             local s = built[i]
-            local shown = spec[2] == col and (all or spec.basic)
-            s:SetShown(shown)
+            -- (Update 149, a CurseForge player: "When I go to the settings tab there are no settings or options at
+            -- all") only this column's sections: laying out the right column hid every section of the left one -
+            -- Basics, Alerts, General, Scanning - since Update 117, leaving About alone in the basic view
+            local shown = (all or spec.basic) and true or false
+            if spec[2] ~= col then shown = nil end
+            if shown ~= nil then s:SetShown(shown) end
             if shown then
                 s:ClearAllPoints()
                 s:SetPoint("TOPLEFT", cols[col], "TOPLEFT", 0, y)

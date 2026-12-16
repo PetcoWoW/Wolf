@@ -1,3 +1,9 @@
+**Wolf - Update 149: the cost to craft in tooltips; Today's news fixed**
+
+- Item tooltips show what a crafted item costs to craft, and what crafting one makes after the cut.
+- An opened news story on Today no longer runs out of the window.
+- Fixed: the Settings tab showed nothing but About. Basics (Realm type), Alerts and the rest are back.
+
 **Wolf - Update 148: move the sell alert, an AFK error fixed**
 
 - Drag the sell alert anywhere and it stays there. Settings > Alerts > Move it shows a sample to place; Reset puts it
