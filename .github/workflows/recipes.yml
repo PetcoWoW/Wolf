@@ -35,4 +35,4 @@ jobs:
           git add Data/Recipes.lua tools/study
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "Recipes (and the Forever study's item data) from the Blizzard API"
-          git push
+          git pull -q --rebase && git push
