@@ -340,8 +340,11 @@ end
 local pending = {}
 function SA.CanShow()
     if InCombatLockdown and InCombatLockdown() then return false end
-    if UnitAffectingCombat and UnitAffectingCombat("player") then return false end
+    -- (Update 148) the client can answer with a secret (unreadable): then InCombatLockdown's answer stands
+    local fighting = UnitAffectingCombat and UnitAffectingCombat("player")
+    if not FT.Secret(fighting) and fighting then return false end
     local inside, kind = IsInInstance()
+    if FT.Secret(inside) or FT.Secret(kind) then return false end
     if inside and kind ~= "none" then return false end
     return true
 end
@@ -445,11 +448,13 @@ local function Build()
     end
     f.Place = Place
     Place()
-    -- Shift-drag moves it (kept)
-    f:SetScript("OnDragStart", function(self) if IsShiftKeyDown() then self.dragging = true self:StartMoving() end end)
+    -- (Update 148, Jay: "move the alert box around should be easy") a plain drag moves it, kept for next time;
+    -- while it's held it doesn't fade, and letting go isn't a click
+    f:SetScript("OnDragStart", function(self) self.dragging = true self:StartMoving() end)
     f:SetScript("OnDragStop", function(self)
         if not self.dragging then return end
         self.dragging = false
+        self.dragged = GetTime()
         self:StopMovingOrSizing()
         local s = Store()
         if s and self.GetRight and self:GetRight() then s.pos = { math.floor(self:GetRight() + 0.5), math.floor(self:GetBottom() + 0.5) } end
@@ -459,7 +464,7 @@ local function Build()
     f:SetScript("OnClick", function(self, button) SA.Clicked(button) end)
     -- the life of a toast: in (0.3 s), shown, out; a hover holds it
     f:SetScript("OnUpdate", function(self, el)
-        if self.hover then self.age = math.min(self.age or 0, SA.SHOW) self:SetAlpha(1) return end
+        if self.hover or self.dragging or self.pinned then self.age = math.min(self.age or 0, SA.SHOW) self:SetAlpha(1) return end
         self.age = (self.age or 0) + el
         local a = self.age
         if a < 0.3 then self:SetAlpha(a / 0.3)
@@ -540,6 +545,15 @@ end
 
 function SA.Clicked(button)
     if not toast then return end
+    if toast.dragged and GetTime() - toast.dragged < 0.3 then return end -- the end of a drag, not a click
+    if toast.pinned then
+        -- placing it (Settings): any click and it's done, where it is
+        toast.pinned = false
+        toast:SetFrameStrata("MEDIUM")
+        toast:Hide()
+        SA.Flush()
+        return
+    end
     local list = toast.list or {}
     if button == "RightButton" then
         -- not today: these stay quiet until tomorrow
@@ -558,3 +572,20 @@ function SA.Clicked(button)
     SA.Flush()
 end
 function SA.Pending() return pending end
+
+-- (Update 148) Settings > Alerts > "Move it": a sample that stays until you click it, above Wolf's window, to drag where
+-- you want the alerts; "Reset": back over the bags
+function SA.Place()
+    SA.Fill({ { id = 13463, kind = "spike", tag = L["SELL"], right = "+22%", line = "" } })
+    toast.name:SetText(L["Drag me where you want it · click when done"])
+    toast.pinned, toast.age, toast.hover = true, 0, false
+    SA.Open(false)
+    toast:SetFrameStrata("DIALOG")
+    toast:SetAlpha(1)
+    toast:Show()
+end
+function SA.ResetPlace()
+    local s = Store()
+    if s then s.pos = nil end
+    if toast then toast.Place() end
+end

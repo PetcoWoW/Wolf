@@ -1,3 +1,10 @@
+**Wolf - Update 148: move the sell alert, an AFK error fixed**
+
+- Drag the sell alert anywhere and it stays there. Settings > Alerts > Move it shows a sample to place; Reset puts it
+  back over your bags.
+- Fixed an error when going AFK ("a secret boolean value").
+- Hyjal Berries now shows where it comes from.
+
 **Wolf - Update 147: fixes from a full check**
 
 - "Sell it" and the sell alerts now pick the item in the auction house Sell list.

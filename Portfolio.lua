@@ -1422,6 +1422,9 @@ FT.On("TRADE_CLOSED", function() C_Timer.After(1, function() tradeIn, tradeOut =
 FT.On("PLAYER_FLAGS_CHANGED", function(unit)
     if unit ~= "player" or not FT.db.session then return end
     local afk = UnitIsAFK and UnitIsAFK("player")
+    -- (Update 148, Jay's error: "attempt to perform boolean test on local 'afk' (a secret boolean value)") Forever's
+    -- client can hand back a secret: one an addon can't read. Then the session stays as it is
+    if FT.Secret(afk) then return end
     local s = FT.db.session
     if afk and not s.paused then
         Ses.Pause(true)

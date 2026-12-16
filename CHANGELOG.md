@@ -1,5 +1,24 @@
 # Wolf
 
+## Update 148 - Move the sell alert anywhere; a fix for an AFK error
+
+- **The sell alert moves easily.** Drag it with the mouse - no Shift - and it stays there from then on. It doesn't fade
+  while you hold it, and letting go isn't a click. To place it without waiting for an alert: Settings > Alerts >
+  "Where the sell alert shows" > **Move it** puts up a sample that stays until you click it; **Reset** puts it back over
+  your bags.
+- **Fixed: "attempt to perform boolean test on local 'afk' (a secret boolean value)"** (Jay's error, Portfolio.lua).
+  Forever's client sometimes answers "are you AFK?" with a secret an addon can't read; the session pause now leaves the
+  session as it is then. The sell alerts' combat check is guarded the same way.
+- **Fixed: recipes lost which recipe item teaches them** (since this morning's robot run, companion builds only).
+  Blizzard's API answered the robot's recipe search with "too many requests" (HTTP 429) once, and the robot wrote and
+  committed Data/Recipes.lua without that list: "Recipe: not in Wolf's sources yet" on recipe lines, recipe bets and the
+  Intel's "recipe not found yet" judged without it. The list is back, and the robot now waits and retries a 429 - and if
+  the search still fails, keeps the list the file already has instead of dropping it.
+- Hyjal Berries has a source: looted from Hyjal Bears on Mount Hyjal (Wowhead Forever; players also report the Deadwood
+  furbolgs' cave, and say it's bugged for now). It was the one auction house item with none.
+- The calendar test checks the next Faire on Forever's calendar instead of Dec 7's, which left the list once it was over.
+- Archived: tools/archive/update-148 (Portfolio.lua, Extra/UI20.lua, UI/TabSettings.lua).
+
 ## Update 147 - The audit: fixes from checking every function
 
 - **"Sell it" now points at the item.** Today's and Invest's "Sell it", and the sell alerts' click, opened the Sell list

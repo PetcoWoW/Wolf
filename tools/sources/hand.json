@@ -603,6 +603,10 @@
    "text": "Vendor junk; where it comes from isn't known yet.",
    "kind": "special",
    "src": "Wowhead Forever item page lists no source, 2026-12-13"
+  },
+  "249796": {
+   "text": "Looted from Hyjal Bears on Mount Hyjal; players also report it from the Deadwood furbolgs in the cave at the back of the Hyjal valley (24, 63.7). Reported bugged (not dropping) for now.",
+   "src": "wowhead.com/forever/item=249796 (checked Dec 16, 2026)"
   }
  },
  "rules": [

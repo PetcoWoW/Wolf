@@ -2,7 +2,7 @@
 // Data/Recipes.lua for "Best use" (what a material goes into). Run by .github/workflows/recipes.yml.
 //   BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET   API client
 //   OUT                                          where to write (default Data/Recipes.lua)
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const NS = process.env.NAMESPACE || "static-forever-us";
 const OUT = process.env.OUT || "Data/Recipes.lua";
@@ -89,8 +89,14 @@ async function recipeItems() {
   let total = 0;
   for (let sub = 0; sub <= 11; sub++) {
     for (let page = 1, pages = 1; page <= pages && page <= 20; page++) {
-      const res = await fetch(`https://us.api.blizzard.com/data/wow/search/item?namespace=${NS}&locale=en_US&item_class.id=9&item_subclass.id=${sub}&orderby=id&_pageSize=1000&_page=${page}`,
-        { headers: { Authorization: `Bearer ${auth}` } });
+      // (Update 148) Blizzard's "too many requests" (HTTP 429, Dec 16): wait and try again, up to 4 times
+      let res;
+      for (let tries = 0; ; tries++) {
+        res = await fetch(`https://us.api.blizzard.com/data/wow/search/item?namespace=${NS}&locale=en_US&item_class.id=9&item_subclass.id=${sub}&orderby=id&_pageSize=1000&_page=${page}`,
+          { headers: { Authorization: `Bearer ${auth}` } });
+        if (res.status !== 429 || tries >= 4) break;
+        await new Promise((ok) => setTimeout(ok, 5000 * (tries + 1)));
+      }
       if (!res.ok) throw new Error(`item search ${sub}: HTTP ${res.status}`);
       const j = await res.json();
       pages = j.pageCount || 1;
@@ -114,6 +120,16 @@ let items = null;
 try { items = await recipeItems(); } catch (e) { console.log(`recipe items skipped: ${e.message}`); }
 // a search that found next to nothing is a broken search, not a world of trainer recipes
 if (items && items.size < 50) { console.log(`recipe items skipped: only ${items.size} found`); items = null; }
+// (Update 148) a search that failed keeps the list the file already has: on Dec 16 one HTTP 429 wrote the file without
+// it and the robot committed that, so Wolf lost every "taught by" recipe item for a day
+let keptItems = null;
+if (!items) {
+  try {
+    const old = readFileSync(OUT, "utf8");
+    const at = old.indexOf("-- the recipe items that teach them");
+    if (at >= 0) { keptItems = old.slice(at).replace(/\s*$/, "\n"); console.log("recipe items: the file's own list kept"); }
+  } catch { keptItems = null; }
+}
 const names = new Set(list.map(r => r.name.toLowerCase()));
 const itemLines = items ? [...items].filter(([k]) => names.has(k)).sort(([a], [b]) => a < b ? -1 : 1)
   .map(([k, ids]) => `[${lua(k)}]={${ids.sort((a, b) => a - b).join(",")}},`) : null;
@@ -134,6 +150,6 @@ ${itemLines ? `-- the recipe items that teach them, by recipe name (lower case):
 FT.RECIPE_ITEMS = {
 ${itemLines.join("\n")}
 }
-` : ""}`);
+` : (keptItems || "")}`);
 console.log(`${enchants.length} enchantments`);
 console.log(`${list.length} recipes (of ${unique.length} listed), ${itemLines ? itemLines.length : "no"} with recipe items -> ${OUT}`);

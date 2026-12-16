@@ -599,6 +599,16 @@ step("secret chat values", function()
   FT.Error = realErr
   assert(#mock.errors == before and #caught == 0, "secret chat values: no error (" .. tostring(caught[1] or mock.errors[#mock.errors]) .. ")")
   assert(FT.Secret(SECRET) and not FT.Secret("plain") and not FT.Secret(nil), "FT.Secret tells them apart")
+  -- (Update 148, Jay's error: "attempt to perform boolean test on local 'afk' (a secret boolean value)") AFK and
+  -- combat answered with a secret: read as nothing, not as yes
+  local realAfk, realFight, hadSes = UnitIsAFK, UnitAffectingCombat, FT.db.session
+  FT.db.session = { since = time(), secs = 0 }
+  UnitIsAFK = function() return SECRET end
+  mock.fire("PLAYER_FLAGS_CHANGED", "player")
+  assert(not FT.db.session.paused, "a secret AFK doesn't pause the session")
+  UnitAffectingCombat = function() return SECRET end
+  assert(FT.SellAlerts.CanShow(), "a secret combat answer doesn't hold the sell alerts back on its own")
+  UnitIsAFK, UnitAffectingCombat, FT.db.session = realAfk, realFight, hadSes
   issecretvalue = real
   assert(not FT.Secret(SECRET) or issecretvalue, "no issecretvalue (older clients): nothing is secret")
 end)
@@ -4481,6 +4491,22 @@ step("sell alerts", function()
     SA.Fill({ SA.For(A) }); SA.frame.age = 0; SA.frame:Show()
     mock.run(SA.SHOW + SA.FADE + 1, 0.5)
     assert(not SA.frame:IsShown(), "gone after its seconds")
+    -- (Update 148) placing it: a sample that stays until clicked; a plain drag moves it and is kept; Reset forgets it
+    SA.Place()
+    assert(SA.frame:IsShown() and SA.frame.pinned, "Move it: the sample's up")
+    mock.run(SA.SHOW + SA.FADE + 2, 0.5)
+    assert(SA.frame:IsShown(), "the sample doesn't fade")
+    SA.frame:GetScript("OnDragStart")(SA.frame)
+    assert(SA.frame.dragging, "a plain drag moves it (no Shift)")
+    SA.frame:GetScript("OnDragStop")(SA.frame)
+    SA.Clicked("LeftButton")
+    assert(SA.frame:IsShown(), "letting go of a drag isn't a click")
+    SA.frame.dragged = nil
+    SA.Clicked("LeftButton")
+    assert(not SA.frame:IsShown() and not SA.frame.pinned, "a click and it's placed")
+    SA.Store().pos = { 500, 300 }
+    SA.ResetPlace()
+    assert(SA.Store().pos == nil, "Reset: back over the bags")
     -- (the Update 147 audit) the click picks the item in the auction house's Sell list
     local SP, wasOpen = FT.SnipePanel, FT.ahOpen
     FT.ahOpen = true
@@ -9074,15 +9100,20 @@ step("v0.50", function()
   assert(#sent > 0, "a message went out")
   print("network messages with the version: " .. #sent)
 
-  -- the calendar: the Darkmoon Faire in Mulgore from Dec 7, 2026; a battleground holiday week each week
-  local t0 = time({ year = 2026, month = 12, day = 1, hour = 12 })
+  -- the calendar: the next Darkmoon Faire on Forever's calendar (ForeverDB lists what's ahead: Dec 7's Faire, the
+  -- date this checked until Update 148, left the list once it was over); a battleground holiday week each week
+  local first
+  for _, e in ipairs(FT.SRC_EVENTS or {}) do if e[3] == "faire" and (not first or e[1] < first[1]) then first = e end end
+  assert(first, "a Faire on the calendar")
+  local t0 = first[1] - 6 * 86400
   local ev = FT.Ahead.Events(14, t0)
   local faire, bg
   for _, e in ipairs(ev) do
-    if e.kind == "faire" then faire = e end
+    if e.kind == "faire" and not faire then faire = e end
     if e.kind == "bg" then bg = e end
   end
-  assert(faire and (faire.where or ""):find("Mulgore", 1, true) and date("%d", faire.t) == "07", "the Faire: Mulgore, Dec 7")
+  assert(faire and (faire.where or "") == first[5] and date("%d", faire.t) == date("%d", first[1]),
+    "the Faire: " .. tostring(first[5]) .. ", " .. date("%b %d", first[1]))
   assert(bg, "a battleground's holiday week")
   -- the reminder: the day before, once
   FT.db.reminded = {}
