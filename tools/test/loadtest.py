@@ -4481,6 +4481,13 @@ step("sell alerts", function()
     SA.Fill({ SA.For(A) }); SA.frame.age = 0; SA.frame:Show()
     mock.run(SA.SHOW + SA.FADE + 1, 0.5)
     assert(not SA.frame:IsShown(), "gone after its seconds")
+    -- (the Update 147 audit) the click picks the item in the auction house's Sell list
+    local SP, wasOpen = FT.SnipePanel, FT.ahOpen
+    FT.ahOpen = true
+    SP.SetView("sell")
+    FT.SellFocus(A)
+    assert(SP.pick.sell == A, "the Sell list picks the alert's item")
+    SP.pick.sell, FT.ahOpen = nil, wasOpen
     -- off in Settings: nothing
     FT.db.sellAlerts = nil
     FT.S.sellAlerts = false

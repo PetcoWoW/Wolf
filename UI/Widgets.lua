@@ -1574,6 +1574,9 @@ function UI.Badge(parent, w, h)
             size = size - 1
             self.text:SetFont(UI.FONT, size, "")
         end
+        -- (the Update 147 audit) OVERPRICED at the largest text, in a 64 px badge: 60 px at its smallest. The chip's
+        -- inner margin gives way (2 px a side) before a word is cut
+        if (self.text:GetStringWidth() or 0) > room then room = (self.baseW or 64) - 4 end
         self.text:SetWidth(room) -- still too long: the end is cut with "..."
     end
     return f
@@ -1651,7 +1654,8 @@ function UI.Stat(parent, title)
     card.sub:SetPoint("RIGHT", -10, 0)
     function card:Set(value, sub)
         self.value:SetText(value or "—")
-        self.sub:SetText(sub or "")
+        -- (the Update 147 audit) a point or two smaller before it's cut ("300 auctions +54.7%" at the largest text)
+        UI.FitSize(self.sub, sub or "", 11)
     end
     card:EnableMouse(true)
     -- words cut short ("...") show whole in a tip

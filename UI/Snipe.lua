@@ -1684,6 +1684,15 @@ function P.LiveItems()
     return out
 end
 
+-- (the Update 147 audit) Today's and Invest's "Sell it" and the sell alerts said which item to sell, but nothing took
+-- it: at the auction house, the Sell list now picks it (it's the one Next posts) and looks up its price
+function FT.SellFocus(id)
+    if not (id and FT.ahOpen and P.view == "sell") then return end
+    P.pick.sell = id
+    if FT.Scanner and FT.Scanner.LiveNow then FT.Scanner.LiveNow(id) end
+    P.Refresh()
+end
+
 -- done or skipped this visit: forgotten when you walk away
 FT.On("AUCTION_HOUSE_CLOSED", function()
     for _, t in pairs(P.skip) do wipe(t) end

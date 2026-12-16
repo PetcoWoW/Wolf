@@ -62,10 +62,18 @@ M.SetPoint = function(self, point, a, b, c, d)
     self.__points = (self.__points or 0) + 1
     self.__anch = self.__anch or {}
     local p = pointArgs(self, point, a, b, c, d)
+    -- (the Update 147 audit) a rounded texture (UI.RoundTex) is a Lua table, not a region: the game can't place
+    -- anything against it. Anchor to its .base
+    if type(p.rel) == "table" and rawget(p.rel, "isRound") then
+        print("ROUNDREL " .. debug.traceback("SetPoint against a rounded texture: anchor to its .base", 2):gsub("\n", " // "))
+    end
     self.__anch[point] = p
 end
 M.ClearAllPoints = function(self) self.__points = 0; self.__anch = {} end
 M.SetAllPoints = function(self, rel)
+    if type(rel) == "table" and rawget(rel, "isRound") then
+        print("ROUNDREL " .. debug.traceback("SetAllPoints over a rounded texture: use its .base", 2):gsub("\n", " // "))
+    end
     self.__points = 2
     self.__anch = { TOPLEFT = { point = "TOPLEFT", rel = rel, relPoint = "TOPLEFT", x = 0, y = 0 },
         BOTTOMRIGHT = { point = "BOTTOMRIGHT", rel = rel, relPoint = "BOTTOMRIGHT", x = 0, y = 0 } }
@@ -292,6 +300,34 @@ function M.Texts(root)
     return out
 end
 
+-- (the Update 147 audit) a drawer that covers the page (a frame marked .opaque: a solid background over what's
+-- under it): a text under it isn't seen there, so it can't collide with the drawer's own texts
+local function Inside(f, box)
+    local p = f
+    while p do if p == box then return true end p = p.__parent end
+    return false
+end
+local function Level(f)
+    local p = f.__kind == "FontString" and f.__parent or f
+    return p and p.GetFrameLevel and p:GetFrameLevel() or 0
+end
+local function Covered(a, b, root)
+    local found = false
+    local function walk(f)
+        if found or not Shown(f) then return end
+        if rawget(f, "opaque") then
+            local ia, ib = Inside(a.f, f), Inside(b.f, f)
+            if ia ~= ib then
+                local under = ia and b or a
+                if Level(under.f) < f:GetFrameLevel() then found = true return end
+            end
+        end
+        for _, k in ipairs(f.__kids or {}) do walk(k) end
+    end
+    walk(root)
+    return found
+end
+
 -- texts whose letters overlap (by more than a sliver)
 function M.Overlaps(root)
     local texts = M.Texts(root)
@@ -302,7 +338,7 @@ function M.Overlaps(root)
             local b = texts[j]
             local w = math.min(a.ink[2], b.ink[2]) - math.max(a.ink[1], b.ink[1])
             local h = math.min(a.ink[3], b.ink[3]) - math.max(a.ink[4], b.ink[4])
-            if w > 3 and h > 4 then found[#found + 1] = { a, b, w, h } end
+            if w > 3 and h > 4 and not Covered(a, b, root) then found[#found + 1] = { a, b, w, h } end
         end
     end
     return found, texts

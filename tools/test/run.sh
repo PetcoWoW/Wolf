@@ -26,7 +26,12 @@ node tools/test/multret.js . >"$T/mr.txt" 2>&1 && line "second returns" ok || { 
 g=$(head -1 tools/sources/gaps.txt 2>/dev/null | grep -oE "[0-9]+$")
 if [[ "$g" == "0" ]]; then line "item sources: no gaps" ok; else line "item sources: no gaps" FAIL; sed -n 2,20p tools/sources/gaps.txt; fail=1; fi
 # (Update 77) the numbers against the market: vendor items, craft costs, the brain, lists not near-empty
-python3 tools/test/truth.py . "$T/hourly.lua" >"$T/tr.txt" 2>&1 && line "truth checks" ok || { line "truth checks" FAIL; grep -E "TRUTH FAIL|^truth" "$T/tr.txt" | head -12; fail=1; }
+# (the Update 147 audit) on the newest released prices when gh can fetch them: the stored test file is from before the
+# robot's read (Update 131), so the brain's buys and Invest's lists were judged on prices that can't make them. Nothing
+# is kept: Blizzard's terms keep price data 28 days at most, so the download lives in the temp folder only
+truthFeed="$T/hourly.lua"
+if command -v gh >/dev/null 2>&1 && gh release download -R PetcoWoW/Wolf -p Feed.lua -D "$T/rel" >/dev/null 2>&1; then truthFeed="$T/rel/Feed.lua"; fi
+python3 tools/test/truth.py . "$truthFeed" >"$T/tr.txt" 2>&1 && line "truth checks" ok || { line "truth checks" FAIL; grep -E "TRUTH FAIL|^truth" "$T/tr.txt" | head -12; fail=1; }
 # the load test in each look and text size, and without the hourly feed: two at a time (one per CPU core)
 load() { # look text feed label out
   WOLF_MS_SLACK=${SLACK:-2} WOLF_LOOK=$1 WOLF_TEXT=$2 python3 tools/test/loadtest.py . "$3" >"$5" 2>&1

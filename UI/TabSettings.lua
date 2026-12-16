@@ -195,8 +195,8 @@ local SETTINGS = {
     holdTrends = { "check", "Learn from price history",
         tip = "Signals use what each item (or, until it has enough cases, its kind: herbs, ore, cloth...) really did: did its jumps hold a week later, did its dips come back, which weekday sells highest. Climbing for weeks: HODL; stretched: sell half; cracking: cash out. Off: sell anything above average, buy anything below." },
     -- (95.9) the Outlook's measured signals (full Wolf only: Wolf Beta has no Outlook)
-    outlookAnchors = { "check", "Outlook: floor, craft cost, supply, chart",
-        tip = "Where an item is headed also reads what a vendor pays for it, what it costs to make, whether yesterday more expired unsold than sold, and its last 12 hours. Each was tested on the price robot's record. Off: the Outlook as before, and Coming up's calls go back to their own rule." },
+    -- (the Update 147 audit) "Outlook: floor, craft cost, supply, chart" went: the Outlook it switched was removed in
+    -- Update 131, so the box did nothing
     spikeGuard = { "check", "Don't trust buyouts",
         tip = "Someone bought out the cheap lots and listed them far higher: the lowest price then says little. The fair price is the median of the prices of the last days up to an hour ago, each weighted by how many were listed at it and how recent it is. When the price is far above it, profits and signals count the fair price." },
     spikeAbove = { "choice", "Jump: above the fair price by", options = PctOptions({ 30, 50, 100, 200 }) },
@@ -468,7 +468,7 @@ local SECTIONS = {
     { "Alerts", "left", basic = true, rows = { "eyeChat", "sessionPanel", "autoSession", "autoLoad",
         { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },
         "sellAlerts", "watchLive", "watchMaterials", "farmTips", "undercutAlert" } },
-    { "Signals", "right", rows = { "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends", "outlookAnchors",
+    { "Signals", "right", rows = { "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends",
         "spikeGuard", "spikeAbove", "fallBelow", "floodAbove", "dealBelow", "dealMin" } },
     { "Exchange", "right", rows = { "sharePrices", "netRealm", "netDeals", "shareUsage", AskRow } },
     { "Data", "right", rows = { "keepDaily", "trackAll", "keepDays", FootprintRow, UnseenRow, ReloadRow } },

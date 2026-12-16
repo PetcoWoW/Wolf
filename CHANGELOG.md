@@ -1,5 +1,31 @@
 # Wolf
 
+## Update 147 - The audit: fixes from checking every function
+
+- **"Sell it" now points at the item.** Today's and Invest's "Sell it", and the sell alerts' click, opened the Sell list
+  but never picked the item: the piece that does it had never been written. At the auction house the Sell list now
+  picks it (the one Next posts) and looks up its price.
+- **Bars and badges in the modern look were placed against a rounded shape the game can't anchor to**: the Mass craft
+  button's count, Craft > Train's progress bar, and the Reputation tab's three bars (each camp, your camp, the card).
+  They're placed against the shape's own frame now. A new check fails the tests if anything does it again.
+- **Where to farm: a mob's name ran past its row** ("Red Wyrmkin · Wetlands · 58-59 elite") - it was fitted before the
+  drop chance beside it was filled in. Filled first now.
+- **At the largest text on the smallest window, nothing is cut any more**: an item's call on Market takes the whole
+  width under its buttons when they'd leave it about 110 px (long reasons were cut mid-word); the market cards' small
+  line steps down a point before cutting; a tag like OVERPRICED uses its chip's margin before it's cut; the search
+  list's tag column fits it.
+- **Settings > Signals: "Outlook: floor, craft cost, supply, chart" is gone.** The Outlook it switched was removed in
+  Update 131, so the box did nothing.
+- **The release checks are honest again.** The brain's buys and Invest's lists were judged on a test price file from
+  before the robot's read (Update 131): it can't make buys, so "0 buys" failed every release. They're judged on the
+  newest released prices now (downloaded for the run, never kept: Blizzard's 28 days). The Levelers bar matches the
+  signed picture (only what to act on: 11 rows, 4 buys on Dec 16's prices). The layout check knows the Mass craft
+  drawer is solid (the page under it isn't seen), and the audit knows the game's own issecretvalue.
+- Checked on Jay's real save and the newest prices: every tab, Invest lane, Holdings view, Craft view, the cart, item
+  cards, market pages and farm windows open without an error; login's slowest frame 10 ms.
+- Archived: tools/archive/update-147 (UI/TabCraft.lua, UI/Farm.lua, UI/TabSettings.lua, UI/Snipe.lua, UI/TabMarket.lua,
+  UI/Widgets.lua, Extra/Logic9.lua, Extra/UI2.lua).
+
 ## Update 146 - Sell alerts, every Invest lane for everyone, smoother with a busy Wolf channel
 
 - **Sell alerts (your pick, P1a).** A slim line over your bags when something you hold is worth selling: the item,

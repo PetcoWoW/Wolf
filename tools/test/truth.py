@@ -86,8 +86,10 @@ fails = lua.eval('''function(FT)
   local rows = FT.Invest.LevelRows("all")
   local buys = 0
   for _, r in ipairs(rows) do if r.tag == "BUY" then buys = buys + 1 end end
-  if #rows < 30 then Fail("Levelers: only %d rows", #rows) end
-  if buys < 5 then Fail("Levelers: only %d buys", buys) end
+  -- (the Update 147 audit: the signed R1 picture lists only what to act on - BUY, HELD, RISKY, FALLING - not every
+  -- leveling material at its usual price, so 30 rows was the old list's bar. Dec 16's prices: 11 rows, 4 buys)
+  if #rows < 5 then Fail("Levelers: only %d rows", #rows) end
+  if buys < 2 then Fail("Levelers: only %d buys", buys) end
   print(string.format("truth: %d vendor problems, %d materials checked (%d mispriced), %d brain calls (%.2f ms each; %d buys), Sells to levelers %d rows (%d buys)",
     bad, checked, cheap, n, n > 0 and ms / n or 0, verdicts.BUY or 0, #rows, buys))
   return fails

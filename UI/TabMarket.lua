@@ -1719,6 +1719,14 @@ function T.ShowItem(id, keepView)
     -- a long reason takes a second line: the panel grows, the chart and the sections move down
     -- (v0.52: up to four in the compact window at the largest text, never cut)
     -- (three lines at most: past that the text steps down a size or two rather than squeezing the chart)
+    -- (the Update 147 audit) the smallest window at the largest text: the buttons left the call about 110 px beside
+    -- them and a long reason was cut off. Too narrow: the call takes the whole width, under the buttons
+    local room = (v:GetWidth() or 0) - (v.share:GetWidth() or 0) - (v.wowhead:GetWidth() or 0) - (v.watch:GetWidth() or 0)
+        - (v.howMany:GetWidth() or 0) - ((FT.ahOpen and v.ahSearch:GetWidth()) or 0) - 40
+    local drop = room < 360 and 36 or 0
+    v.call:ClearAllPoints()
+    v.call:SetPoint("TOPLEFT", 0, -48 - drop)
+    if drop > 0 then v.call:SetPoint("RIGHT", v, "RIGHT", 0, 0) else v.call:SetPoint("RIGHT", v.howMany, "LEFT", -10, 0) end
     local lines, size
     for k = 0, 2 do
         size = UI.Size(13) - k
@@ -1729,7 +1737,7 @@ function T.ShowItem(id, keepView)
     lines = math.min(lines, 4)
     local ch = math.max(UI.RowH(34), lines * (size + 5) + 18)
     v.call:SetHeight(ch)
-    v.secs:SetPoint("TOPRIGHT", v, "TOPRIGHT", 0, -(48 + ch + 10))
+    v.secs:SetPoint("TOPRIGHT", v, "TOPRIGHT", 0, -(48 + drop + ch + 10))
     v.callWhy = call.detail
     v.callOther = call.other
 

@@ -1,3 +1,10 @@
+**Wolf - Update 147: fixes from a full check**
+
+- "Sell it" and the sell alerts now pick the item in the auction house Sell list.
+- Bars and badges in the modern look (Mass craft, Train, Reputation) sit where they should.
+- A long mob name in Where to farm no longer runs past its row, and nothing is cut at the largest text size.
+- A Settings box that did nothing is gone.
+
 **Wolf - Update 146: sell alerts, every Invest lane, smoother on busy servers**
 
 - Sell alerts: a slim, silent line over your bags when something you hold is worth selling - it's trading well over

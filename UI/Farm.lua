@@ -401,8 +401,9 @@ local function Layout(d, mdl)
             if o then
                 r.icon:SetTexture(ICONS[o.kind] or ICONS.mob)
                 r.icon:SetTexCoord(o.kind == "mob" and 0 or 0.08, o.kind == "mob" and 1 or 0.92, o.kind == "mob" and 0 or 0.08, o.kind == "mob" and 1 or 0.92)
-                UI.FitBits(r.name, FT.C("text", o.name or "?") .. (o.where ~= "" and FT.C("dim", "  ·  " .. o.where) or ""))
+                -- (the Update 147 audit) the odds first: the name fits into what they leave
                 r.odds:SetText(o.odds or "")
+                UI.FitBits(r.name, FT.C("text", o.name or "?") .. (o.where ~= "" and FT.C("dim", "  ·  " .. o.where) or ""))
                 r.bar.fill:SetWidth(math.max(1, 56 * (o.bar or 0)))
                 r.bar.fill:SetShown((o.bar or 0) > 0)
             end
