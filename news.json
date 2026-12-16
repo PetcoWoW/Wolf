@@ -28,6 +28,20 @@
    "read": true
   },
   {
+   "id": "wh-384267",
+   "kind": "rule",
+   "text": "New 22 Slot Bag Available in WoW: Forever",
+   "title": "New 22 Slot Bag Available in WoW: Forever",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384267/new-22-slot-bag-available-in-wow-forever",
+   "seen": "2026-12-16",
+   "at": 1797450535,
+   "strength": 1,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384221",
    "kind": "rule",
    "text": "Rallying Cry of the Dragonslayer World Buff is Fantastic for Leveling in Forever",
