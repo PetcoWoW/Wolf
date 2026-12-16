@@ -950,6 +950,7 @@ local function SellIt(id)
     end
     if FT.SellFocus then FT.SellFocus(id) end
 end
+FT.SellIt = SellIt -- (Update 146) the sell alerts' click
 
 local function BuildYours(p)
     local f = CreateFrame("Frame", nil, p)

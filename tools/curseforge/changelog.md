@@ -1,5 +1,8 @@
-**Wolf - Update 146: every Invest lane, smoother on busy servers**
+**Wolf - Update 146: sell alerts, every Invest lane, smoother on busy servers**
 
+- Sell alerts: a slim, silent line over your bags when something you hold is worth selling - it's trading well over
+  its usual, its raid week is on, or something you bought on Wolf's BUY bounced back. Hover for why and how many,
+  click for the Sell list, right-click for not today. Never in combat or an instance. Settings > Alerts to turn off.
 - Invest shows Dips, Levelers, Raiders and Yours from the start: the old one-step-at-a-time setting hid them for new
   installs and is gone.
 - No more stutters when lots of Wolf users share prices: Wolf now batches their updates instead of redoing every list

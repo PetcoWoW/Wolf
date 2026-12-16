@@ -219,6 +219,9 @@ local SETTINGS = {
         tip = "Alt-click an item in your bags, a chat link or the auction house: its price card (now, usual, the week's low, how fast it sells) goes in your chat box for you to send." },
     shiftCard = { "check", "Shift-click a chat link: its card",
         tip = "Shift-click an item link in chat while you aren't typing: its card opens in Wolf." },
+    -- (Update 146) the sell alerts (Extra\UI20.lua)
+    sellAlerts = { "check", "Sell alerts",
+        tip = "A slim note over your bags when something you hold is worth selling: it trades well over its usual, its raid week is on, or something you bought on Wolf's BUY bounced back. Silent, never in combat or an instance, each item once a day. Shift-drag moves it; right-click: not today." },
     netDeals = { "check", "Their deals in chat", tip = "A watchlist deal another Wolf user found: one line in chat (6 an hour at most)." },
     -- (Update 69) which pages get used, counted with no names: helps decide what Wolf keeps and what it folds away
     shareUsage = { "check", "Share which pages I use",
@@ -464,7 +467,7 @@ local SECTIONS = {
     { "Prices", "left", rows = { "cheapestWay" } },
     { "Alerts", "left", basic = true, rows = { "eyeChat", "sessionPanel", "autoSession", "autoLoad",
         { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },
-        "watchLive", "watchMaterials", "farmTips", "undercutAlert" } },
+        "sellAlerts", "watchLive", "watchMaterials", "farmTips", "undercutAlert" } },
     { "Signals", "right", rows = { "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends", "outlookAnchors",
         "spikeGuard", "spikeAbove", "fallBelow", "floodAbove", "dealBelow", "dealMin" } },
     { "Exchange", "right", rows = { "sharePrices", "netRealm", "netDeals", "shareUsage", AskRow } },

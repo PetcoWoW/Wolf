@@ -4398,6 +4398,103 @@ step("update 132", function()
   FT.db.netNews = nil; FT.Intel.Changed()
   print("update 132: queued " .. N.Queued() .. ", card " .. text)
 end)
+-- (Update 146) the sell alerts: a slim toast over your bags (Jay's pick P1a), on reads and buys put in by hand
+step("sell alerts", function()
+  local SA, F, E, P = FT.SellAlerts, FT.Feed, FT.Engine, FT.Port
+  assert(SA and FT.S.sellAlerts ~= false, "on unless turned off")
+  local keep = { read = F.Read, readT = F.ReadT, price = FT.Price, rate = FT.Sales.Rate, count = P.Count, each = P.EachHolding,
+    call = E.Call, group = E.GroupState, events = SA.Events, stale = SA.EventsStale, store = FT.db.sellAlerts }
+  local A, B = 9991001, 9991002
+  local held = { [A] = 26, [B] = 50 }
+  local reads = {}
+  local ok, err = pcall(function()
+    FT.db.sellAlerts = nil
+    P.Count = function(id) return held[id] or 0 end
+    P.EachHolding = function(fn) for id in pairs(held) do fn(id) end end
+    F.Read = function(id) return reads[id] end
+    F.ReadT = function() return time() - 600 end
+    FT.Price = function() return nil end
+    FT.Sales.Rate = function() return { perDay = 10 } end
+    E.GroupState = function() return nil end
+    E.Call = function() return { verdict = "WAIT", tag = "x" } end
+    SA.Events = function() return {} end
+    SA.EventsStale = function() return false end
+    -- the market: 25% over its usual, selling at its usual day
+    reads[A] = { usual = 10000, vwap = 12500, salesx = 1 }
+    local a = SA.For(A)
+    assert(a and a.kind == "spike" and a.right == "+25%", "a spike on something you hold")
+    assert(a.line:find("sell 10 of your 26", 1, true) and a.line:find("25%", 1, true), "what the day takes: " .. a.line)
+    reads[A].salesx = 0.5
+    assert(SA.For(A) == nil, "a spike nobody's buying at isn't one")
+    reads[A].salesx = 1
+    reads[A].vwap = 11000
+    assert(SA.For(A) == nil, "10% over is its usual swing")
+    reads[A].vwap = 12500
+    FT.Price = function(id) return id == A and 10200 or nil, time() - 60 end
+    assert(SA.For(A) == nil, "a live price back at its usual: the spike's over")
+    FT.Price = function() return nil end
+    E.GroupState = function() return { state = "watching" } end
+    assert(SA.For(A) == nil, "listings piling up: held back")
+    E.GroupState = function() return nil end
+    held[A] = 0
+    assert(SA.For(A) == nil, "not yours: no alert")
+    held[A] = 26
+    reads[A] = { usual = 100, vwap = 130, salesx = 1 }
+    assert(SA.For(A) == nil, "worth under 1g: no alert")
+    reads[A] = { usual = 10000, vwap = 12500, salesx = 1 }
+    -- Wolf's buys: remembered only when the call said BUY, through the auction house log (any window)
+    reads[B] = { usual = 10000, vwap = 7900, salesx = 1 }
+    FT.AHVisit.Log("B", B, 50, 8000)
+    assert(not (SA.Store().buys[B]), "a buy Wolf didn't call isn't Wolf's")
+    E.Call = function() return { verdict = "BUY", tag = "dip" } end
+    FT.AHVisit.Log("B", B, 50, 8000)
+    assert(SA.Store().buys[B] and SA.Store().buys[B][1].usual == 10000, "a buy on Wolf's BUY, with the usual then")
+    assert(SA.For(B) == nil, "not yet back: nothing to say")
+    reads[B].vwap = 9800
+    local b = SA.For(B)
+    assert(b and b.kind == "bounced" and b.line:find("on your 50 after the cut", 1, true), "bounced: " .. (b and b.line or "nil"))
+    reads[B].vwap = 7000
+    SA.Store().buys[B][1].t = time() - 4 * 86400
+    b = SA.For(B)
+    assert(b and b.kind == "stuck" and b.right == "not bouncing", "3 days on and still down: not bouncing")
+    reads[B].vwap = 9800
+    -- the toast: never in combat; one at a time; each item once a day; right-click: not today
+    mock.combat = true
+    SA.Check()
+    assert(not (SA.frame and SA.frame:IsShown()), "in combat: it waits")
+    mock.combat = false
+    SA.Check()
+    assert(SA.frame and SA.frame:IsShown(), "out of combat: shown")
+    assert(SA.frame.name:GetText():find("2 of yours to sell", 1, true), "two at once, as one: " .. SA.frame.name:GetText())
+    assert(SA.Store().said[A] and SA.Store().said[B], "said today")
+    SA.frame:Hide()
+    SA.Check()
+    assert(#SA.Pending() == 0, "once a day per item")
+    SA.Fill({ SA.For(A) })
+    SA.Open(true)
+    assert(SA.frame.more:IsShown() and SA.frame.more:GetText():find("sell 10 of your 26", 1, true), "hover: why and how many")
+    SA.Open(false)
+    SA.frame:Show()
+    SA.Clicked("RightButton")
+    assert(SA.Store().hide[A] and not SA.frame:IsShown(), "right-click: not today")
+    -- fades on its own
+    SA.Fill({ SA.For(A) }); SA.frame.age = 0; SA.frame:Show()
+    mock.run(SA.SHOW + SA.FADE + 1, 0.5)
+    assert(not SA.frame:IsShown(), "gone after its seconds")
+    -- off in Settings: nothing
+    FT.db.sellAlerts = nil
+    FT.S.sellAlerts = false
+    SA.Check()
+    assert(#SA.Pending() == 0, "turned off: nothing")
+    FT.S.sellAlerts = nil
+  end)
+  F.Read, F.ReadT, FT.Price, FT.Sales.Rate, P.Count, P.EachHolding = keep.read, keep.readT, keep.price, keep.rate, keep.count, keep.each
+  E.Call, E.GroupState, SA.Events, SA.EventsStale, FT.db.sellAlerts = keep.call, keep.group, keep.events, keep.stale, keep.store
+  mock.combat = false
+  wipe(SA.Pending())
+  if SA.frame then SA.frame:Hide() end
+  if not ok then error(err, 0) end
+end)
 
 -- (95.12, from Goonberg Terminal) disenchant odds learned from your own disenchants: watched from the cast to the
 -- loot lines, kept per table row, blended in (the table counts as 20 disenchants)

@@ -25,6 +25,8 @@ local function Usual(id)
 end
 
 local function Log(kind, id, qty, unit)
+    -- (Update 146) every buy, whatever window made it: the sell alerts remember the ones made on Wolf's BUY
+    if kind == "B" and id and qty and qty > 0 then FT.Fire("FT_AH_BUY", id, qty, unit) end
     if not (visit and id and qty and qty > 0) then return end
     table.insert(visit.events, { t = time(), k = kind, id = id, q = qty, u = unit and math.floor(unit) or nil, usual = Usual(id) })
     FT.Fire("FT_AH_VISIT")

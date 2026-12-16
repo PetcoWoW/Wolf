@@ -1,7 +1,22 @@
 # Wolf
 
-## Update 146 - Every Invest lane for everyone, smoother with a busy Wolf channel
+## Update 146 - Sell alerts, every Invest lane for everyone, smoother with a busy Wolf channel
 
+- **Sell alerts (your pick, P1a).** A slim line over your bags when something you hold is worth selling: the item,
+  SELL, and how far over its usual. Hover for why and how many ("sell 13 of your 26": only what the market takes in
+  about a day); click opens the Sell list at the auction house, or the item's card elsewhere; right-click: not today.
+  Silent, never in combat or a dungeon, raid or battleground (it waits until you're out), one at a time, each item
+  once a day, worth 1g or more. Shift-drag moves it; Settings > Alerts > Sell alerts turns it off. It says sell when:
+  - **the market spikes**: it trades 15%+ over its usual and sells at its usual pace or more. Checked on the robot's
+    history (12 US houses, 28 days, both halves agreeing): the next 3 days averaged 16% under such a spike, and a day
+    later 7 in 10 were still 5%+ over the usual - sell into it, and the next day still pays. A live price back at its
+    usual ends it; a group piling up listings holds it back.
+  - **its week is on**: raid week, Onyxia's first week, battleground week, the Black Market's ceiling (Futures' calls).
+  - **a Wolf buy bounced**: what you buy at the auction house while Wolf's call says BUY is now remembered (any
+    window). Back at its usual, or 10%+ up on what you paid after the cut: sell. Or **it isn't bouncing**: 3 days on
+    and still 10%+ down, or its group falling (of dips that far down on day 3, 3 in 4 hadn't recovered by day 7).
+  On Jay's own save with the newest prices: 4 of 82 held items alert. Each check is about 2 ms; the event lists are
+  read in the background, one a frame, every half hour.
 - **The guided ladder is gone.** New installs had "Guided: one step at a time" on, which hid Dips, Levelers, Raiders
   and Yours until a step nobody could reach anymore (its first-flip card left in 135), so new players - CurseForge
   ones most of all - saw only Farm in Invest. Every lane shows from the start now, and the setting is cleared on login.
@@ -13,8 +28,8 @@
   the file part is now kept until new prices come in, and each draw only adds the live point (about 9 ms and 1 MB).
 - **Today says where your newest prices came from.** When prices newer than the hourly file reach you from another
   Wolf, the Right now line says so, quietly: "prices just now from Bravo's scan", or "from 3 Wolfs". No chat, no sound.
-- Archived: tools/archive/update-146 (Core.lua, Data/Extra5.lua, UI/TabSettings.lua, Sources/Net.lua,
-  Sources/Share.lua, Extra/Logic21.lua, Extra/UI19.lua).
+- Archived: tools/archive/update-146 (AHSession.lua, Core.lua, Data/Extra5.lua, UI/TabSettings.lua, Sources/Net.lua,
+  Sources/Share.lua, Extra/Logic21.lua, Extra/UI19.lua, Extra/UI20.lua, Extra/UI21.lua).
 
 ## Update 145 - Calls from the newest prices, without a /reload
 
