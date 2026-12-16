@@ -544,7 +544,7 @@ local function TipLines(itemID, detail)
     local s = FT.An.Stats(itemID)
     local rs = FT.Craft.ByOutput(itemID)
     local de = FT.Enchant and FT.Enchant.Value and FT.Enchant.Value(itemID)
-    if not s.price and not rs and not de and not Into(itemID) then return false end
+    if not s.price and not rs and not de and not Into(itemID) and not (FT.Craft.ByOutputAll and FT.Craft.ByOutputAll(itemID)) then return false end
     local out = {}
     local call = FT.Call(itemID)
     local sig, reason = call and call.kind or "NODATA", call and call.text
@@ -563,11 +563,19 @@ local function TipLines(itemID, detail)
                 s.ch1 and (FT.Pct(s.ch1) .. FT.C("dim", " " .. L["today"])) or "" }
         end
     end
-    -- a craft's profit, or (its materials not priced yet) what it disenchants into
+    -- (Update 149, Jay: "hard to tell the price of a crafted item in terms of how much it is to craft it") what one
+    -- costs to craft, under Vendor and Auction, and beside it what crafting one leaves after the cut (green or red);
+    -- yours if a character knows one (the best of them), else the game's. Or (its materials not priced yet) what it
+    -- disenchants into
     local second
-    if rs and rs[1] then
-        local e = FT.Craft.Eval(rs[1])
-        if e.profit then
+    local recipe = (rs and rs[1] and (FT.Craft.Best(itemID) or rs[1])) or (FT.Craft.RecipeFor and FT.Craft.RecipeFor(itemID))
+    if recipe then
+        local e = FT.Craft.Eval(recipe)
+        if e.cost and e.cost > 0 and e.complete ~= false then
+            local p = e.profit
+            out[#out + 1] = { L["To craft"], FT.Money(math.floor(e.cost), "short")
+                .. (p and (FT.C("dim", "  ·  ") .. FT.C(p >= 0 and "up" or "down", (p >= 0 and "+" or "-") .. FT.Money(math.floor(math.abs(p)), "short"))) or "") }
+        elseif e.profit then
             second = string.format(L["Craft it: profit %s"], FT.C(e.profit >= 0 and "up" or "down", FT.Money(e.profit, "short")))
                 .. FT.C("dim", " " .. L["after the cut"])
         end

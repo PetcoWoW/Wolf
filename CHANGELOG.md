@@ -1,5 +1,22 @@
 # Wolf
 
+## Update 149 - Today's opened news story fits; the cost to craft in tooltips
+
+- **Fixed: an opened news story on Today ran out of the window** (Jay's screenshot: over the footer and the game,
+  lines on top of each other). It always fits the news tile now. Where the window is too short for the signed layout,
+  the story's link moves up beside its source and Close; if it's still too short, fewer groups show, with "+N more" on
+  their label. Nothing in the tile can draw outside it any more. The tests open a story at every window size.
+- **The cost to craft, in item tooltips** (Jay: "hard to tell the price of a crafted item in terms of how much it is to
+  craft it"). Under Vendor and Auction: **To craft**, what one costs from its materials, and beside it what crafting one
+  leaves after the cut (green, or red at a loss) - for every crafted item, whether or not you know the recipe (yours
+  if you do). On today's prices: Flask of Distilled Wisdom, Auction 35g 95s, To craft 31g 37s, +2g 78s.
+- The opened story's "what you hold" line says what one costs to craft, too.
+- **Fixed: the Settings tab was empty but for About** (a CurseForge player: "When I go to the settings tab there are no
+  settings or options at all"). Since Update 117, laying out the right column hid every section of the left one -
+  Basics (with Realm type), Alerts, General, Scanning, Sources, Prices - in both views. Both columns show again, and a
+  test opens Settings both ways and looks for them.
+- Archived: tools/archive/update-149 (Extra/UI19.lua, UI/Extras.lua, UI/TabSettings.lua).
+
 ## Update 148 - Move the sell alert anywhere; a fix for an AFK error
 
 - **The sell alert moves easily.** Drag it with the mouse - no Shift - and it stays there from then on. It doesn't fade
