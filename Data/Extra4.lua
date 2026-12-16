@@ -7,8 +7,8 @@
 -- book is knowledge, not history - and it's graded like any new idea: every call it makes is written down and checked
 -- later (the price when the event opens against the price when its buying began; after it, a week on). The calls
 -- show from the start (the calendar's day list, the reminder, an item's why), labelled untested; they move the
--- forecast's numbers only once their record says so (20+ graded, 60%+ right). Settings > Signals > "Outlook: floor,
--- craft cost, supply, chart" turns them off with the rest. Full Wolf only.
+-- forecast's numbers only once their record says so (20+ graded, 60%+ right). Full Wolf only. (The Settings box that
+-- turned them off went with the Outlook, in the Update 147 audit.)
 local _, FT = ...
 local L = FT.L
 
@@ -107,7 +107,6 @@ function S.Record()
     return d.r or 0, d.n or 0
 end
 function S.Live()
-    if not (FT.S and FT.S.outlookAnchors ~= false) then return false end
     local r, n = S.Record()
     return n >= 20 and r / n >= 0.6
 end

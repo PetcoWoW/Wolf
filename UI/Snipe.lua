@@ -200,12 +200,6 @@ function P.BuyNext(max)
         if not (x.qty and x.qty > 0 and x.max and x.max > 0) then return end
         if x.price and x.price > x.max then return end -- (not at a price that pays today)
         if FT.VendorSkip(x.id, x.price) then return end -- (Update 73) a vendor's: buy it there
-        -- (Update 81) not into a spike the Outlook expects back down (Production's own missing materials excepted:
-        -- those are bought to make something)
-        if x.kind ~= "MAKE" and x.kind ~= "SHOP" and FT.Outlook then
-            local ol = FT.Outlook.For(x.id)
-            if ol and ol.lean == "down" and ol.conf == "likely" and ol.mv and ol.mv >= 0.10 and ol.move <= -0.12 then return end
-        end
         local cur = by[x.id]
         if cur and cur.gain >= x.gain then return end
         if cur then for i, y in ipairs(out) do if y == cur then table.remove(out, i) break end end end

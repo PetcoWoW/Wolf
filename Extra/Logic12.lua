@@ -711,8 +711,6 @@ function Best.MoodShort()
     local bits = {}
     local ph = Cal.Phase()
     if ph and ph.name then bits[#bits + 1] = ph.name end
-    local t = FT.Outlook and FT.Outlook.Tide and FT.Outlook.Tide()
-    if t then bits[#bits + 1] = math.abs(t) >= 0.03 and string.format(L["prices %+d%% this week"], math.floor(t * 100 + (t < 0 and -0.5 or 0.5))) or L["prices steady"] end
     -- what's paying: the kinds of move on the list now, by the gold they'd bring (the brain's, not the lab's)
     local by = {}
     for _, x in ipairs(Best.Rows()) do if not x.pointer then by[x.kind] = (by[x.kind] or 0) + (x.score or 0) end end
@@ -728,12 +726,6 @@ function Best.Mood()
     local bits = {}
     local ph = Cal.Phase()
     if ph and ph.text then bits[#bits + 1] = ph.text end
-    local t = FT.Outlook and FT.Outlook.Tide and FT.Outlook.Tide()
-    if t then
-        bits[#bits + 1] = t <= -0.03 and string.format(L["Prices are falling across the market this week (%d%%)."], math.floor(t * 100 - 0.5))
-            or t >= 0.03 and string.format(L["Prices are rising across the market this week (+%d%%)."], math.floor(t * 100 + 0.5))
-            or L["The market is steady this week."]
-    end
     -- Wolf's own calls on your house, graded against real prices (not the paper lab)
     local week = FT.Trust and FT.Trust.WeekLine and FT.Trust.WeekLine()
     if week then bits[#bits + 1] = string.format(L["Wolf's calls this week: %s."], week) end

@@ -355,7 +355,6 @@ FT.DEFAULTS = {
     useFeed = true,         -- the price feed shipped with the addon (Sources/Feed.lua)
     scanWithAuctionator = true, -- Full scan runs Auctionator's scan when it's installed (one scan feeds both)
     holdTrends = true,      -- a steady climb is held (HODL / sell half) rather than sold the day it's above average
-    outlookAnchors = true,  -- (95.9) the Outlook reads the vendor floor, the craft cost, supply and the last 12 hours; Coming up's calls are the Outlook's (off: both as before)
     net = true,             -- the Wolf network: live prices, sales, farm rates and deal calls with guild and group
     netDeals = true,        -- deal calls of other Wolf users in chat
     shareUsage = true,      -- (Update 69) page counts, no names, to the guild's Wolfs once a day

@@ -16,6 +16,11 @@
   list's tag column fits it.
 - **Settings > Signals: "Outlook: floor, craft cost, supply, chart" is gone.** The Outlook it switched was removed in
   Update 131, so the box did nothing.
+- **The Outlook's leftovers are cleared out (Jay: "clear out the Outlook clutter").** Every place that still asked the
+  removed Outlook - the item page's call and its hover, the Buy list, recipe bets, the sell-down plan, the market's
+  mood line, the web's reasons, and "the brain's week" on drops, spots and recipes - asked something that was never
+  there, so none of it showed. Taken out; nothing you see changes. One piece comes back working: the sell-down plan
+  sells what goes as it is first "while a spike lasts" again, the spike now by the sell alerts' tested rule.
 - **The release checks are honest again.** The brain's buys and Invest's lists were judged on a test price file from
   before the robot's read (Update 131): it can't make buys, so "0 buys" failed every release. They're judged on the
   newest released prices now (downloaded for the run, never kept: Blizzard's 28 days). The Levelers bar matches the
@@ -23,8 +28,9 @@
   drawer is solid (the page under it isn't seen), and the audit knows the game's own issecretvalue.
 - Checked on Jay's real save and the newest prices: every tab, Invest lane, Holdings view, Craft view, the cart, item
   cards, market pages and farm windows open without an error; login's slowest frame 10 ms.
-- Archived: tools/archive/update-147 (UI/TabCraft.lua, UI/Farm.lua, UI/TabSettings.lua, UI/Snipe.lua, UI/TabMarket.lua,
-  UI/Widgets.lua, Extra/Logic9.lua, Extra/UI2.lua).
+- Archived: tools/archive/update-147 (Ahead.lua, Core.lua, Data/Extra4.lua, UI/TabCraft.lua, UI/Farm.lua,
+  UI/TabSettings.lua, UI/Snipe.lua, UI/TabMarket.lua, UI/Widgets.lua, Extra/Logic9.lua, Logic11, Logic12, Logic14,
+  Logic17, Logic19, UI2, UI8, UI15, UI20).
 
 ## Update 146 - Sell alerts, every Invest lane for everyone, smoother with a busy Wolf channel
 

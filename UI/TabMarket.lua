@@ -1537,17 +1537,12 @@ local function BuildItemView(parent)
     if v.callText.SetWordWrap then v.callText:SetWordWrap(true) end
     if v.callText.SetMaxLines then v.callText:SetMaxLines(4) end
     v.call:SetScript("OnEnter", function(self)
-        if not (v.callWhy or v.callExtra or v.callProof or v.callOutlook) then return end
+        if not (v.callWhy or v.callExtra or v.callProof) then return end
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:AddLine(L["The call"], 1, 1, 1)
         UI.TipWords(v.callWhy, true)
         if v.callOther then GameTooltip:AddLine(v.callOther, 0.6, 0.64, 0.7, true) end
         if v.callExtra then GameTooltip:AddLine(v.callExtra, 0.4, 0.75, 1, true) end
-        if v.callOutlook then
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine(L["Outlook"], 1, 0.82, 0)
-            UI.TipWords(v.callOutlook, true)
-        end
         -- (Update 83) the proof: the same lines under every call
         if v.callProof and #v.callProof > 0 then
             GameTooltip:AddLine(" ")
@@ -1699,16 +1694,7 @@ function T.ShowItem(id, keepView)
     elseif call.size then extra[#extra + 1] = string.format(L["buy about %s (%s of sales)"], FT.Num(call.size),
         call.sizeDays and call.sizeDays >= 1 and string.format(L["%d days"], math.floor(call.sizeDays + 0.5)) or L["under a day"]) end
     if call.when then extra[#extra + 1] = call.when end
-    -- (Update 81) the Outlook's week, short, on the line when it fits; the whole of it in the hover
-    local ol = FT.Outlook and FT.Outlook.For(id)
-    -- (Update 82, the audit) said once each: the week's range on the line, the Outlook in the hover without a reason
-    -- the call's own reasons already give
-    local dup = ol and ol.why[1] and call.detail and tostring(call.detail):find(ol.why[1], 1, true)
-    v.callOutlook = ol and FT.Outlook.Line(ol, dup) or nil
     local extraHover = #extra > 0 and table.concat(extra, "  ·  ") or nil
-    if ol and (ol.lean ~= "flat" or ol.hold) then
-        extra[#extra + 1] = string.format(L["week: %s to %s"], FT.Outlook.P(ol.low), FT.Outlook.P(ol.high))
-    end
     -- (Update 83) Intel feeds the brain only (the call's reasons carry it); the hover shows the numbers behind the call
     v.callProof = FT.Trust and FT.Trust.Proof(id, call) or nil
     -- (on the line when it fits beside a short reason; the rest in the call's hover)

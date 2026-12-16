@@ -234,6 +234,15 @@ local function FromWolfBuy(id, held)
     return nil
 end
 
+-- trading 15%+ over its usual and selling at its usual pace or more, by the read (the sell-down plan asks too)
+function SA.Spiking(id)
+    local r = FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
+    if not (r and r.vwap and r.usual and r.usual > 0) then return false end
+    if r.vwap < r.usual * SA.SPIKE or (r.salesx or 0) < SA.SALES then return false end
+    local live = Live(id)
+    return not (live and live < r.usual * SA.OVER)
+end
+
 local function FromSpike(id, held)
     local r = FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
     if not (r and r.vwap and r.usual and r.usual > 0) then return nil end

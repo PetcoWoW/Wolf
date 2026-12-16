@@ -262,7 +262,7 @@ function W.Signal(id)
             end
             if v ~= 0 and top then
                 Add("cost", v, string.format(topMv > 0 and L["its materials climbed (%s %s)"] or L["its materials fell (%s %s)"],
-                    FT.Name(top) or "?", FT.Outlook and FT.Outlook.P and FT.Outlook.P(topMv) or string.format("%+d%%", topMv * 100)))
+                    FT.Name(top) or "?", string.format("%+d%%", topMv * 100)))
             end
         end
     end
@@ -272,7 +272,7 @@ function W.Signal(id)
         local mv = W.Move3(product)
         if mv and math.abs(mv) >= MOVE then
             Add("recipe", Clip(mv), string.format(mv > 0 and L["what it teaches climbed (%s %s)"] or L["what it teaches fell (%s %s)"],
-                FT.Name(product) or "?", FT.Outlook and FT.Outlook.P and FT.Outlook.P(mv) or string.format("%+d%%", mv * 100)))
+                FT.Name(product) or "?", string.format("%+d%%", mv * 100)))
         end
     end
 
@@ -322,7 +322,7 @@ function W.Signal(id)
             end
         end
         if best then
-            local pct = FT.Outlook and FT.Outlook.P and FT.Outlook.P(bestMv) or string.format("%+d%%", bestMv * 100)
+            local pct = string.format("%+d%%", bestMv * 100)
             if g.kind == "levelroute" then
                 Add("levelroute", Clip(bestMv), string.format(bestMv > 0 and L["levelers buying %s (%s) come for it next"]
                     or L["%s fell (%s): fewer levelers on that route"], FT.Name(best) or "?", pct))
@@ -394,7 +394,7 @@ function W.Grade()
         elseif age >= GRADE_FROM then
             local now = FT.Price(id)
             if now and x.p and x.p > 0 then
-                local ch = now / x.p - 1 - ((FT.Outlook and FT.Outlook.Tide and FT.Outlook.Tide()) or 0)
+                local ch = now / x.p - 1
                 for kind, dir in pairs(x.paths or {}) do
                     local r = b.rec[kind] or { r = 0, n = 0 }
                     r.n = r.n + 1

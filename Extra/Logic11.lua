@@ -103,15 +103,7 @@ function SD.Make(id, qty)
     -- what selling it all at once would bring (the Calculator walks it down the listings)
     local dumpEach = Unit(id, qty)
     plan.dump = (dumpEach or rawEach) * qty
-    -- the Outlook: hold a share when it leans up for a reason; sell first while a spike lasts
-    local ol = FT.Outlook and FT.Outlook.For(id)
     local sell = qty
-    if ol and ol.lean == "up" then
-        local share = math.min(0.5, math.max(0.1, ol.move * 2))
-        plan.hold = math.floor(qty * share)
-        plan.holdWhy = ol.why[1] or L["the Outlook leans up"]
-        sell = qty - plan.hold
-    end
     -- (Update 82) waiting on a recipe nobody has found: keep a few days of the demand to come (Extra\Logic14.lua)
     local bet = FT.Bets and FT.Bets.For(id)
     if bet and bet.score >= 0.04 then
@@ -119,7 +111,9 @@ function SD.Make(id, qty)
         plan.holdWhy = bet.why
         sell = qty - plan.hold
     end
-    plan.spike = ol and ol.mv and ol.mv >= 0.10 and ol.lean == "down" or false
+    -- (the Update 147 audit: this read the Outlook, gone since Update 131, so it never fired) a spike, by the sell
+    -- alerts' tested rule: trading 15%+ over its usual and selling at its usual pace
+    plan.spike = FT.SellAlerts and FT.SellAlerts.Spiking and FT.SellAlerts.Spiking(id) or false
     local price = FT.Price(id)
     plan.under = usual and price and price < usual * 0.97 and not plan.spike or false
     -- the outlets: raw (a seller's share a day, not under the floor) and each recipe that pays more each

@@ -125,34 +125,7 @@ function A.Call(id)
     return c ~= NONE and c or nil
 end
 
--- (95.9) with Settings > Outlook: floor, craft cost, supply, chart on (outlookAnchors), a call is the Outlook's: its
--- lean over the week with the measured signals, how sure from its own graded record (a coin flip's 50 until 20 of its
--- calls are graded), and the calendar's pull (the raids are in the Outlook already). Off, or no Outlook (Wolf Beta):
--- the rule below
-local function FromOutlook(id)
-    if not (FT.S and FT.S.outlookAnchors ~= false) then return nil end
-    local O = FT.Outlook
-    local o = O and O.For and O.For(id)
-    if not o then return nil end
-    local r, n = O.Record(o.lean)
-    local sure = n >= 20 and math.floor(r / n * 100 + 0.5) or (o.conf == "likely" and 55 or 45)
-    local move, why = o.move, o.why and o.why[1]
-    local ev = Pulls()[id]
-    local seasonWhy = ev and SeasonWhy(ev, id)
-    if ev and ev.kind ~= "raid" and PullOf(ev.kind) then
-        move = move + PullOf(ev.kind)
-        why = seasonWhy or ev.kind == "faire" and string.format(L["Darkmoon Faire %s: a turn-in"], date("%b %d", ev.t))
-            or string.format(L["%s: more battlegrounds"], ev.name)
-        sure = math.min(95, sure + 10)
-    elseif seasonWhy then
-        why = seasonWhy
-    end
-    return { move = move, sure = sure, why = why, event = ev, outlook = o, graded = n >= 20 and n or nil, right = n >= 20 and r or nil }
-end
-
 function A.CallNow(id)
-    local fromO = FromOutlook(id)
-    if fromO then return fromO end
     local daily = FT.Hist and FT.Hist.Daily and FT.Hist.Daily(id, 30)
     if not daily or #daily < 10 then return nil end
     local c = {}
@@ -190,13 +163,9 @@ function A.CallNow(id)
     return { move = move, sure = sure, hits = hits, weeks = weeks, why = why, event = ev }
 end
 
--- (95.9) how sure a call is, in words for a tooltip, whichever made it (the Outlook or the rule)
+-- (95.9) how sure a call is, in words for a tooltip
 function A.SureLine(c)
     if not c then return "" end
-    if c.outlook then
-        return c.graded and string.format(L["How sure: %d%% (the Outlook was right %d of %d times it leaned this way)"], c.sure, c.right, c.graded)
-            or string.format(L["How sure: %d%% (too few of its calls graded yet)"], c.sure)
-    end
     return string.format(L["How sure: %d%% (right %d of %d weeks on its last 30 days)"], c.sure, c.hits or 0, c.weeks or 0)
 end
 

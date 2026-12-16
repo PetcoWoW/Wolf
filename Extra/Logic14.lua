@@ -20,7 +20,6 @@ FT.Bets = BT
 local CRAFTS_A_DAY = { repeats = 25, once = 10 }
 local CAP_DAYS = 3          -- hold at most this many days of the expected demand
 local FLOOR_ROOM = 1.25     -- at most this far over its lowest day: cheap against its floor
-local STILL_FALLING = -0.10 -- down more than this on its week: not done falling
 local MIN_SCORE = 0.08
 local GOLD_SHARE = 0.05     -- most of your gold one bet may take
 
@@ -52,7 +51,7 @@ end
 local cache, cacheAt = {}, 0
 
 -- The bet on an item: nil, or { waits (Intel.Waiting), expect (of it a day once found), perDay (sells now), ratio,
--- repeats, price, floor, atFloor, falling, fade, score, cap (most to hold), act (most to pay), name (the first
+-- repeats, price, floor, atFloor, fade, score, cap (most to hold), act (most to pay), name (the first
 -- recipe's product), why }
 function BT.For(id)
     if not (id and FT.Intel and FT.Intel.On("bets")) then return nil end
@@ -80,16 +79,14 @@ function BT.For(id)
         local perDay = r and r.perDay or 0
         local ratio = expect / math.max(1, perDay)
         local floor = Floor(id)
-        local mv = FT.Outlook and FT.Outlook.Move and FT.Outlook.Move(id)
-        local falling = mv and mv < STILL_FALLING or false
-        local atFloor = floor and price <= floor * FLOOR_ROOM and not falling or false
+        local atFloor = floor and price <= floor * FLOOR_ROOM or false
         local trust = waits[1].u.entry and FT.Intel.Trust(waits[1].u.entry.src) or 0.6
         local score = math.min(1, ratio) * (repeats and 1 or 0.6) * (atFloor and 1 or 0.4) * trust * fade
         local name = FT.Name(waits[1].r.output) or waits[1].r.name or "?"
         local why = string.format(L["goes into %s: nobody has found its recipe yet"], name)
         -- (Update 120, the memory) the waiting recipes themselves aren't kept: nothing reads them after this
         c = { expect = expect, perDay = perDay, ratio = ratio, repeats = repeats, price = price, floor = floor,
-            atFloor = atFloor, falling = falling, fade = fade, score = score, name = name, why = why,
+            atFloor = atFloor, fade = fade, score = score, name = name, why = why,
             cap = math.floor(math.min(expect, math.max(perDay, 1)) * CAP_DAYS), act = floor and math.floor(floor * FLOOR_ROOM) or price,
             buy = atFloor and score >= MIN_SCORE }
     end
