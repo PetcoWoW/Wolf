@@ -15,6 +15,19 @@
    "read": true
   },
   {
+   "id": "wh-384273",
+   "kind": "rule",
+   "text": "Wild King Health Nerfed by 60% - Absolutely Massive Nerfs to Barrow Deeps and Hyjal Summit",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384273/wild-king-nerfed-by-60-health-absolutely-massive-nerfs-to-barrow-deeps-and-hyjal",
+   "seen": "2026-12-17",
+   "at": 1797472120,
+   "strength": 2,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384256",
    "kind": "rule",
    "text": "Blizzard Acknowledges Consumble Issue with WoW: Forever Raids - Almost Every Encounter Will Be Nerfed Soon",
