@@ -559,8 +559,20 @@ function C.TimerOf(itemID)
     return nil
 end
 
-FT.On("FT_SCAN_DONE", function(mode) if mode == "mine" then return end profitList = nil end)
-FT.On("FT_PRICES_CHANGED", function(source) if source ~= "live" then profitList = nil end end)
+-- (Update 150) prices from another Wolf (now every hour: the hourly prices travel the channel) rebuild the list at most
+-- once an hour: the rebuild goes through every recipe (some 30 MB made and thrown away), and what crafts pay moves
+-- slowly. Your own scan, a /reload and new hourly prices read from the file rebuild it as before
+local PEER_REBUILD = 3600
+FT.On("FT_SCAN_DONE", function(mode)
+    if mode == "mine" then return end
+    if mode == "peer" and profitList and profitAt and time() - profitAt < PEER_REBUILD then return end
+    profitList = nil
+end)
+FT.On("FT_PRICES_CHANGED", function(source)
+    if source == "live" then return end
+    if source == "peer" and profitList and profitAt and time() - profitAt < PEER_REBUILD then return end
+    profitList = nil
+end)
 -- (Update 112) a recipe learned (or forgotten) changes what you can make: worked out again, not at the next prices
 FT.On("FT_RECIPES_CHANGED", function() profitList = nil end)
 

@@ -15,6 +15,11 @@
   with the companion, or anyone who loaded a newer Den - offers them like a scan, and everyone on the server and side
   who's behind takes them, with no /reload. A Wolf asks at once when it hears a newer hourly read on the channel,
   not at the next hour. Today says where they came from: "Blizzard prices 25m ago from Bravo".
+- **Lighter sharing, since it now runs every hour.** Packing a transfer made a small list for every number (some
+  20 MB thrown away per whole market sent); it reuses two lists now, the characters sent exactly the same. And prices
+  from other Wolfs rebuild the "crafts that pay" list at most once an hour (it goes through every recipe: about 30 MB
+  made and thrown away); your own scan, a /reload and the hourly file read at login rebuild it as before. Measured
+  with a whole hourly transfer sent and taken mid-session: peak 84 MB before, 70.5 MB now (login budget 75 MB).
 - **Prices received from other Wolfs aren't said in chat any more** ("Received 150 prices from..."), unless you
   pressed Exchange: with hourly prices coming every hour it would have been a line an hour.
 - **RULES.md:** every rule that decides who gets which prices - where it lives, when and why it was set, whether it
@@ -43,9 +48,9 @@
   region" step, "hourly prices on the channel" (a friend with only the hourly file answers a CurseForge Wolf a day
   behind; a Wolf 10 minutes behind gets nothing; taken quietly, labelled; an older Wolf's transfer still reads as a
   scan; a newer read asks at once), and in the full suite a whole transfer sent and taken mid-session within the
-  login budgets (measured: 186 messages, slowest frame 20 ms when sending starts).
+  login budgets (measured: 186 messages over 67 s, slowest frame 20 ms when sending starts, peak 70.5 MB).
 - Archived: tools/archive/update-150 (Data/Extra1.lua, Sources/Feed.lua, Sources/Net.lua, Sources/Share.lua,
-  History.lua, Extra/UI19.lua, WolfDen/WolfDen.toc,
+  History.lua, Craft.lua, Extra/UI19.lua, WolfDen/WolfDen.toc,
   tools/den/pack.sh, tools/curseforge/den-description.md, WolfDen/Prices.lua).
 
 ## Update 149 - Today's opened news story fits; the cost to craft in tooltips

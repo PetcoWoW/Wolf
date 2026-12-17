@@ -114,24 +114,36 @@ do
     Z.ALL = table.concat(chars)
 end
 
+-- (Update 150: the hourly prices now go out every hour) no table made per number: the leading digits written from
+-- the highest power down (was: a list built from the front, some 20 MB made and thrown away per whole transfer)
 function Z.Put(out, v)
     v = math.max(0, math.floor(v))
     local base = Z.BASE
-    local leading = {}
     local rest = math.floor(v / base)
-    while rest > 0 do
-        table.insert(leading, 1, Z.lead[rest % base])
-        rest = math.floor(rest / base)
+    if rest > 0 then
+        local p = 1
+        while p * base <= rest do p = p * base end
+        while p >= 1 do
+            local d = math.floor(rest / p)
+            out[#out + 1] = Z.lead[d]
+            rest = rest - d * p
+            p = p / base
+        end
     end
-    for _, c in ipairs(leading) do out[#out + 1] = c end
     out[#out + 1] = Z.last[v % base]
 end
 
--- items list[from], ..., list[from + k - 1] ({ id, price, listed, age }) as a message's data
+-- items list[from], ..., list[from + k - 1] ({ id, price, listed, age }) as a message's data (the same two lists
+-- reused for every message: a message is packed several times to find how many items fit)
+local packItems, packOut = {}, {}
+local function ById(a, b) return a[1] < b[1] end
 function Z.Pack(list, from, k)
-    local items = { unpack(list, from, from + k - 1) }
-    table.sort(items, function(a, b) return a[1] < b[1] end)
-    local out, id = {}, 0
+    local items = packItems
+    wipe(items)
+    for i = 1, k do items[i] = list[from + i - 1] end
+    table.sort(items, ById)
+    local out, id = packOut, 0
+    wipe(out)
     for _, x in ipairs(items) do
         local age = x[4] or 0
         Z.Put(out, x[1] - id)
