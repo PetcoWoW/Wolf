@@ -12,7 +12,8 @@ FT.Tabs.radar = T
 -- basket on the line under the sections
 -- (Update 75) Raid & PvP's Raid: two sections, Consumables (the night's kit as a strip on top) and Gear (pre-raid BiS
 -- or Onyxia's fire)
-local state = { section = "consumables", raid = "all", role = "melee", gear = "bis" }
+-- (Update 152) the page is Craft's Raid gear: the Gear section only (its consumables are Invest's Raiders now)
+local state = { section = "gear", raid = "all", role = "melee", gear = "bis" }
 local list, matList, head, sub, seg, box, matBox, matTitle, raidDD, roleSeg, kitShop
 
 -- each move's colour, and its word on the chip
@@ -168,8 +169,13 @@ function T.Build(p)
         T.Refresh()
     end, 22)
     T.seg = seg
-    head:Hide()
     seg:SetPoint("LEFT", T.group, "RIGHT", 16, 0)
+    -- (Update 152) Craft's Raid gear: no Raid & PvP bar, no sections - the title, and the gear lists' picker
+    T.group:Hide()
+    seg:Hide()
+    head:ClearAllPoints()
+    head:SetPoint("TOPLEFT", 12, -12)
+    head:SetText(L["Raid gear"])
     -- Gear: pre-raid BiS or Onyxia's fire
     -- (Update 80) and the raid crafts: every recipe that takes the raids' Malleable Essence, with their materials
     T.gearDD = UI.Dropdown(p, 190, { { "bis", L["Pre-raid BiS"] }, { "tier", L["Raid crafts"] }, { "fire", L["Onyxia's fire"] } },
@@ -396,6 +402,8 @@ end
 function T.SetSection(v)
     -- (Update 75) the old sections by their old names
     if v == "kit" then v = "consumables" elseif v == "fire" then v, state.gear = "gear", "fire" end
+    -- (Update 152) Gear only: the consumables are Invest's Raiders, the raid night kit went with the tab
+    v = "gear"
     state.section = v
     if T.card then T.card:Hide() end
     if T.seg and T.seg.SetValue then T.seg:SetValue(v) end

@@ -2761,15 +2761,11 @@ step("guide view", function()
   assert((kinds.step or 0) >= 5, "the route's steps")
   assert((kinds.go or 0) >= 1, "where to train, on the way")
   me.profs = keepProfs
-  -- Raid night: the kit as buy / craft / have
+  -- (Update 152) the Raid page is Craft's Raid gear: Gear only (Raid night went with the Raid & PvP tab)
   FT.Show("radar"); mock.run(0.5)
   local R = FT.Tabs.radar
   R.SetSection("night"); mock.run(0.5)
-  assert(R.guide:IsShown(), "Raid night: the guide")
-  local rk = Kinds(R.guide)
-  assert((rk.box or 0) == 1 and (rk.card or 0) >= 3, "Raid night: before raid night, and the kit's cards")
-  R.SetSection("consumables"); mock.run(0.2)
-  assert(not R.guide:IsShown(), "Consumables: the lists again")
+  assert(not R.guide:IsShown(), "no Raid night: Gear only")
   -- (Update 133) Mass craft: the cart over Craft (its old page's plan view: tools/archive/update-133)
   local key
   for _, r in ipairs(FT.Craft.AllRecipes()) do if r.prof == "Alchemy" and r.key:sub(1, 3) == "db:" then key = r.key break end end
@@ -4451,6 +4447,18 @@ step("update 132", function()
   N.pause.until_, N.pause.wait = 0, 0
   for i = N.Queued(), was + 1, -1 do N.Pump() end
   assert(N.WolfsHere() >= 1, "you count")
+  -- (Update 152) a Wolf with nothing to share still counts: its "here" (H), and older Wolfs ignore the kind
+  local before = N.WolfsHere()
+  local keepChan2 = N.ChanID
+  N.ChanID = function() return 5 end
+  local qBefore = N.Queued()
+  N.SayHere()
+  assert(N.Queued() == qBefore + 1, "here: one hidden message queued")
+  for i = N.Queued(), qBefore + 1, -1 do N.Pump() end
+  N.ChanID = keepChan2
+  -- (a name new to this run: the heard list is kept across the test's /reload, as in the game)
+  mock.fire("CHAT_MSG_ADDON", "WOLFNET1", "H\t1\tv0.152", "CHANNEL", "Quiet" .. (mock.reloaded and "two" or "one") .. "-Realm")
+  assert(N.WolfsHere() == before + 1, "a quiet Wolf's here counts it: " .. N.WolfsHere() .. " after " .. before)
   -- a group falling now: five items seen by Wolfs 10% under their last 24 hours
   local saveIDs, saveRead, saveLows, saveLatest, saveHourly = F.ReadIDs, F.Read, F.HourLowsInto, H.Latest, F.Hourly
   -- (six herbs of the test's own, as the game would name their group)
@@ -5934,6 +5942,8 @@ step("layout", function()
     { "sessions", "sessions" },
     -- (Update 151) Craft's home: the tab opens on it
     { "craft: home", "craft", function() FT.Tabs.craft.Home() end },
+    -- (Update 152) Craft's Raid gear: the old Raid & PvP tab's Gear
+    { "craft: raid gear", "radar", function() FT.SelectTab("craft"); FT.Tabs.craft.SetView("gear") end },
     { "craft", "craft", function() if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("recipes") end end },
     { "craft production", "craft", function() if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("queue") end end },
     -- v0.50
@@ -9568,12 +9578,12 @@ step("v0.50", function()
   print(string.format("coming up: %d farms, %d raids, %d pvp", #l.farms, #l.raids, #l.pvp))
   -- (v0.51) Coming up came apart: Raids, PvP, Farm it's Next week
   FT.ShowSub("make", "pvp")
-  assert(FT.currentTab == "pvp", "Make gold > PvP")
+  assert(FT.currentTab == "signals" and FT.Invest.lane == "events", "Make gold > PvP: Invest's Events (Update 152)")
   local pv = FT.Futures.PvP()
   assert(#pv >= 15 and pv[1].roles and pv[1].conf, "the PvP study's list: " .. #pv)
   print("pvp: " .. #pv .. " items, first " .. FT.ItemText(pv[1].id):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. ", " .. #FT.Futures.PvPMaterials(10) .. " materials; " .. FT.Futures.PvPHeadline())
   FT.ShowSub("make", "raid")
-  assert(FT.currentTab == "radar", "Make gold > Raids")
+  assert(FT.currentTab == "signals" and FT.Invest.lane == "raiders", "Make gold > Raids: Invest's Raiders (Update 152)")
   -- (Update 134) the calendar left Today with the old page (tools/archive/update-134)
   -- the uniform bar: the same spot on every Make gold and You page
   local function Vis(f)
@@ -9748,9 +9758,12 @@ step("v0.51", function()
   -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft
   -- (Update 151, Jay: "I want the Invest tab to be Wolf's premier tab") Invest first, as on the signed pictures
   -- (Update 152, Jay) Today first, Invest right after
-  assert(table.concat(FT.TAB_ORDER, ",") == "today,make,market,craft,reps,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
-  FT.ShowSub("make", "raid"); assert(FT.currentTab == "radar", "the old Make gold > Raids opens the Raids tab")
-  FT.ShowSub("make", "pvp"); assert(FT.currentTab == "pvp", "the old Make gold > PvP opens the PvP tab")
+  -- (Update 152, Jay) the Raid & PvP tab is gone
+  assert(table.concat(FT.TAB_ORDER, ",") == "today,make,market,craft,reps,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
+  -- (Update 152) the old links: Raids is Invest's Raiders, PvP the event picks; Raid gear is Craft's
+  FT.ShowSub("make", "raid"); assert(FT.currentTab == "signals" and FT.Invest.lane == "raiders", "the old Raids opens Raiders")
+  FT.ShowSub("make", "pvp"); assert(FT.currentTab == "signals" and FT.Invest.lane == "events", "the old PvP opens Events")
+  FT.SelectTab("craft"); FT.Tabs.craft.SetView("gear"); assert(FT.currentTab == "radar", "Craft > Raid gear")
   assert(not FT.Tabs.radar.bar and not FT.Tabs.pvp.bar, "no Make gold section bar on Raids or PvP")
 
   -- (Update 73) what you don't hold: BUY/WAIT/PASS, never HOLD or SELL
@@ -10730,7 +10743,8 @@ step("craft 133", function()
   local opts = {}
   for _, b in ipairs(T.viewSeg and T.viewSeg.buttons or {}) do if b.value then opts[#opts + 1] = b.value end end
   -- (Update 151) Home first: the tab opens on it
-  if #opts > 0 then assert(table.concat(opts, ",") == "home,make,grow", "Craft's views: " .. table.concat(opts, ",")) end
+  -- (Update 152) and Raid gear (the old Raid & PvP tab's Gear)
+  if #opts > 0 then assert(table.concat(opts, ",") == "home,make,grow,gear", "Craft's views: " .. table.concat(opts, ",")) end
   -- (Update 135, Jay: "Grow should be Train")
   for _, b in ipairs(T.viewSeg and T.viewSeg.buttons or {}) do if b.value == "grow" then assert(b.label:GetText() == FT.L["Train"], "Grow is Train") end end
   -- the chips: every crafting profession, yours with your skill
@@ -10932,8 +10946,9 @@ step("one big batch", function()
   FT.ShowSub("make", "dips")
   assert((FT.Tabs.signals.search or "") == "" and FT.ActiveFilter() == "", "picking from the drop-down: Make gold isn't left filtered")
   -- Raid & PvP: one tab, two sections each; no vendor goods; unpriced items last, unranked
+  -- (Update 152) the Raid & PvP tab is gone: its links open Invest's Raiders; the raid list's data still reads
   FT.ShowSub("raidpvp", "raid")
-  assert(FT.currentTab == "radar", "Raid & PvP opens on Raid")
+  assert(FT.currentTab == "signals" and FT.Invest.lane == "raiders", "Raid & PvP's old link opens Raiders")
   local R = FT.Tabs.radar
   local ranked = R.Ranked(FT.Futures.Consumables("all"))
   local seenNone = false
@@ -10943,16 +10958,7 @@ step("one big batch", function()
   end
   assert(FT.Futures.Basket ~= nil and pcall(FT.Futures.Basket), "the raid basket still reads the study's ranks")
   FT.ShowSub("raidpvp", "pvp")
-  assert(FT.currentTab == "pvp", "Raid & PvP > PvP")
-  FT.Tabs.pvp.SetSection("holiday")
-  assert(FT.Tabs.pvp.state.section == "kit", "the holiday weeks went to the calendar")
-  for _, x in ipairs(FT.Tabs.pvp.list and FT.Tabs.pvp.list.items or {}) do assert(x.id ~= 8529, "Noggenfogger is a vendor's") end
-  -- the craft card: in place of the key materials
-  FT.ShowSub("raidpvp", "raid"); R.SetSection("consumables")
-  R.ShowCard(13510)
-  assert(R.card:IsShown() and R.card.id == 13510, "a click shows how it's made, here")
-  mock.click(R.card.close)
-  assert(not R.card:IsShown(), "the card closes")
+  assert(FT.currentTab == "signals" and FT.Invest.lane == "events", "Raid & PvP > PvP's old link opens Events")
   -- the item page: no Paid, no Sell math, no Details fold; How many?
   FT.OpenItem(12359)
   local M = FT.Tabs.market

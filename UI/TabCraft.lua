@@ -223,7 +223,8 @@ local function BuildTop(p)
     T.bar2 = Row(p, -40, 24)
     -- (Update 135, Jay: "Grow should be Train") the view is still "grow" inside; its name is Train
     -- (Update 151) Home first: the tab opens on it (UI\TabGather.lua)
-    T.viewSeg = UI.Segmented(T.bar2, { { "home", L["Home"] }, { "make", L["Make"] }, { "grow", L["Train"] } }, function(v) T.SetView(v) end, 24)
+    -- (Update 152) Raid gear: the old Raid & PvP tab's Gear (pre-raid BiS, raid crafts, Onyxia's fire), its own page
+    T.viewSeg = UI.Segmented(T.bar2, { { "home", L["Home"] }, { "make", L["Make"] }, { "grow", L["Train"] }, { "gear", L["Raid gear"] } }, function(v) T.SetView(v) end, 24)
     T.viewSeg:SetPoint("LEFT")
     T.viewSeg:SetValue(state.view)
     T.search = UI.Input(T.bar2, 200, 24, L["Search"], function(t)
@@ -1209,6 +1210,12 @@ local VIEW = { recipes = "make", learn = "make", make = "make", level = "grow", 
 function T.View() return state.view == "home" and "home" or (state.view == "grow" and "level" or "recipes") end
 
 function T.SetView(view)
+    if view == "gear" then
+        if T.viewSeg then T.viewSeg:SetValue(state.view) end
+        FT.SelectTab("radar")
+        if FT.Tabs.radar and FT.Tabs.radar.SetSection then FT.Tabs.radar.SetSection("gear") end
+        return
+    end
     if view == "queue" then
         if FT.currentTab ~= "craft" then FT.SelectTab("craft") end
         -- (Update 151) the cart opens over Make, never over the home (it has no bar to close it from)

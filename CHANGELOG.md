@@ -6,6 +6,14 @@
   It used to come back to the page you left; with Invest moved up that read as Wolf opening on Invest. A link to a
   page (a card, an alert) still goes to that page.
 - **Today is the first tab again, Invest right after it** (Jay: "change the order of it so Today comes first").
+- **The Raid & PvP tab is gone** (Jay: "does Raid/PvP tab matter if it's weaved into Invest anyways"). Raid
+  consumables are Invest's Raiders (with when to sell), PvP's are the event picks around each battleground week. Its
+  raid gear (pre-raid BiS, the raid crafts, Onyxia's fire) is Craft > Raid gear. The raid night kit and Twinks went
+  with it (Forever has no twink market). Old links land on the new places; the code is archived.
+- **The Wolf count on Today is real now** (Jay: "it shows only 9 wolves on the server, there should be way more").
+  A Wolf only counted when it shared something, so quiet ones never did. Every Wolf now sends a tiny hidden "here"
+  at login and every 50 minutes (never in a fight or an instance, nothing in chat), and the count survives a /reload.
+  It fills in over the next hour as friends update.
 
 ## Update 151 - Every tab gets a home: Invest on the event engine, Craft, Reputation with every faction
 

@@ -17,7 +17,9 @@ FT.Tabs = FT.Tabs or {} -- (Update 136) the Reputation tab registers itself from
 -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft: the supply camps and the Waylaid Crates
 -- (Update 151, Jay's homes: "I want the Invest tab to be Wolf's premier tab") Invest moved up; (Update 152, Jay: "You can
 -- change the order of it so Today comes first") Today first, Invest right after
-local TAB_ORDER = { "today", "make", "market", "craft", "reps", "raidpvp", "you", "settings" }
+-- (Update 152, Jay: "does Raid/PvP tab matter if it's weaved into Invest anyways") the Raid & PvP tab is gone: its
+-- consumables are Invest's Raiders and the event picks, its raid gear is Craft's Raid gear (archive: tools/archive/update-152)
+local TAB_ORDER = { "today", "make", "market", "craft", "reps", "you", "settings" }
 FT.TAB_ORDER = TAB_ORDER
 local TAB_LABELS = { today = "Today", desk = "The Desk", market = "Market", craft = "Craft", reps = "Reputation", make = "Invest", you = "Holdings", signals = "Invest",
     calc = "Calculator", mass = "Invest", radar = "Raid & PvP", pvp = "Raid & PvP", raidpvp = "Raid & PvP", portfolio = "Holdings", sell = "Sell", sessions = "Your runs", settings = "Settings",
@@ -64,7 +66,7 @@ FT.GROUPS = {
         { "sessions", "Your runs", "sessions", show = function() return FT.Session and FT.Session.List and #FT.Session.List() > 0 end } },
 }
 -- the group a page belongs to (the tab that lights up for it)
-local GROUP_OF = { signals = "make", portfolio = "you", sessions = "you", sell = "you", radar = "raidpvp", pvp = "raidpvp" }
+local GROUP_OF = { signals = "make", portfolio = "you", sessions = "you", sell = "you", radar = "craft", pvp = "make" }
 local groupBars = { make = {}, you = {}, raidpvp = {} }
 local groupLast = { make = "home", you = "portfolio", raidpvp = "raid" }
 -- (Update 135) an Invest page's section key
@@ -859,6 +861,11 @@ end
 -- a section of a group: its page, then its view; every bar of the group shows it
 -- (Update 135) reopen: the tab coming back where it was (the window reopened, the tab clicked) - a drops list stays
 function FT.ShowSub(group, key, reopen)
+    -- (Update 152) the Raid & PvP tab is gone: raid consumables are Invest's Raiders, PvP's are the event picks
+    if group == "raidpvp" then
+        if key == "pvp" then return FT.ShowSub("make", "events") end
+        return FT.ShowSub("make", "raiders")
+    end
     -- (Update 133) Mass craft and Waylaid Crates moved to Craft: the cart, and Grow's crate route
     -- (Update 134) and Crafts that pay: Craft > Make
     if group == "make" and key == "crafts" then
@@ -881,7 +888,8 @@ function FT.ShowSub(group, key, reopen)
     if group == "make" and OLD_MAKE[key] then
         if key == "craft" then FT.SelectTab("craft"); if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("recipes") end return end
         -- (Update 73) Raids and PvP: tabs of their own
-        if key == "raid" or key == "pvp" then FT.SelectTab(key == "raid" and "radar" or "pvp") return end
+        -- (Update 152) and now Invest's: Raiders, and the event picks
+        if key == "raid" or key == "pvp" then FT.ShowSub("make", key == "raid" and "raiders" or "events") return end
         -- (Update 75) Drops and Gathering: Farm, its Show on mob drops / everything
         if key == "drops" or key == "gather" then
             FT.ShowSub("make", "spots")
@@ -1007,6 +1015,9 @@ function FT.SelectTabNow(name)
         end
         return FT.ShowSub(name, groupLast[name], true)
     end
+    -- (Update 152) the old Raid & PvP tab: Invest's Raiders and event picks (the Raid page is Craft's Raid gear now)
+    if name == "raidpvp" then return FT.ShowSub("make", "raiders") end
+    if name == "pvp" then return FT.ShowSub("make", "events") end
     if not FT.Tabs[name] or name == "desk" then name = "today" end
     FT.currentTab = name
     -- (Update 69) the page counts (no names; Settings > Exchange)

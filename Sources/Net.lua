@@ -400,13 +400,29 @@ end
 FT.On("FT_INTEL_CHANGED", function() FT.Debounce("netNewsSend", 30, function() pcall(N.SendNews) end) end)
 
 -- the Wolfs heard on the server this last hour (Today's "N Wolfs on your server"), you counted
+-- (Update 152, Jay: "it shows only 9 wolves on the server, there should be way more than that right?") a Wolf with
+-- nothing new to share never spoke, so it never counted: every Wolf now says a tiny "here" (H) at login and every 50
+-- minutes - hidden, never in a fight or an instance (the queue waits). And who was heard is kept across a /reload.
 local heard = {}
-function N.Heard(sender) if sender then heard[Short(sender)] = time() end end
+local HERE_EVERY = 50 * 60
+-- (kept by server and side: another character elsewhere hears its own channel)
+local function HeardDB()
+    if not FT.db then return heard end
+    local key = (GetRealmName and GetRealmName() or "") .. "|" .. (UnitFactionGroup and UnitFactionGroup("player") or "")
+    FT.db.netHeard = type(FT.db.netHeard) == "table" and FT.db.netHeard or {}
+    for k in pairs(FT.db.netHeard) do if k ~= key then FT.db.netHeard[k] = nil end end
+    FT.db.netHeard[key] = FT.db.netHeard[key] or heard
+    heard = FT.db.netHeard[key]
+    return heard
+end
+function N.Heard(sender) if sender then HeardDB()[Short(sender)] = time() end end
 function N.WolfsHere()
     local n, now = 1, time()
-    for k, t in pairs(heard) do if now - t <= 3600 then n = n + 1 else heard[k] = nil end end
+    local h = HeardDB()
+    for k, t in pairs(h) do if now - t <= 3600 then n = n + 1 else h[k] = nil end end
     return n
 end
+function N.SayHere() if On() then Push("H", PROTO) end end
 
 -- our own scan done: say what changed (a few seconds after, the market list first)
 FT.On("FT_SCAN_DONE", function(kind)
@@ -989,6 +1005,8 @@ FT.On("FT_READY", function()
     C_Timer.After(120, function() pcall(N.SendUsage) end)
     C_Timer.After(150, function() pcall(N.SendNews) end)
     C_Timer.After(75, function() pcall(N.AskKind) end)
+    C_Timer.After(40, function() pcall(N.SayHere) end) -- (Update 152) "here": the channel joined by then
+    FT.Ticker(HERE_EVERY, function() pcall(N.SayHere) end)
     FT.Ticker(20 * 60, function() if On() then pcall(N.AskKind) end end) -- (still not known: asked again now and then)
     FT.Ticker(FARM_EVERY, function() N.SendFarm(false); N.SendObjects(false) end)
     FT.Ticker(60, function() if On() then pcall(RTick) end end)
