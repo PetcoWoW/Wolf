@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: |cfff0b90bWolf|r's Den
-## Notes: Hourly auction house prices for Wolf: every WoW Forever auction house in every region, no scanning needed. Only your realm's are loaded. Plus every crafting recipe, so Wolf stays light.
+## Notes: Hourly auction house prices for Wolf: every WoW Forever auction house in the Americas and Europe, no scanning needed. Only your realm's are loaded. Plus every crafting recipe, so Wolf stays light.
 ## Version: 0.108
 ## Author: PetcoWoW
 ## X-License: All Rights Reserved

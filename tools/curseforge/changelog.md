@@ -1,6 +1,6 @@
-**Wolf - Update 150: every region, and everything the full Wolf has**
+**Wolf - Update 150: every realm type, and everything the full Wolf has**
 
-- Wolf's Den now has prices for every WoW Forever region (Americas, Europe, Korea, Taiwan) and every realm type.
+- Wolf's Den now has prices for every WoW Forever realm type (Normal, PvP, RP, RP-PvP) in the Americas and Europe.
 - The Den's prices are as detailed as the full Wolf's: four weeks of history, what sold day by day and hour by hour,
   plus the news and Intel. Only your own region and realm type are loaded.
 - Fixed: players outside the Americas could be shown US prices.

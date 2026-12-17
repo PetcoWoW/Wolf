@@ -7,8 +7,8 @@ It does nothing on its own. Install it beside Wolf (the CurseForge app does that
 
 ## What's inside
 
-- **Prices for every WoW Forever auction house in every region, refreshed every hour:** Americas, Europe, Korea and
-  Taiwan. Alliance, Horde and the neutral houses, every ruleset, straight from Blizzard.
+- **Prices for every WoW Forever auction house in the Americas and Europe, refreshed every hour:** Alliance, Horde and
+  the neutral houses, every ruleset (Normal, PvP, RP, RP-PvP), straight from Blizzard.
 - **What actually sold, and at what price:** day by day and hour by hour, so Wolf can tell you whether an item really
   sells at the price you want, and when.
 - **Four weeks of history:** Wolf's charts and calls have something to go on from day one.
