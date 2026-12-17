@@ -13,6 +13,10 @@ local _, FT = ...
 -- the recipe file's tables (Data/Recipes.lua: the recipes, the enchants, the recipe items)
 local RECIPES = { "RECIPE_DB", "ENCHANT_DB", "RECIPE_ITEMS" }
 
+-- (Update 150) a house of the Den taken into the hourly file only while it's this fresh: the companion puts the Den
+-- in once and never updates it, so a friend's copy can be weeks old - better no Blizzard prices than those
+local DEN_FRESH = 36 * 3600
+
 -- what only the hourly file carries, kept when the Den's prices are the newer ones
 local KEEP = { "release", "companion", "intel", "web", "dial" }
 
@@ -44,6 +48,8 @@ local function Take()
             FT.denPrices = true
         end
         if Usable(other) then
+            local denIsOther = other == daily
+            local now = time and time() or 0
             for _, k in ipairs(KEEP) do
                 if base[k] == nil then base[k] = other[k] end
             end
@@ -58,7 +64,8 @@ local function Take()
                         if type(rb.houses) ~= "table" then rb.houses = {} end
                         for hid, h in pairs(type(ro.houses) == "table" and ro.houses or {}) do
                             local cur = rb.houses[hid]
-                            if type(h) == "table" and (type(cur) ~= "table" or (tonumber(cur.t) or 0) < (tonumber(h.t) or 0)) then
+                            local fresh = not denIsOther or now - (tonumber(h.t) or 0) <= DEN_FRESH
+                            if fresh and type(h) == "table" and (type(cur) ~= "table" or (tonumber(cur.t) or 0) < (tonumber(h.t) or 0)) then
                                 rb.houses[hid] = h
                             end
                         end

@@ -290,18 +290,20 @@ step("every region", function()
   local ok, err = pcall(function()
     assert(h110 and h110.data, "the test feed has a house to use")
     -- 1. merged house by house: the newer file's base, the other's regions and houses it lacks or has older
-    local mine = { built = 3000, regions = { [1] = { name = "us", houses = { [110] = { t = 3000 }, [114] = { t = 1 } } } }, intel = { x = 1 } }
-    local daily = { built = 2000, daily = true, release = "0.150", regions = {
-      [1] = { name = "us", pieces = { pvp = "WolfDen_US_PvP" }, houses = { [110] = { t = 2000 }, [113] = { t = 2000 }, [114] = { t = 2000 } } },
+    local now = time()
+    local mine = { built = now, regions = { [1] = { name = "us", houses = { [110] = { t = now }, [114] = { t = now - 7200 } } } }, intel = { x = 1 } }
+    local daily = { built = now - 60, daily = true, release = "0.150", regions = {
+      [1] = { name = "us", pieces = { pvp = "WolfDen_US_PvP" }, houses = { [110] = { t = now - 60 }, [113] = { t = now - 60 }, [114] = { t = now - 60 }, [120] = { t = now - 20 * 86400 } } },
       [3] = { name = "eu", pieces = { pvp = "WolfDen_EU_PvP" }, houses = {} } } }
     FT.FEED, FT.denPrices = mine, nil
     WolfDen = { FEED = daily }
     FT.TakeDen()
     assert(FT.FEED == mine and not FT.denPrices, "the newer hourly file is the base")
     local us = FT.FEED.regions[1]
-    assert(us.houses[110].t == 3000, "its newer house stays")
-    assert(us.houses[113] and us.houses[113].t == 2000, "the Den's house it lacked comes in")
-    assert(us.houses[114].t == 2000, "an older house of its own gives way to the Den's newer one")
+    assert(us.houses[110].t == now, "its newer house stays")
+    assert(us.houses[113] and us.houses[113].t == now - 60, "the Den's house it lacked comes in")
+    assert(us.houses[114].t == now - 60, "an older house of its own gives way to the Den's newer one")
+    assert(us.houses[120] == nil, "a Den house weeks old (a companion's Den, never updated) stays out")
     assert(us.pieces and us.pieces.pvp == "WolfDen_US_PvP", "the Den's pieces are known")
     assert(FT.FEED.regions[3] and FT.FEED.home == 1, "the Den's other regions too; the hourly file's region is home")
     assert(FT.FEED.release == "0.150" and FT.FEED.intel.x == 1, "what one of them carries is kept")

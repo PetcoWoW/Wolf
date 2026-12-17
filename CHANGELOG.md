@@ -1,11 +1,10 @@
 # Wolf
 
-## Update 150 - Every US realm type (and Europe) for CurseForge players, with everything friends get
+## Update 150 - Every US realm type for CurseForge players, with everything friends get
 
-- **Every US realm type, plus Europe** (Jay: "make sure curseforge users get AH support from any realm"; then "US
-  realm is where we want to be... US is fine, EU is fine"). Wolf's Den carries every auction house of every realm
-  type in the Americas and Europe (Blizzard's API has both; Korea and Taiwan aren't followed). The companion's hourly
-  file stays the US houses Jay ships.
+- **Every US realm type** (Jay: "make sure curseforge users get AH support from any realm"; then "Just keep it US
+  only"). Wolf's Den carries every auction house of every realm type in the Americas: Normal, PvP, RP, RP-PvP. The
+  companion's hourly file stays the US houses Jay ships.
 - **CurseForge 1:1 with the companion's Wolf** (Jay: "make Curseforge 1:1 with the friends addon"). Each house in the
   Den is now exactly as the hourly file has it: 28 days of lows (was 14), what sold day by day and hour by hour, the
   supply pressure, the read. Plus the news, Intel, the web's weights and the newest version, which only the hourly
@@ -16,6 +15,9 @@
 - **Fixed: a player outside the Americas got the US prices as if they were theirs.** Wolf picked "the only region
   in the file" when the game's region id wasn't one it knew. It goes by the game's region, its region name, or the
   region in the realm's name now, and shows nothing rather than another region's prices.
+- The Den and the hourly file are merged house by house (was: the newer file whole, the other thrown away), but a Den
+  house over a day and a half old stays out: the companion puts the Den in once and never updates it, and a friend
+  shouldn't see weeks-old prices for a realm type Jay doesn't ship.
 - **A realm that doesn't tell its type learns it** (Abisynth's "it can't tell my realm type"). Blizzard's realm list
   doesn't carry Forever's realms, so: another Wolf on the server tells it (one that read it off its realm's name or id,
   or two that agree); Settings > Basics > Realm type still wins. Wolf keeps it for the realm, and tells the Den, which
