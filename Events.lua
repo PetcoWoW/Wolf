@@ -268,8 +268,13 @@ function E.Picks(now)
                 local price = not taken[x.id] and FT.Price(x.id)
                 local per = price and PerDay(x.id) or 0
                 if price and price > 0 and per >= MIN_PER_DAY and (x.role == "item" or ev.kind == "bg" or ev.kind == "faire") then
+                    -- an item: the gold that trades in it a day; an input: how much of its market the event's item is
+                    -- (the item's sales x what one takes, over the input's own sales) - an event moves an input it's a
+                    -- big part of, not one a raid or the leveling routes buy far more of
+                    local weight = price * per
+                    if x.role == "input" then weight = x.of and (PerDay(x.of) * (x.qty or 1) / per) or 0 end
                     local into = x.role == "item" and items or inputs
-                    into[#into + 1] = { x = x, now = price, perDay = per, gold = price * per }
+                    into[#into + 1] = { x = x, now = price, perDay = per, gold = weight }
                 end
             end
             local function Busiest(a, b) if a.gold ~= b.gold then return a.gold > b.gold end return a.x.id < b.x.id end
@@ -347,3 +352,5 @@ end
 
 FT.On("FT_PRICES_CHANGED", function() memo = nil end)
 FT.On("FT_READ_CHANGED", function() memo = nil end)
+-- (what you hold makes a pick HOLD: bought or sold, the tags follow)
+FT.On("FT_INVENTORY_CHANGED", function() memo = nil end)

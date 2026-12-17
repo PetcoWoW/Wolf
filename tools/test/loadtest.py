@@ -5730,12 +5730,22 @@ step("wolf notes", function()
   FT.db.watch[13468] = nil
   FT.Fire("FT_INVENTORY_CHANGED")
 end)
+-- (Update 151) a step on a later day: the clock back where it was after, and every timer set meanwhile brought back by
+-- the same days (else the work it started waits a month, and the later steps see it unfinished)
+local function OnDay(t, fn)
+  local saved = mock.now
+  mock.now = t
+  local ok, err = pcall(fn)
+  local back = mock.now - saved
+  mock.now = saved
+  for _, tm in ipairs(mock.timers) do if tm.at > saved + 86400 then tm.at = tm.at - back end end
+  mock.nextAt = saved
+  if not ok then error(err, 0) end
+end
 -- (Update 151) the event engine: the cards and the picks on a December day (Warsong Gulch's week ahead, Winter Veil on)
 step("event engine", function()
   local E = FT.EventPicks
-  local saved = mock.now
-  mock.now = 1797465600 -- Dec 17, 2026
-  local ok, err = pcall(function()
+  OnDay(1797465600, function() -- Dec 17, 2026
     local picks, cards = E.Picks()
     assert(#cards >= 2, "cards: " .. #cards)
     local kinds = {}
@@ -5749,7 +5759,7 @@ step("event engine", function()
       last = rank[p.tag]
       local short, long, call = E.Text(p)
       assert(short and long and call and p.sellText, "texts")
-      assert(not call:find("%%"), "a stray format: " .. call)
+      assert(not call:find("%%[dsf]"), "a stray format: " .. call)
       p.short, p.call = short, call
       if p.ev.kind == "veil" then assert(p.tag == "SELL", "veil is on: sell") end
     end
@@ -5760,9 +5770,95 @@ step("event engine", function()
     -- the spark: no more than 14 points, the last one today's
     if picks[1] then assert(#E.Spark(picks[1].id) <= 14, "spark length") end
   end)
-  mock.now = saved
-  if FT.EventPicks then FT.Fire("FT_PRICES_CHANGED") end
-  if not ok then error(err, 0) end
+end)
+-- (Update 151) the homes: every tile goes where it says, the cards and chips filter, the buttons act
+step("homes click through", function()
+  OnDay(1797465600, function() -- Dec 17, 2026: Warsong Gulch's week ahead, the Faire after it, Winter Veil on
+    -- Invest: the tab row opens the home
+    FT.ShowSub("make", "dips")
+    FT.SelectTab("make") -- (a saved section comes back from the db; the tab row's click resets it)
+    FT.ShowSub("make", "home")
+    assert(FT.Invest.lane == "home", "Invest opens on its home")
+    local home = FT.Invest.pages.home
+    assert(home:IsShown(), "the home shows")
+    assert(not FT.Tabs.signals.viewSeg:IsShown(), "no section bar on the home")
+    local picks = FT.EventPicks.Picks()
+    assert(#picks > 0, "picks on a December day")
+    assert(home.picks.list.items[1] and home.card.tag:IsShown(), "the first pick's card")
+    -- a filter chip
+    for _, chip in ipairs(home.picks.chips) do if chip.key == "SELL" then chip:GetScript("OnClick")(chip) end end
+    for _, p in ipairs(home.picks.list.items) do assert(p.tag == "SELL", "Sell shows sells only") end
+    for _, chip in ipairs(home.picks.chips) do if chip.key == "all" then chip:GetScript("OnClick")(chip) end end
+    -- an event card filters, again shows all
+    local card = home.cards[1]
+    card:GetScript("OnClick")(card)
+    for _, p in ipairs(home.picks.list.items) do assert(p.card == card.key, "the card's event only") end
+    card:GetScript("OnClick")(card)
+    assert(#home.picks.list.items == #picks, "all again")
+    -- pick a BUY: + buy list and watch
+    local buy
+    for _, p in ipairs(picks) do if p.tag == "BUY" then buy = p break end end
+    if buy then
+      local shopWas = FT.db.shop
+      home.picks.list.opts.onClick(buy)
+      assert(home.card.buy:IsShown(), "a buy has Add to buy list")
+      home.card.buy:GetScript("OnClick")(home.card.buy)
+      assert(FT.Shop.Has(buy.id), "on the buy list")
+      home.card.watch:GetScript("OnClick")(home.card.watch)
+      assert(FT.Market.IsWatched(buy.id), "watched")
+      home.card.watch:GetScript("OnClick")(home.card.watch)
+      FT.db.shop = shopWas -- (the later steps' buy list as it was)
+    end
+    -- the raid night card goes to Raiders
+    for _, c in ipairs(home.cards) do if c.kind == "raid" then c:GetScript("OnClick")(c) end end
+    assert(FT.Invest.lane == "raiders", "raid night opens Raiders")
+    -- the tiles
+    FT.ShowSub("make", "home")
+    local want = { "events", "dips", "level", "raiders", "yours", "farm" }
+    for i, t in ipairs(home.tiles.tiles) do
+      if t:IsShown() then
+        FT.ShowSub("make", "home")
+        t:GetScript("OnClick")(t)
+        assert(FT.Invest.lane == want[i], "tile " .. i .. " opens " .. want[i] .. ", got " .. tostring(FT.Invest.lane))
+      end
+    end
+    assert(FT.Tabs.signals.viewSeg:IsShown(), "the bar is back off the home")
+    -- Craft: home, its chips, its tiles
+    FT.SelectTab("craft")
+    FT.Tabs.craft.Home()
+    assert(FT.Tabs.craft.View() == "home", "Craft's home")
+    FT.Tabs.craft.SetView("queue")
+    assert(FT.Tabs.craft.View() == "recipes", "the cart opens over Make")
+    FT.Tabs.craft.ToggleCart(false)
+    FT.Tabs.craft.Home()
+    FT.Tabs.craft.HeaderFilter("bolt")
+    assert(FT.Tabs.craft.View() == "recipes", "a search from the home goes to Make")
+    FT.Tabs.craft.HeaderFilter("")
+    -- Reputation: home, a tile, the Factions page
+    FT.SelectTab("reps")
+    FT.Tabs.reps.Home()
+    assert(FT.Tabs.reps.Section() == "home", "Reputation's home")
+    assert(FT.Factions and #FT.Factions.Rows() >= 1, "faction rows")
+    if os.getenv("WOLF_DEBUG") then
+      for _, r in ipairs(FT.Factions.Rows()) do print("FAC", r.x.name, "best", FT.Name(r.best.makes) or r.best.makes, r.best.standing, math.floor(r.best.profit), math.floor(r.best.perDay), "cost", r.cost and math.floor(r.cost) or "farmed") end
+      for _, h in ipairs(FT.Factions.Heroes()) do print("HERO", h.why, h.row.x.name, tostring(h.row.best.cooldown)) end
+      for _, g in ipairs(FT.Factions.Grinders(6)) do print("GRIND", FT.Name(g.id) or g.id, g.was, g.now, string.format("%.2f", g.rise)) end
+      for i, c in ipairs(FT.CraftHome.Rows(false)) do if i <= 8 then print("CRAFT", c.prof, FT.Name(c.id) or c.id, math.floor(c.profit), math.floor(c.perDay)) end end
+      for _, t in ipairs(FT.CraftHome.Train()) do print("TRAIN", t.prof, math.floor(t.cost)) end
+    end
+    FT.RepsHome.OpenFaction("Timbermaw Hold")
+    assert(FT.Tabs.reps.Section() == "factions", "a faction tile opens Factions")
+    FT.RepsHome.OpenFaction("Merchant's Favor")
+    assert(FT.Tabs.reps.Section() == "recipes", "the camps' tile opens the camp's recipes")
+    FT.RepsHome.OpenFaction(nil)
+    assert(FT.Tabs.reps.Section() == "factions", "All factions")
+    -- Horde: Kirin Tor leaves, the Earthen Ring comes
+    local side = UnitFactionGroup
+    UnitFactionGroup = function() return "Horde", "Horde" end
+    mock.now = mock.now + 601 -- (the rows are kept ten minutes)
+    for _, r in ipairs(FT.Factions.Rows()) do assert(not r.x or r.x.side ~= "Alliance", "no Alliance faction for the Horde") end
+    UnitFactionGroup = side
+  end)
 end)
 step("layout", function()
   -- every page with things in it (a gatherer holding the key materials), and texts that draw over each other

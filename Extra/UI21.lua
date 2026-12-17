@@ -871,7 +871,8 @@ function I.FillRaiders()
     local cw = w - 2 * PAD
     local bw = math.floor(cw / 7 * 0.72)
     local top, ch = -34 - 40, 70
-    right.about:SetText(days and string.format(L["Raid consumables sold against their week's average, by day. The last %d weeks on your auction house."], math.floor(days / 7))
+    -- (Update 151 audit: a short price file kept days = 0, and 0 is true in Lua: "The last 0 weeks")
+    right.about:SetText(days and days >= 7 and string.format(L["Raid consumables sold against their week's average, by day. The last %d weeks on your auction house."], math.floor(days / 7))
         or L["Raid consumables sold against their week's average, by day: it comes once the price file has two weeks of sales."])
     local hi = 0
     for i = 1, 7 do if share and share[i] and share[i] > hi then hi = share[i] end end

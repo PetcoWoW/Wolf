@@ -1211,6 +1211,8 @@ function T.View() return state.view == "home" and "home" or (state.view == "grow
 function T.SetView(view)
     if view == "queue" then
         if FT.currentTab ~= "craft" then FT.SelectTab("craft") end
+        -- (Update 151) the cart opens over Make, never over the home (it has no bar to close it from)
+        if state.view == "home" then T.SetView("make") end
         return T.ToggleCart(true)
     end
     state.view = VIEW[view] or "make"

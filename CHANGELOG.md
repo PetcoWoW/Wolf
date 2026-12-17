@@ -1,5 +1,30 @@
 # Wolf
 
+## Update 151 - Every tab gets a home: Invest on the event engine, Craft, Reputation with every faction
+
+- **Invest is Wolf's first tab, and it opens on its home** (Jay's signed I1 on the event engine: "buy before an event,
+  sell into it"). Coming up: the next battleground week, the next Darkmoon Faire, the holiday that's on or next, and
+  raid night. Picks: each event's items and the inputs it moves, tagged BUY (the event opens within three weeks and the
+  price isn't up yet), HOLD (you hold it), SELL (the event is on) or SKIP (already up 25%+ on its usual, or its market
+  is falling), each with its event, why, its two weeks and a sell-by day - never a price. The picked one's card: the
+  call, why, Wolf's track record, Add to buy list and Watch. Dig deeper: Events (the whole list), Dips, Levelers,
+  Raiders, Yours, Farm. What it rests on: Wolf's replays and the Dec 2 lock-in on Jay's house (event picks rose 25%+ in
+  the week before 40% of the time, any item 19%; most gave it back after).
+- **Craft opens on its home** (Jay: "this is perfect"): the three crafts that bring the most gold a day, profit
+  crafts across every profession (or yours), and what Wolf's route to 300 costs today for each profession. Dig deeper:
+  Make, Train, Mass craft, Reputation.
+- **Reputation opens on its home, with every faction** (the faction study): what each faction's unlocks make and
+  whether it pays at your house, the gold to unlock it from where you stand (turn-ins bought on the auction house, or
+  farmed), the turn-ins grinders are buying, and your standing. A new Factions page: every faction's unlocks that pay,
+  and its turn-in priced. Centaur clans, Timbermaw, Cenarion Circle, Argent Dawn, Barkskin Burrow, Kirin Tor (Earthen
+  Ring for the Horde), Nightclaw Druids, Thorium Brotherhood, and the supply camps.
+- **Levelers is information, not buy calls.** The replays found leveling demand alone gave no edge: what's under its
+  normal shows blue, no Buy list buttons.
+- **Raiders says when to sell: before raid night** (the reset), with the day. On Jay's house, consumables sold on raid
+  day made +24%, held ones +7%.
+- **RULES.md trimmed** from 13 rules to 8 (doubles merged; R1, every hour, added).
+- Fixed: Raiders said "The last 0 weeks" on a short price file.
+
 ## Update 150 - Every US realm type for CurseForge players, with everything friends get
 
 - **Every US realm type** (Jay: "make sure curseforge users get AH support from any realm"; then "Just keep it US

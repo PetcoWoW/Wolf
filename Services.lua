@@ -83,7 +83,7 @@ local function Value(makes)
     local r = FT.Craft and FT.Craft.RecipeFor and FT.Craft.RecipeFor(makes)
     local e = r and FT.Craft.Eval(r)
     if not (e and e.complete and e.profit and e.via == "ah") then return nil end
-    return e.profit, PerDay(makes), e
+    return e.profit, PerDay(makes), e, FT.Craft.CooldownDays and FT.Craft.CooldownDays(r) or nil
 end
 
 -- the cheapest way to buy reputation here (gold a reputation point), and the turn-in it is
@@ -114,10 +114,12 @@ function F.Rows()
             local value, st = F.Standing(x)
             local row = { x = x, value = value, standing = st, pays = {} }
             for _, r in ipairs(x.recipes) do
-                local profit, per, e = Value(r[2])
+                local profit, per, e, cd = Value(r[2])
                 if profit and profit > 0 and per >= MIN_PER_DAY then
+                    -- (a transmute or Mooncloth: one craft every cooldown, however many sell)
+                    local crafts = math.min(per, BUSY, cd and (1 / cd) or BUSY)
                     local y = { recipe = r[1], makes = r[2], standing = r[3], profit = profit, perDay = per, cost = e.cost, revenue = e.revenue,
-                        score = profit * math.min(per, BUSY) }
+                        cooldown = cd, score = profit * crafts }
                     row.pays[#row.pays + 1] = y
                     if not row.best or y.score > row.best.score then row.best = y end
                 end
@@ -175,7 +177,9 @@ function F.Heroes(rows)
         if b then picked[b] = true; out[#out + 1] = { row = b, why = why } end
     end
     Pick(function(a, b) return a.best.profit > b.best.profit end, "biggest")
-    Pick(function(a, b) return a.best.perDay > b.best.perDay end, "busiest")
+    -- (a cooldown craft sells by the thousand but makes one a day: not "the one that sells the most")
+    local function Busy(r) return r.best.cooldown and 0 or r.best.perDay end
+    Pick(function(a, b) return Busy(a) > Busy(b) end, "busiest")
     Pick(function(a, b) return (a.cost or math.huge) < (b.cost or math.huge) end, "cheapest")
     return out
 end

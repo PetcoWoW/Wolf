@@ -238,7 +238,9 @@ function H.Fill(f)
     f.box.list:SetItems(rows, true)
     -- sell to grinders
     local side = f.side
-    local g = Fa.Grinders(4)
+    -- as many turn-ins as leave room for your standing under them (the smallest window: three)
+    local fit = math.max(1, math.min(4, math.floor(((side:GetHeight() or 400) - 30 - 110) / 44)))
+    local g = Fa.Grinders(fit)
     for i, r in ipairs(side.rows) do
         local x = g[i]
         r:SetShown(x ~= nil)
@@ -278,7 +280,8 @@ function H.Fill(f)
         if not r.camp and #defs < 4 then
             local x = r.x
             local nm = x.short or x.name
-            defs[#defs + 1] = { nm, string.format(L["%s, %d recipes"], L[x.farm or (x.buy and FT.Name(x.buy[1][1])) or ""] or "", #x.recipes), function() OpenFaction(x.name) end }
+            local what = x.farm and (L[x.farm] or x.farm) or (x.buy and (FT.Name(x.buy[1][1]) or FT.ItemText(x.buy[1][1], 30))) or ""
+            defs[#defs + 1] = { nm, string.format(L["%s, %d recipes"], what, #x.recipes), function() OpenFaction(x.name) end }
         end
     end
     defs[#defs + 1] = { "All factions", L["every one, by gold"], function() OpenFaction(nil) end }
