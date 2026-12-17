@@ -281,8 +281,10 @@ end
 local T = {}
 FT.Tabs = FT.Tabs or {}
 FT.Tabs.reps = T
-local state = { section = "recipes", prof = nil, right = "writs", pick = nil }
+-- (Update 151) the tab opens on its home (UI\TabServices.lua); Factions is every other faction's page
+local state = { section = "home", prof = nil, right = "writs", pick = nil }
 local page, pathBox, bookBox, cratesHolder, profChips = nil, nil, nil, nil, {}
+local homeBox, homeF, facBox, facF
 
 local function Money(c) return c and FT.Money(math.floor(c + 0.5), "short") or "-" end
 local function Gold(c) return c and FT.Money(math.floor((c + 5000) / 10000) * 10000, "short") or "-" end
@@ -700,7 +702,7 @@ local function BuildTop(p)
     T.bar2:SetPoint("TOPLEFT", 8, -40)
     T.bar2:SetPoint("TOPRIGHT", -8, -40)
     T.bar2:SetHeight(24)
-    T.seg = UI.Segmented(T.bar2, { { "recipes", L["Recipes"] }, { "path", L["Camp path"] }, { "crates", L["Waylaid Crates"] } }, function(v) T.SetSection(v) end, 24)
+    T.seg = UI.Segmented(T.bar2, { { "home", L["Home"] }, { "recipes", L["Recipes"] }, { "path", L["Camp path"] }, { "crates", L["Waylaid Crates"] }, { "factions", L["Factions"] } }, function(v) T.SetSection(v) end, 24)
     T.seg:SetPoint("LEFT")
     T.sub = UI.Text(T.bar2, 11, "dim")
     T.sub:SetPoint("LEFT", T.seg, "RIGHT", 12, 0)
@@ -1273,21 +1275,41 @@ function T.Build(p)
         T.crates:SetPoint("TOPLEFT", 0, 0)
         T.crates:SetPoint("BOTTOMRIGHT", 0, 0)
     end
+    -- (Update 151) the home and the Factions page
+    if FT.RepsHome then
+        homeBox = CreateFrame("Frame", nil, p)
+        homeBox:SetPoint("TOPLEFT", 8, -8)
+        homeBox:SetPoint("BOTTOMRIGHT", -8, 8)
+        homeF = FT.RepsHome.Build(homeBox)
+        facBox = CreateFrame("Frame", nil, p)
+        facBox:SetPoint("TOPLEFT", 8, -74)
+        facBox:SetPoint("BOTTOMRIGHT", -8, 24)
+        facF = FT.RepsHome.BuildFactions(facBox)
+    end
     T.SetSection(state.section)
 end
 
+local SECTIONS = { home = true, recipes = true, path = true, crates = true, factions = true }
 function T.SetSection(v)
-    state.section = (v == "crates" or v == "path") and v or "recipes"
+    state.section = SECTIONS[v] and v or "recipes"
+    if not homeBox and (state.section == "home" or state.section == "factions") then state.section = "recipes" end
     if not page then return end
     T.seg:SetValue(state.section)
+    local home = state.section == "home"
+    if homeBox then homeBox:SetShown(home) end
+    if facBox then facBox:SetShown(state.section == "factions") end
+    if facF and state.section == "factions" then facF.pick = T.pickFaction or facF.pick or true; T.pickFaction = nil end
+    T.bar:SetShown(not home and state.section ~= "factions") -- (the camp's professions: not a faction's)
+    T.bar2:SetShown(not home)
     pathBox:SetShown(state.section == "path")
     bookBox:SetShown(state.section == "recipes")
-    T.foot:SetShown(state.section ~= "crates")
+    T.foot:SetShown(state.section ~= "crates" and not home)
     cratesHolder:SetShown(state.section == "crates")
     if state.section == "crates" and FT.CratesView then FT.CratesView.Show(true) end
     T.Refresh()
 end
 function T.Section() return state.section end
+function T.Home() T.SetSection("home") end
 -- a profession's recipes (a link from elsewhere, the tests): its skill line
 function T.SetProf(skill) state.prof, state.pick = skill, nil; T.Refresh() end
 
@@ -1515,6 +1537,7 @@ end
 
 function T.Refresh()
     if not (page and FT.REPS) then return end
+    if state.section == "home" then if homeF then FT.RepsHome.Fill(homeF) end return end
     FillChips()
     T.sub:SetShown(state.section ~= "crates")
     T.sub:SetText(state.section == "recipes"
@@ -1522,6 +1545,12 @@ function T.Refresh()
         or L["the camp's path, step by step, priced at your server today"])
     if state.section == "crates" then
         if FT.CratesView then FT.CratesView.Refresh() end
+        return
+    end
+    if state.section == "factions" then
+        T.sub:SetText(L["every faction whose standing unlocks something, priced at your house today"])
+        if facF then FT.RepsHome.FillFactions(facF) end
+        T.foot:SetText(L["Your standing: this character. Prices: your server's."])
         return
     end
     local ft = FT.Feed and FT.Feed.Time and FT.Feed.Time()

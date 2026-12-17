@@ -15,7 +15,8 @@ FT.Tabs = FT.Tabs or {} -- (Update 136) the Reputation tab registers itself from
 -- (Update 86, the Advisor update) The Desk, right after Today; (Update 89, Jay: "the Desk and Today should just get
 -- merged") its list is Today's middle now, and the tab is gone (an old link to it opens Today)
 -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft: the supply camps and the Waylaid Crates
-local TAB_ORDER = { "today", "market", "make", "craft", "reps", "raidpvp", "you", "settings" }
+-- (Update 151, Jay's homes: "I want the Invest tab to be Wolf's premier tab") Invest first, as on the signed pictures
+local TAB_ORDER = { "make", "today", "market", "craft", "reps", "raidpvp", "you", "settings" }
 FT.TAB_ORDER = TAB_ORDER
 local TAB_LABELS = { today = "Today", desk = "The Desk", market = "Market", craft = "Craft", reps = "Reputation", make = "Invest", you = "Holdings", signals = "Invest",
     calc = "Calculator", mass = "Invest", radar = "Raid & PvP", pvp = "Raid & PvP", raidpvp = "Raid & PvP", portfolio = "Holdings", sell = "Sell", sessions = "Your runs", settings = "Settings",
@@ -37,7 +38,10 @@ FT.GROUPS = {
     -- (Update 133, Jay's G1) Crafts that pay came first; (Update 134, Jay) out again: Craft > Make lists the recipes
     -- (Update 135, Jay: "you can honestly replace make gold with invest") the tab is Invest: Dips, Levelers, Raiders,
     -- Yours, Farm (Jay's signed pictures; Extra\UI21.lua). Levelers keeps the old key, so old links land there.
-    make = { { "dips", "Dips", "signals", "invest:dips", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
+    -- (Update 151) Home first (Jay's I1 on the event engine: the tab opens on it), then Events, its whole list
+    make = { { "home", "Home", "signals", "invest:home" },
+        { "events", "Events", "signals", "invest:events" },
+        { "dips", "Dips", "signals", "invest:dips", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
         { "levelmats", "Levelers", "signals", "invest:level", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
         { "raiders", "Raiders", "signals", "invest:raiders", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
         { "yours", "Yours", "signals", "invest:yours", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
@@ -61,9 +65,9 @@ FT.GROUPS = {
 -- the group a page belongs to (the tab that lights up for it)
 local GROUP_OF = { signals = "make", portfolio = "you", sessions = "you", sell = "you", radar = "raidpvp", pvp = "raidpvp" }
 local groupBars = { make = {}, you = {}, raidpvp = {} }
-local groupLast = { make = "dips", you = "portfolio", raidpvp = "raid" }
+local groupLast = { make = "home", you = "portfolio", raidpvp = "raid" }
 -- (Update 135) an Invest page's section key
-FT.INVEST_KEY = { dips = "dips", level = "levelmats", raiders = "raiders", yours = "yours", farm = "spots" }
+FT.INVEST_KEY = { dips = "dips", level = "levelmats", raiders = "raiders", yours = "yours", farm = "spots", home = "home", events = "events" }
 -- (Update 72) a section of Make gold by its old name (Flip it, Farm it, Craft it), and by a Flip / Farm mode
 local OLD_MAKE = { make = "dips", farm = "spots", craft = "craft", raid = "radar", pvp = "pvp", drops = "drops", gather = "gather" }
 local FARM_KEY = { spots = "spots", drops = "spots", dungeons = "dungeons", all = "spots" }
@@ -670,6 +674,10 @@ local function BuildHeader()
     nav = UI.NavTabs(header, NavItems(), function(key)
         -- Market from the tabs: its home, the overview (an item opened from elsewhere goes straight to the item)
         if key == "market" and FT.Tabs.market and FT.Tabs.market.Home then FT.Tabs.market.Home() end
+        -- (Update 151, Jay: "when they click on invest, it should go to the primary investment page", and "I want this
+        -- for every single section") Invest, Craft and Reputation open on their home pages from the tab row
+        if key == "make" then groupLast.make = "home"; if FT.db and FT.db.ui and FT.db.ui.groupLast then FT.db.ui.groupLast.make = "home" end end
+        if (key == "craft" or key == "reps") and FT.Tabs[key] and FT.Tabs[key].Home then FT.Tabs[key].Home() end
         FT.SelectTab(key)
     end)
     nav:SetPoint("LEFT", pill, "RIGHT", 14, 0)

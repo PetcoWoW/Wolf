@@ -355,6 +355,8 @@ end
 ---------------------------------------------------------------------------
 local LV_PICKS = 5
 local LV_ORDER = { BUY = 1, HELD = 2, RISKY = 3, FALLING = 4 }
+-- (Update 151) Levelers is information: an item under its normal shows blue (LOW), never a green buy
+local function LvColor(tag) if tag == "BUY" then return "blue" end return I.TAG_COLOR[tag] or "dim" end
 
 -- the rows: what the leveling routes burn, each with the engine's tag; Normal ones aren't listed (the picture: what to
 -- act on first). prof: one profession, "yours", or "all" / nil (every route)
@@ -422,7 +424,7 @@ local function Since(rows)
             if x.tag == "FALLING" and before and before ~= "FALLING" then turned[#turned + 1] = FT.Name(x.id) or "?" end
         end
         if #newBuys > 0 then
-            bits[#bits + 1] = FT.C("up", string.format(#newBuys == 1 and L["%d new buy"] or L["%d new buys"], #newBuys)) .. ": "
+            bits[#bits + 1] = FT.C("blue", string.format(L["%d newly under their normal"], #newBuys)) .. ": "
                 .. table.concat(newBuys, ", ", 1, math.min(2, #newBuys)) .. (#newBuys > 2 and (" +" .. (#newBuys - 2)) or "")
         end
         for i = 1, math.min(1, #turned) do bits[#bits + 1] = FT.C("down", turned[i]) .. " " .. L["turned Falling"] end
@@ -493,17 +495,17 @@ local function BuildLevelers(p)
             if row.SetBorderColor then row:SetBorderColor("accent", sel and 0.6 or 0) end
             if x.more then
                 row.dot:Hide()
-                row.name:SetText(FT.C("up", string.format(x.more == 1 and L["%d buy: on the right"] or L["%d buys: on the right"], x.more)) .. FT.C("dim", "  ›"))
+                row.name:SetText(FT.C("blue", string.format(L["%d under their normal: on the right"], x.more)) .. FT.C("dim", "  ›"))
                 row.price:SetText("")
                 row.pct:SetText("")
                 return
             end
             row.dot:Show()
-            UI.SetTexColor(row.dot, I.TAG_COLOR[x.tag] or "dim", 1)
+            UI.SetTexColor(row.dot, LvColor(x.tag), 1)
             UI.FitBits(row.name, FT.Name(x.id) or FT.ItemText(x.id, 36))   -- (a long name ends in "..." at any text size)
             row.price:SetText(Money(x.now))
             row.pct:SetText(Pct(x.dev))
-            UI.SetTextColor(row.pct, I.TAG_COLOR[x.tag] or "dim")
+            UI.SetTextColor(row.pct, LvColor(x.tag))
         end,
         onClick = function(x)
             if x.more then return end
@@ -517,7 +519,7 @@ local function BuildLevelers(p)
     f.side = side
     side.rule = UI.Tex(box, "ARTWORK", "line", 1)
     side.rule:SetWidth(1)
-    side.title = Label(side, L["WOLF'S PICKS  ·  THE BUYS"])
+    side.title = Label(side, L["UNDER THEIR NORMAL"])
     side.title:SetPoint("TOPLEFT", 0, 0)
     side.note = UI.Text(side, 11, "dim", "RIGHT")
     side.note:SetPoint("TOPRIGHT", 0, 0)
@@ -533,15 +535,14 @@ local function BuildLevelers(p)
         c.icon:SetPoint("TOPLEFT", 10, -10)
         c.name = UI.Text(c, 14, "text")
         c.name:SetPoint("LEFT", c.icon, "RIGHT", 10, 0)
-        c.pct = UI.Text(c, 15, "up", "RIGHT")
+        c.pct = UI.Text(c, 15, "blue", "RIGHT")
         c.pct:SetPoint("TOPRIGHT", -10, -14)
         c.name:SetPoint("RIGHT", c.pct, "LEFT", -8, 0)
         if c.name.SetWordWrap then c.name:SetWordWrap(false) end
         c.line = UI.Text(c, 11, "dim")
         c.line:SetPoint("BOTTOMLEFT", 10, 12)
-        c.buy = BuyListButton(c, 80, 22)
-        c.buy:SetPoint("BOTTOMRIGHT", -10, 9)
-        c.line:SetPoint("RIGHT", c.buy, "LEFT", -6, 0)
+        -- (Update 151) no + Buy list: Levelers is information, not buy calls (the replays: leveling demand showed no edge)
+        c.line:SetPoint("RIGHT", -10, 0)
         c:SetScript("OnClick", function(self) if self.id then I.lvPick = self.id; I.FillLevelers() end end)
         side.cards[i] = c
     end
@@ -615,8 +616,8 @@ local function FillCard(card, x)
     card.icon:SetItem(x.id)
     card.name:SetText(FT.Name(x.id) or FT.ItemText(x.id, 30))
     card.prof:SetText(table.concat(x.profs or {}, ", "))
-    card.tag:Set(x.tag)
-    card.cols[1]:SetText(FT.C(I.TAG_COLOR[x.tag] or "text", Money(x.now)))
+    if x.tag == "BUY" then card.tag:Set("LOW", "blue") else card.tag:Set(x.tag) end
+    card.cols[1]:SetText(FT.C(LvColor(x.tag), Money(x.now)))
     card.cols[2]:SetText(Money(x.normal))
     card.cols[3]:SetText(FT.Num(math.floor((x.perDay or 0) + 0.5)))
     -- its last day: the hourly prices against its normal
@@ -638,14 +639,14 @@ local function FillCard(card, x)
         card.chart:Clear()
         card.chartLabel:SetText(L["ITS PRICE, LAST DAY"] .. FT.C("dim", "  ·  " .. L["no hourly prices for it yet"]))
     end
-    local why = x.tag == "BUY" and L["A clean dip: it fell on its own, it's selling normally, and dips like this bounce 10%+ within 3 days 7 times in 10."]
+    -- (Update 151) information, not a call: Wolf's replays found leveling demand gave no edge on its own
+    local why = x.tag == "BUY" and L["Under its normal price today, and levelers buy it every day. That's information, not a buy call: in Wolf's tests leveling demand alone didn't move prices. Event picks are on Invest's home."]
         or I.Why(x.c, x.tag)
     card.why:SetText(why:gsub("^%l", string.upper))
     local held = FT.Port and FT.Port.Count and FT.Port.Count(x.id) or 0
     card.hold:SetText((held > 0 and string.format(L["You hold %s."], FT.Num(held)) or L["You hold none."]) .. " "
         .. string.format(L["Levelers use it in %s."], table.concat(x.profs or {}, ", ")))
-    card.buy:SetShown(x.tag == "BUY")
-    card.buy:For(x.id, x.now)
+    card.buy:Hide()
 end
 
 function I.FillLevelers()
@@ -685,7 +686,7 @@ function I.FillLevelers()
         FillCard(side.card, picked)
         return
     end
-    side.title:SetText(L["WOLF'S PICKS  ·  THE BUYS"])
+    side.title:SetText(L["UNDER THEIR NORMAL"])
     side.note:SetText(L["click any row for its card"])
     local h = side:GetHeight() or 500
     local fit = math.max(1, math.min(LV_PICKS, math.floor((h - 50) / 80)))
@@ -702,19 +703,18 @@ function I.FillLevelers()
             c.name:SetText(FT.Name(x.id) or FT.ItemText(x.id, 30))
             c.pct:SetText(Pct(x.dev))
             c.line:SetText(Money(x.now) .. FT.C("dim", "  " .. L["normal"] .. " " .. Money(x.normal) .. "  ·  " .. string.format(L["%s a day"], FT.Num(math.floor(x.perDay + 0.5)))))
-            c.buy:For(x.id, x.now)
             y = y - 80
         end
     end
     local more = #buys - math.min(#buys, fit)
     side.more:SetShown(more > 0)
     if more > 0 then
-        side.more:SetLabel(string.format(more == 1 and L["+%d more buy ›"] or L["+%d more buys ›"], more))
+        side.more:SetLabel(string.format(L["+%d more ›"], more))
         side.more:ClearAllPoints()
         side.more:SetPoint("TOPLEFT", side, "TOPLEFT", 0, y - 2)
     end
     side.empty:SetShown(#buys == 0)
-    side.empty:SetText(L["No buy the price study backs on these routes right now. Click any row for its card."])
+    side.empty:SetText(L["Nothing these routes burn is under its normal price right now. Click any row for its card."])
 end
 
 ---------------------------------------------------------------------------
@@ -805,7 +805,8 @@ local function BuildRaiders(p)
     right.caveat = UI.Text(right, 11, "dim")
     right.caveat:SetPoint("RIGHT", -PAD, 0)
     if right.caveat.SetWordWrap then right.caveat:SetWordWrap(true) end
-    right.caveat:SetText(L["What the days show, not a sell-by date: Wolf doesn't call a price to sell at."])
+    -- (Update 151, the replays: on Jay's house, consumables sold on raid day returned +24% against +7% held) the
+    -- timing: sell before raid night (the text is set in the fill, with the next reset's day)
     right.yoursTitle = Label(right, L["YOURS IN IT"])
     right.yours = {}
     for i = 1, 4 do
@@ -904,14 +905,19 @@ function I.FillRaiders()
     right.say:SetText(best and string.format(L["%s sell the most (%s), %s the least (%s)."], L[DAY_NAMES[best]], FT.C("up", Pct(share[best] - 1)),
         L[DAY_NAMES[worst]], FT.C("down", Pct(share[worst] - 1))) or "")
     y = y - (best and ((right.say:GetStringHeight() or 30) + 10) or 0)
+    local rn = FT.EventPicks and FT.EventPicks.RaidNight(time())
+    local rnText = rn and (date("%a, ", rn) .. FT.EventPicks.Md(rn)) or nil
     right.caveat:ClearAllPoints()
     right.caveat:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, y)
     right.caveat:SetPoint("RIGHT", right, "RIGHT", -PAD, 0)
-    right.caveat:SetShown(best ~= nil)
-    y = y - (best and ((right.caveat:GetStringHeight() or 28) + 22) or 0)
+    right.caveat:SetText(rnText and string.format(L["Sell before raid night (%s, the reset): in Wolf's tests, raid consumables sold on raid day made +24%%, held ones +7%%. A day, never a price."], rnText)
+        or L["Sell before raid night: in Wolf's tests, raid consumables sold on raid day made +24%, held ones +7%. A day, never a price."])
+    right.caveat:Show()
+    y = y - ((right.caveat:GetStringHeight() or 28) + 22)
     -- yours in it
     right.yoursTitle:ClearAllPoints()
     right.yoursTitle:SetPoint("TOPLEFT", right, "TOPLEFT", PAD, y)
+    right.yoursTitle:SetText(L["YOURS IN IT"] .. (rnText and FT.C("dim", "  ·  " .. string.format(L["sell by %s"], rnText)) or ""))
     y = y - 22
     local mine = {}
     for _, x in ipairs(all) do
@@ -1624,9 +1630,10 @@ end
 local HINT = {
     dips = "Clean buys the price study backs, and what's held back.",
     level = "What the leveling routes burn: what to act on first.",
-    raiders = "What raiders buy for raid night, and when they buy it.",
+    raiders = "What raiders buy for raid night, and when to sell: before it.",
     yours = "What you hold and watch, with the market's call on each.",
     farm = "Where to farm, and what an hour there is worth at today's prices.",
+    events = "Every event pick: buy before the event, sell into it.",
 }
 local FILL = {
     dips = function() FillDips(pages.dips) end,
@@ -1634,6 +1641,9 @@ local FILL = {
     raiders = function() I.FillRaiders() end,
     yours = function() I.FillYours() end,
     farm = function() I.FillFarm() end,
+    -- (Update 151) the home and the Events page: UI\TabEvents.lua
+    home = function() if FT.InvestHome then FT.InvestHome.Fill(pages.home) end end,
+    events = function() if FT.InvestHome then FT.InvestHome.Fill(pages.events) end end,
 }
 
 function I.Build(p)
@@ -1650,10 +1660,16 @@ function I.Build(p)
     pages.raiders = BuildRaiders(body)
     pages.yours = BuildYours(body)
     pages.farm = BuildFarm(body)
+    if FT.InvestHome then
+        pages.home = FT.InvestHome.Build(body)
+        pages.events = FT.InvestHome.Build(body, true)
+    end
     for _, pg in pairs(pages) do pg:Hide() end
     view:HookScript("OnShow", function() if I.lane then I.Show(I.lane) end end)
     view:HookScript("OnHide", function() view.hint:Hide() end)
-    FT.On("FT_INVEST_READY", function() if view:IsVisible() and I.lane == "dips" then FILL.dips() end end)
+    FT.On("FT_INVEST_READY", function() if view:IsVisible() and (I.lane == "dips" or I.lane == "home") then FILL[I.lane]() end end)
+    FT.On("FT_PRICES_CHANGED", function() if view:IsVisible() and (I.lane == "home" or I.lane == "events") then FT.Debounce("investHome", 1, FILL[I.lane]) end end)
+    FT.On("FT_ITEMS_LOADED", function() if view:IsVisible() and (I.lane == "home" or I.lane == "events") then FT.Debounce("investHome", 0.5, FILL[I.lane]) end end)
     FT.On("FT_READ_CHANGED", function() if view:IsVisible() and I.lane == "dips" then FT.Debounce("investFill", 1, FILL.dips) end end)
     FT.On("FT_HOT_READY", function() if view:IsVisible() and I.lane == "farm" then I.FillFarm() end end)
     FT.On("FT_PRICES_CHANGED", function() if view:IsVisible() and I.lane == "farm" then FT.Debounce("investFarm", 1, I.FillFarm) end end)
@@ -1666,11 +1682,17 @@ function I.Show(lane)
     I.lane = lane
     if not view:IsShown() then return end
     for k, pg in pairs(pages) do pg:SetShown(k == lane) end
-    if T.viewSeg then
+    -- (Update 151, Jay's I1) the home has no section bar: its tiles are the way in, and it starts at the top
+    local home = lane == "home"
+    if T.viewSeg then T.viewSeg:SetShown(not home) end
+    view:ClearAllPoints()
+    view:SetPoint("TOPLEFT", 8, home and -8 or -40)
+    view:SetPoint("BOTTOMRIGHT", -8, 8)
+    view.hint:SetShown(not home)
+    if T.viewSeg and not home then
         view.hint:ClearAllPoints()
         view.hint:SetPoint("LEFT", T.viewSeg, "RIGHT", 14, 0)
         view.hint:SetText(L[HINT[lane] or ""])
-        view.hint:Show()
     end
     if FILL[lane] then FILL[lane]() end
 end

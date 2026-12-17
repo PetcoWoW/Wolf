@@ -5730,6 +5730,40 @@ step("wolf notes", function()
   FT.db.watch[13468] = nil
   FT.Fire("FT_INVENTORY_CHANGED")
 end)
+-- (Update 151) the event engine: the cards and the picks on a December day (Warsong Gulch's week ahead, Winter Veil on)
+step("event engine", function()
+  local E = FT.EventPicks
+  local saved = mock.now
+  mock.now = 1797465600 -- Dec 17, 2026
+  local ok, err = pcall(function()
+    local picks, cards = E.Picks()
+    assert(#cards >= 2, "cards: " .. #cards)
+    local kinds = {}
+    for _, c in ipairs(cards) do kinds[c.kind] = c; assert(c.title and c.sub and c.foot, "card text") end
+    assert(kinds.raid and kinds.raid.foot, "raid night card")
+    assert(kinds.veil and kinds.veil.on, "Winter Veil is on")
+    local rank, last = { BUY = 1, HOLD = 2, SELL = 3, SKIP = 4 }, 0
+    for _, p in ipairs(picks) do
+      assert(rank[p.tag], "tag " .. tostring(p.tag))
+      assert(rank[p.tag] >= last, "tags in order")
+      last = rank[p.tag]
+      local short, long, call = E.Text(p)
+      assert(short and long and call and p.sellText, "texts")
+      assert(not call:find("%%"), "a stray format: " .. call)
+      p.short, p.call = short, call
+      if p.ev.kind == "veil" then assert(p.tag == "SELL", "veil is on: sell") end
+    end
+    if os.getenv("WOLF_DEBUG") then
+      for _, c in ipairs(cards) do print("CARD", c.kind, c.title, c.sub, c.foot) end
+      for _, p in ipairs(picks) do print("PICK", p.tag, FT.Name(p.id) or p.id, p.short, p.sellText, p.call) end
+    end
+    -- the spark: no more than 14 points, the last one today's
+    if picks[1] then assert(#E.Spark(picks[1].id) <= 14, "spark length") end
+  end)
+  mock.now = saved
+  if FT.EventPicks then FT.Fire("FT_PRICES_CHANGED") end
+  if not ok then error(err, 0) end
+end)
 step("layout", function()
   -- every page with things in it (a gatherer holding the key materials), and texts that draw over each other
   local inv = FT.db.inv[FT.charKey]
@@ -5801,6 +5835,8 @@ step("layout", function()
     { "portfolio: sell", "portfolio", function() FT.Tabs.portfolio.SetView("sell") end },
     { "portfolio: chars", "portfolio", function() FT.Tabs.portfolio.SetView("chars") end },
     { "sessions", "sessions" },
+    -- (Update 151) Craft's home: the tab opens on it
+    { "craft: home", "craft", function() FT.Tabs.craft.Home() end },
     { "craft", "craft", function() if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("recipes") end end },
     { "craft production", "craft", function() if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("queue") end end },
     -- v0.50
@@ -5820,6 +5856,9 @@ step("layout", function()
     { "invest: dips", "signals", function() FT.ShowSub("make", "dips") end },
     { "invest: raiders", "signals", function() FT.ShowSub("make", "raiders") end },
     { "invest: yours", "signals", function() FT.ShowSub("make", "yours") end },
+    -- (Update 151) Invest's home and its Events page; the home on a December day (picks on the calendar)
+    { "invest: home", "signals", function() FT.ShowSub("make", "home") end },
+    { "invest: events", "signals", function() FT.ShowSub("make", "events") end },
     { "craft again", "craft", function() FT.Tabs.craft.SetView("recipes") end },
     -- (Update 133) Craft's cart with a batch in it (C3)
     { "craft: cart", "craft", function()
@@ -5830,6 +5869,9 @@ step("layout", function()
     end },
     { "craft after the cart", "craft", function() FT.Queue.Clear(); FT.Tabs.craft.SetView("recipes") end },
     -- (Update 136) the Reputation tab: a character Friendly into the camp, then the crates
+    -- (Update 151) Reputation's home and the Factions page
+    { "reputation: home", "reps", function() FT.Tabs.reps.Home() end },
+    { "reputation: factions", "reps", function() FT.Tabs.reps.SetSection("factions") end },
     { "reputation: recipes", "reps", function()
       mock.rep = { [2586] = 4200 }; mock.questsDone = { [98247] = true }
       FT.Tabs.reps.SetSection("recipes")
@@ -9600,10 +9642,12 @@ step("v0.51", function()
   -- (Update 85) and Mass craft. (88.1, Jay) last, after Dungeons
   -- (Update 118) Invest (levelmats) first; Enchanting and Dungeons off the bar, reachable by link
   -- (Update 135, Jay's signed pictures) Invest: Dips, Levelers, Raiders, Yours, then Farm; Enchanting and Dungeons by link
-  assert(table.concat(keys, ",") == "dips,levelmats,raiders,yours,de,spots,dungeons", "Invest's sections: " .. table.concat(keys, ","))
+  -- (Update 151, Jay's I1 on the event engine) Home first, then Events
+  assert(table.concat(keys, ",") == "home,events,dips,levelmats,raiders,yours,de,spots,dungeons", "Invest's sections: " .. table.concat(keys, ","))
   -- (Update 75) Raid & PvP is one tab; Holdings last
   -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft
-  assert(table.concat(FT.TAB_ORDER, ",") == "today,market,make,craft,reps,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
+  -- (Update 151, Jay: "I want the Invest tab to be Wolf's premier tab") Invest first, as on the signed pictures
+  assert(table.concat(FT.TAB_ORDER, ",") == "make,today,market,craft,reps,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
   FT.ShowSub("make", "raid"); assert(FT.currentTab == "radar", "the old Make gold > Raids opens the Raids tab")
   FT.ShowSub("make", "pvp"); assert(FT.currentTab == "pvp", "the old Make gold > PvP opens the PvP tab")
   assert(not FT.Tabs.radar.bar and not FT.Tabs.pvp.bar, "no Make gold section bar on Raids or PvP")
@@ -10584,7 +10628,8 @@ step("craft 133", function()
   -- Make | Grow
   local opts = {}
   for _, b in ipairs(T.viewSeg and T.viewSeg.buttons or {}) do if b.value then opts[#opts + 1] = b.value end end
-  if #opts > 0 then assert(table.concat(opts, ",") == "make,grow", "Craft's two: " .. table.concat(opts, ",")) end
+  -- (Update 151) Home first: the tab opens on it
+  if #opts > 0 then assert(table.concat(opts, ",") == "home,make,grow", "Craft's views: " .. table.concat(opts, ",")) end
   -- (Update 135, Jay: "Grow should be Train")
   for _, b in ipairs(T.viewSeg and T.viewSeg.buttons or {}) do if b.value == "grow" then assert(b.label:GetText() == FT.L["Train"], "Grow is Train") end end
   -- the chips: every crafting profession, yours with your skill

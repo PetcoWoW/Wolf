@@ -13,9 +13,9 @@ FT.Tabs.craft = T
 
 -- (Update 135, Jay's signed Make picture) the filters: sells on the auction house, makes a profit (both on), I can
 -- make it now; nothing picked at first (the right side shows the best for you)
-local state = { prof = nil, view = "make", sells = true, pays = true, canMake = false, search = "", selected = nil,
+local state = { prof = nil, view = "home", sells = true, pays = true, canMake = false, search = "", selected = nil,
     way = "cheap", howMany = nil }
-local page, makeBox, growBox, cart
+local page, makeBox, growBox, cart, homeBox, homeF
 local profChips, filterChips = {}, {}
 local PICK_SHARE = 0.40 -- (Update 135) the right side: four tenths of the panel
 local BATCH_MAX = 20
@@ -222,7 +222,8 @@ local function BuildTop(p)
 
     T.bar2 = Row(p, -40, 24)
     -- (Update 135, Jay: "Grow should be Train") the view is still "grow" inside; its name is Train
-    T.viewSeg = UI.Segmented(T.bar2, { { "make", L["Make"] }, { "grow", L["Train"] } }, function(v) T.SetView(v) end, 24)
+    -- (Update 151) Home first: the tab opens on it (UI\TabGather.lua)
+    T.viewSeg = UI.Segmented(T.bar2, { { "home", L["Home"] }, { "make", L["Make"] }, { "grow", L["Train"] } }, function(v) T.SetView(v) end, 24)
     T.viewSeg:SetPoint("LEFT")
     T.viewSeg:SetValue(state.view)
     T.search = UI.Input(T.bar2, 200, 24, L["Search"], function(t)
@@ -1204,8 +1205,8 @@ end
 -- Views, the page, and the ways in from the rest of Wolf
 ---------------------------------------------------------------------------
 -- (Update 133) the old views' names still open: "recipes" and "learn" are Make, "level" is Grow, "queue" is the cart
-local VIEW = { recipes = "make", learn = "make", make = "make", level = "grow", grow = "grow" }
-function T.View() return state.view == "grow" and "level" or "recipes" end
+local VIEW = { recipes = "make", learn = "make", make = "make", level = "grow", grow = "grow", home = "home" }
+function T.View() return state.view == "home" and "home" or (state.view == "grow" and "level" or "recipes") end
 
 function T.SetView(view)
     if view == "queue" then
@@ -1215,14 +1216,25 @@ function T.SetView(view)
     state.view = VIEW[view] or "make"
     if cart and cart:IsShown() then cart:Hide() end
     if T.viewSeg then T.viewSeg:SetValue(state.view) end
+    -- (Update 151) the home has the page to itself: no profession chips, no bar
+    local home = state.view == "home"
+    if homeBox then homeBox:SetShown(home) end
+    if T.bar then T.bar:SetShown(not home) end
+    if T.bar2 then T.bar2:SetShown(not home) end
     if makeBox then makeBox:SetShown(state.view == "make") end
     if growBox then growBox:SetShown(state.view == "grow") end
     T.Refresh()
 end
+function T.Home() T.SetView("home") end
 function T.RefreshPlan() if state.view == "grow" then T.RefreshGrow() end end
 
 function T.Refresh()
     if not page then return end
+    if state.view == "home" then
+        if FT.CraftHome and homeF then FT.CraftHome.Fill(homeF) end
+        T.RefreshCart()
+        return
+    end
     FillChips()
     FillFilters()
     if state.view == "grow" then
@@ -1240,12 +1252,20 @@ function T.Build(p)
     BuildMake(p)
     BuildGrow(p)
     BuildCart(p)
+    if FT.CraftHome then
+        homeBox = CreateFrame("Frame", nil, p)
+        homeBox:SetPoint("TOPLEFT", 8, -8)
+        homeBox:SetPoint("BOTTOMRIGHT", -8, 8)
+        homeF = FT.CraftHome.Build(homeBox)
+    end
     T.SetView(state.view)
 end
 
 -- (Update 74) the header's search, on this page: the recipes' filter
 function T.HeaderFilter(text)
     state.search = text or ""
+    -- (Update 151) a search from the home looks through Make's recipes
+    if state.view == "home" and state.search ~= "" then T.SetView("make") end
     if T.search then T.search:SetValue(state.search) end
     FT.Debounce("craftSearch", 0.25, function() T.Refresh() end)
 end
@@ -1266,6 +1286,9 @@ function T.Open(key)
     state.prof = r.prof
     state.view = "make"
     if T.viewSeg then T.viewSeg:SetValue("make") end
+    if homeBox then homeBox:Hide() end
+    if T.bar then T.bar:Show() end
+    if T.bar2 then T.bar2:Show() end
     if makeBox then makeBox:Show() end
     if growBox then growBox:Hide() end
     state.selected = key
