@@ -28,6 +28,24 @@
    "read": true
   },
   {
+   "id": "wh-384227",
+   "kind": "rule",
+   "text": "Should WoW: Forever Introduce Raid Consumable Vendors?",
+   "title": "Should WoW: Forever Introduce Raid Consumable Vendors?",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384227/should-wow-forever-introduce-raid-consumable-vendors",
+   "seen": "2026-12-17",
+   "at": 1797542290,
+   "strength": 3,
+   "scope": "all",
+   "groups": [
+    1,
+    2,
+    3
+   ],
+   "read": true
+  },
+  {
    "id": "wh-384256",
    "kind": "rule",
    "text": "Blizzard Acknowledges Consumble Issue with WoW: Forever Raids - Almost Every Encounter Will Be Nerfed Soon",
