@@ -1,5 +1,12 @@
 # Wolf
 
+## Update 152 - Wolf opens on Today again
+
+- **Wolf opens on Today, every time** (Jay: "Today should be the main landing page on the addon open, not Invest").
+  It used to come back to the page you left; with Invest moved up that read as Wolf opening on Invest. A link to a
+  page (a card, an alert) still goes to that page.
+- **Today is the first tab again, Invest right after it** (Jay: "change the order of it so Today comes first").
+
 ## Update 151 - Every tab gets a home: Invest on the event engine, Craft, Reputation with every faction
 
 - **Invest is Wolf's first tab, and it opens on its home** (Jay's signed I1 on the event engine: "buy before an event,

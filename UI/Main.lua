@@ -15,8 +15,9 @@ FT.Tabs = FT.Tabs or {} -- (Update 136) the Reputation tab registers itself from
 -- (Update 86, the Advisor update) The Desk, right after Today; (Update 89, Jay: "the Desk and Today should just get
 -- merged") its list is Today's middle now, and the tab is gone (an old link to it opens Today)
 -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft: the supply camps and the Waylaid Crates
--- (Update 151, Jay's homes: "I want the Invest tab to be Wolf's premier tab") Invest first, as on the signed pictures
-local TAB_ORDER = { "make", "today", "market", "craft", "reps", "raidpvp", "you", "settings" }
+-- (Update 151, Jay's homes: "I want the Invest tab to be Wolf's premier tab") Invest moved up; (Update 152, Jay: "You can
+-- change the order of it so Today comes first") Today first, Invest right after
+local TAB_ORDER = { "today", "make", "market", "craft", "reps", "raidpvp", "you", "settings" }
 FT.TAB_ORDER = TAB_ORDER
 local TAB_LABELS = { today = "Today", desk = "The Desk", market = "Market", craft = "Craft", reps = "Reputation", make = "Invest", you = "Holdings", signals = "Invest",
     calc = "Calculator", mass = "Invest", radar = "Raid & PvP", pvp = "Raid & PvP", raidpvp = "Raid & PvP", portfolio = "Holdings", sell = "Sell", sessions = "Your runs", settings = "Settings",
@@ -1027,13 +1028,10 @@ function FT.SelectTabNow(name)
     PageHook(name, page, { "OnShow", "Refresh" })
 end
 
--- (Update 109, time to click) a break of half an hour or more: Today first ("how did my stuff do?"), else where you left off
-local BREAK = 30 * 60
 function FT.Show(tab)
     local t0 = debugprofilestop and debugprofilestop()
     if not win then Build() end
     local open = win:IsShown()
-    if not tab and not open and FT.db and FT.db.ui and (FT.db.ui.closedAt or 0) > 0 and time() - FT.db.ui.closedAt >= BREAK then tab = "today" end
     win:Show()
     win:Raise()
     if tab == "sell" then
@@ -1041,15 +1039,10 @@ function FT.Show(tab)
         if FT.Tabs.portfolio and FT.Tabs.portfolio.SetView then FT.Tabs.portfolio.SetView("sell") end
         tab = nil
     else
-        -- (Update 69) opened: where you left off (the page, its section, its view, the item); already open: the page
-        -- you're on
-        local place = not tab and not open and FT.db and FT.db.ui and FT.db.ui.place
-        if place and FT.NavGo then
-            local ok = pcall(FT.NavGo, place)
-            if not ok or not FT.currentTab then FT.SelectTab("today") end
-        else
-            FT.SelectTab(tab or (open and FT.currentTab) or "today")
-        end
+        -- (Update 152, Jay: "Today should be the main landing page on the addon open, not Invest") opened: Today,
+        -- always (Update 69 brought back where you left off; Invest now first on the tab row, that read as Wolf
+        -- opening on Invest); already open: the page you're on; a link (tab): its page
+        FT.SelectTab(tab or (open and FT.currentTab) or "today")
     end
     -- the window opened: what's new hears it (once a version; on a first install, the welcome: UI/News.lua)
     FT.Fire("FT_WINDOW_OPENED")

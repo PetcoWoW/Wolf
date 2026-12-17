@@ -845,11 +845,12 @@ step("time to click", function()
   FT.db.ui.closedAt = time() - 31 * 60
   FT.Show()
   assert(FT.currentTab == "today", "a long break: Today first, not " .. tostring(FT.currentTab))
+  -- (Update 152, Jay: "Today should be the main landing page on the addon open") a short one: Today too
   FT.SelectTab("market")
   if FT.Toggle and _G.WolfOfBootyBayFrame and _G.WolfOfBootyBayFrame:IsShown() then FT.Toggle() end
   FT.db.ui.closedAt = time() - 60
   FT.Show()
-  assert(FT.currentTab == "market", "a short one: where you left off, not " .. tostring(FT.currentTab))
+  assert(FT.currentTab == "today", "a short one: Today, not " .. tostring(FT.currentTab))
   assert(FT.lastOpenMs and FT.lastOpenMs >= 0, "the open timed")
   WolfOfBootyBay_Search()
   -- Escape peels one layer: the card first, Wolf on the next press
@@ -9304,10 +9305,13 @@ end)
 -- v0.43: opens on Today, search from any page, what you pick up, where a recipe comes from
 step("v0.43", function()
   -- (Update 69) opened: where you left off (it was Today, every time, since v0.43)
+  -- (Update 152, Jay: "Today should be the main landing page on the addon open, not Invest") opened: Today, always
   FT.Show("market"); WolfOfBootyBayFrame:Hide(); FT.Toggle()
-  assert(FT.currentTab == "market", "opens where you left off: " .. tostring(FT.currentTab))
+  assert(FT.currentTab == "today", "opens on Today: " .. tostring(FT.currentTab))
   FT.ShowSub("make", "drops"); WolfOfBootyBayFrame:Hide(); FT.Toggle()
-  assert(FT.currentTab == "signals" and FT.Tabs.signals.view == "farm" and FT.Tabs.signals.FarmMode() == "drops", "the section too: " .. tostring(FT.currentTab) .. " " .. tostring(FT.Tabs.signals.view) .. " " .. tostring(FT.Tabs.signals.FarmMode()))
+  assert(FT.currentTab == "today", "from Invest too: " .. tostring(FT.currentTab))
+  FT.ShowSub("make", "drops")
+  assert(FT.currentTab == "signals" and FT.Tabs.signals.view == "farm" and FT.Tabs.signals.FarmMode() == "drops", "a section by link: " .. tostring(FT.currentTab) .. " " .. tostring(FT.Tabs.signals.view) .. " " .. tostring(FT.Tabs.signals.FarmMode()))
   -- (Update 72) the old names land on the new homes: Craft it is the Craft tab, Flip it is Dips
   FT.ShowSub("make", "craft")
   assert(FT.currentTab == "craft", "Craft it: the Craft tab")
@@ -9743,7 +9747,8 @@ step("v0.51", function()
   -- (Update 75) Raid & PvP is one tab; Holdings last
   -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft
   -- (Update 151, Jay: "I want the Invest tab to be Wolf's premier tab") Invest first, as on the signed pictures
-  assert(table.concat(FT.TAB_ORDER, ",") == "make,today,market,craft,reps,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
+  -- (Update 152, Jay) Today first, Invest right after
+  assert(table.concat(FT.TAB_ORDER, ",") == "today,make,market,craft,reps,raidpvp,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
   FT.ShowSub("make", "raid"); assert(FT.currentTab == "radar", "the old Make gold > Raids opens the Raids tab")
   FT.ShowSub("make", "pvp"); assert(FT.currentTab == "pvp", "the old Make gold > PvP opens the PvP tab")
   assert(not FT.Tabs.radar.bar and not FT.Tabs.pvp.bar, "no Make gold section bar on Raids or PvP")
