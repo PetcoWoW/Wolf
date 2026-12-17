@@ -799,6 +799,53 @@ FT.On("FT_SCAN_DONE", function(mode)
 end)
 
 ---------------------------------------------------------------------------
+-- (Update 150, Jay: "make sure curseforge users get AH support from any realm") the realm's type, for a Wolf whose
+-- realm's name and id don't tell it (Blizzard's prices are by realm type): one that doesn't know asks once after
+-- login ("K" "?"); one that knows answers (a few seconds' wait, one answer every few minutes). Taken from one
+-- Wolf that read it off its realm (its name or id), or from two that agree otherwise (picked in Settings, learned).
+-- Kept by the realm's id (Sources/Feed.lua, F.Learn); Settings > Basics > Realm type still wins.
+---------------------------------------------------------------------------
+local KIND_GAP = 300
+local kindSaid, kindWait, kindHeard = 0, false, {}
+local function KnownKind()
+    local F = FT.Feed
+    if not (F and F.Ruleset) then return nil end
+    local rs, how = F.Ruleset()
+    if not rs or how == "only" then return nil end -- (a guess: not passed on)
+    return rs, how
+end
+local function SayKind()
+    local rs, how = KnownKind()
+    if not rs or time() - kindSaid < KIND_GAP then return end
+    kindSaid = time()
+    Push("K", PROTO, rs, how or "?")
+end
+function N.AskKind()
+    if KnownKind() or not (FT.Feed and FT.Feed.Ruleset) or FT.Feed.Ruleset() then return end
+    Push("K", PROTO, "?")
+end
+local function OnKind(sender, rs, how)
+    local F = FT.Feed
+    if not (F and F.Ruleset and F.Learn and F.HOUSE_IDS) then return end
+    if rs == "?" then
+        if kindWait or not KnownKind() then return end
+        kindWait = true
+        C_Timer.After(2 + math.random() * 8, function() kindWait = false; SayKind() end)
+        return
+    end
+    if not F.HOUSE_IDS[rs or ""] or F.Ruleset() then return end
+    local who = kindHeard[rs] or {}
+    kindHeard[rs] = who
+    who[Short(sender)] = true
+    local n = 0
+    for _ in pairs(who) do n = n + 1 end
+    if how == "name" or how == "id" or n >= 2 then
+        if F.Learn(rs) then FT.Debug("net: realm type", rs, "from", Short(sender), how) end
+    end
+end
+N.OnKind = OnKind
+
+---------------------------------------------------------------------------
 -- Messages
 ---------------------------------------------------------------------------
 FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
@@ -819,6 +866,7 @@ FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     elseif kind == "U" then N.OnUsage(sender, a, b)
     elseif kind == "W" then OnNews(sender, a, b, c, d)
     elseif kind == "R" then OnRead(sender, a, b, c, d, e, select(8, strsplit("\t", text)))
+    elseif kind == "K" then OnKind(sender, a, b)
     end
 end)
 
@@ -934,6 +982,8 @@ FT.On("FT_READY", function()
     C_Timer.After(90, function() N.SendFarm(false); N.SendObjects(false) end)
     C_Timer.After(120, function() pcall(N.SendUsage) end)
     C_Timer.After(150, function() pcall(N.SendNews) end)
+    C_Timer.After(75, function() pcall(N.AskKind) end)
+    FT.Ticker(20 * 60, function() if On() then pcall(N.AskKind) end end) -- (still not known: asked again now and then)
     FT.Ticker(FARM_EVERY, function() N.SendFarm(false); N.SendObjects(false) end)
     FT.Ticker(60, function() if On() then pcall(RTick) end end)
 end)

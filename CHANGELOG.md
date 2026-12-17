@@ -1,5 +1,33 @@
 # Wolf
 
+## Update 150 - Every region and realm type for CurseForge players, with everything friends get
+
+- **Wolf's Den carries every region now** (Jay: "make sure curseforge users get AH support from any realm"). The price
+  robot follows the Americas, Europe, Korea and Taiwan, every realm type, every auction house (Blizzard's API has all
+  four: Europe's houses are bigger than the US ones). The companion's hourly file stays the US houses Jay ships.
+- **CurseForge 1:1 with the companion's Wolf** (Jay: "make Curseforge 1:1 with the friends addon"). Each house in the
+  Den is now exactly as the hourly file has it: 28 days of lows (was 14), what sold day by day and hour by hour, the
+  supply pressure, the read. Plus the news, Intel, the web's weights and the newest version, which only the hourly
+  file had. CurseForge players get the same calls, charts and alerts.
+- **Only your own prices are loaded.** The Den is an index plus a piece per region and realm type (WolfDen_US_PvP and
+  so on: load-on-demand addons beside it). The Den loads only yours as the game loads, before Wolf; Wolf lets go of the
+  other side's house after login as ever, so in game you hold what a friend's Wolf holds.
+- **Fixed: an EU, Korean or Taiwanese player got the US prices as if they were theirs.** Wolf picked "the only region
+  in the file" when the game's region id wasn't one it knew. It goes by the game's region, its region name, or the
+  region in the realm's name now, and shows nothing rather than another region's prices.
+- **A realm that doesn't tell its type learns it** (Abisynth's "it can't tell my realm type"). Blizzard's realm list
+  doesn't carry Forever's realms, so: another Wolf on the server tells it (one that read it off its realm's name or id,
+  or two that agree); Settings > Basics > Realm type still wins. Wolf keeps it for the realm, and tells the Den, which
+  loads the right prices at the next login before the loading screen ends. A realm Wolf can't tell is no longer
+  worked out again at every price read (the Auctionator list was searched each time).
+- Realm names in other languages are read too ("JcJ", "Rollenspiel"...).
+- The Den's CurseForge page text says every region (tools/curseforge/den-description.md).
+- Test changed because its feature changed: the robot's Den test (was "14 days, nothing hour by hour", now "an index,
+  a piece per realm type with every house as the hourly file has it"); new: every region, the load test's "every
+  region" step.
+- Archived: tools/archive/update-150 (Data/Extra1.lua, Sources/Feed.lua, Sources/Net.lua, WolfDen/WolfDen.toc,
+  tools/den/pack.sh, tools/curseforge/den-description.md).
+
 ## Update 149 - Today's opened news story fits; the cost to craft in tooltips
 
 - **Fixed: an opened news story on Today ran out of the window** (Jay's screenshot: over the footer and the game,

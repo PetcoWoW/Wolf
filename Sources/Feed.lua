@@ -69,21 +69,38 @@ function F.On()
     return F.Loaded() and not (FT.S and FT.S.useFeed == false)
 end
 
+-- (Update 150) the feed carries every region Forever runs in (Wolf's Den): this client's, by the game's region id,
+-- its region name, or the region in the realm's name ("CAMWOW EU5 Realm 8 PvP"). Was: the only region in the
+-- feed when the id wasn't one it knew - an EU player got the US prices as if they were theirs.
+local REGION_IDS = { US = 1, NA = 1, KR = 2, EU = 3, TW = 4 }
+local function RegionID()
+    local regs = FT.FEED.regions
+    local id = GetCurrentRegion and GetCurrentRegion()
+    if id and regs[id] then return id end
+    local name = GetCurrentRegionName and GetCurrentRegionName()
+    local n = type(name) == "string" and REGION_IDS[name:upper()]
+    if n and regs[n] then return n end
+    local server = FT.ServerOf and FT.ServerOf(FT.RealmName and FT.RealmName() or (GetRealmName and GetRealmName()) or "")
+    n = type(server) == "string" and REGION_IDS[(server:match("^(%a%a)%-") or ""):upper()]
+    if n and regs[n] then return n end
+    -- none of those: an id the game made up (WoW Forever may give its own) and a realm name without a region - the
+    -- only region in the feed, else the hourly file's own (FT.FEED.home: the region the companion's prices are of)
+    if id and id >= 1 and id <= 4 then return nil end
+    local only, count = nil, 0
+    for k in pairs(regs) do only, count = k, count + 1 end
+    if count == 1 then return only end
+    return FT.FEED.home and regs[FT.FEED.home] and FT.FEED.home or nil
+end
+local regionID
 local function Region()
     if region ~= nil then return region or nil end
     region = false
     if not F.Loaded() then return nil end
-    local id = GetCurrentRegion and GetCurrentRegion()
-    region = (id and FT.FEED.regions[id]) or false
-    if not region then
-        -- the game's region id isn't one the feed knows (WoW Forever may give its own): the only region in the
-        -- feed, when it carries one
-        local only, count = nil, 0
-        for _, r in pairs(FT.FEED.regions) do only, count = r, count + 1 end
-        if count == 1 then region = only end
-    end
+    regionID = RegionID()
+    region = regionID and FT.FEED.regions[regionID] or false
     return region or nil
 end
+function F.RegionID() Region(); return regionID end
 
 -- "PvP", "us-pvp", "RP-PvP Alliance"... -> a ruleset (nil: no clue in it)
 local function KindIn(text)
@@ -93,6 +110,12 @@ local function KindIn(text)
     if t:find("pvp") then return "pvp" end
     if t:find("%f[%a]rp%f[%A]") or t:find("roleplay") then return "roleplay" end
     if t:find("normal") or t:find("pve") then return "normal" end
+    -- (Update 150) other languages' words for them ("JcJ": joueur contre joueur, jugador contra jugador)
+    if (t:find("rollenspiel") or t:find("%f[%a]rsp%f[%A]") or t:find("%f[%a]jdr%f[%A]") or t:find("%f[%a]rol%f[%A]"))
+        and (t:find("jcj") or t:find("pvp")) then return "roleplay-pvp" end
+    if t:find("jcj") then return "pvp" end
+    if t:find("rollenspiel") or t:find("%f[%a]rsp%f[%A]") or t:find("%f[%a]jdr%f[%A]") or t:find("%f[%a]rol%f[%A]") then return "roleplay" end
+    if t:find("jce") or t:find("%f[%a]jcm%f[%A]") then return "normal" end
     return nil
 end
 
@@ -101,16 +124,53 @@ end
 -- price list ("PvP Alliance"), and last: the one ruleset the feed carries a house of your side for.
 -- (Update 119, the lag) asked ~90,000 times in the first minute (every feed read asks which house): worked out once,
 -- again when the settings change or a new character loads
+-- (Update 150) a realm Wolf couldn't tell is remembered as not told (it was asked again at every price read, the
+-- Auctionator list searched each time), until something changes: the settings, a new character, another Wolf telling
 local rulesetMemo, rulesetHow
 local Ruleset
+-- (Update 150) a realm type the realm itself doesn't tell (Settings, another Wolf, Auctionator) is written where Wolf's
+-- Den reads it at the next login (WolfDenDB, its saved data), so the Den loads this realm's prices before Wolf loads
+local function TellDen(rs, how)
+    if not rs or how == "name" or how == "id" or how == "only" or type(WolfDen) ~= "table" then return end
+    local realm = GetRealmName and GetRealmName()
+    if type(realm) ~= "string" or realm == "" then return end
+    if type(WolfDenDB) ~= "table" then WolfDenDB = {} end
+    if type(WolfDenDB.realms) ~= "table" then WolfDenDB.realms = {} end
+    WolfDenDB.realms[realm] = rs
+end
 function F.Ruleset()
-    if rulesetMemo then return rulesetMemo, rulesetHow end
+    if rulesetMemo ~= nil then return rulesetMemo or nil, rulesetHow end
     local rs, how = Ruleset()
-    if rs then rulesetMemo, rulesetHow = rs, how end
+    rulesetMemo, rulesetHow = rs or false, how
+    TellDen(rs, how)
     return rs, how
 end
-FT.On("FT_SETTINGS_CHANGED", function() rulesetMemo = nil end)
-FT.On("PLAYER_ENTERING_WORLD", function() rulesetMemo = nil end)
+local function Forget() rulesetMemo = nil end
+FT.On("FT_SETTINGS_CHANGED", Forget)
+FT.On("PLAYER_ENTERING_WORLD", Forget)
+FT.On("FT_SOURCES_CHANGED", Forget)
+
+-- (Update 150, Jay: "AH support from any realm") a realm whose name and id don't tell its type: what another Wolf on
+-- the server says (Sources/Net.lua, "K"), kept by the realm's id so it's known at every login after
+local function RealmKey()
+    local guid = UnitGUID and UnitGUID("player")
+    local id = guid and tonumber(guid:match("^Player%-(%d+)")) or (GetRealmID and GetRealmID())
+    return id and tostring(id) or nil
+end
+function F.Learned()
+    local key, t = RealmKey(), FT.db and FT.db.realmRuleset
+    local rs = key and type(t) == "table" and t[key]
+    return HOUSE_IDS[rs or ""] and rs or nil
+end
+function F.Learn(rs)
+    local key = RealmKey()
+    if not (key and FT.db and HOUSE_IDS[rs or ""]) or F.Learned() == rs then return false end
+    FT.db.realmRuleset = type(FT.db.realmRuleset) == "table" and FT.db.realmRuleset or {}
+    FT.db.realmRuleset[key] = rs
+    Forget()
+    FT.Fire("FT_SOURCES_CHANGED")
+    return true
+end
 Ruleset = function()
     local pick = FT.S and FT.S.realmType
     if pick and pick ~= "auto" and HOUSE_IDS[pick] then return pick, "setting" end
@@ -126,6 +186,8 @@ Ruleset = function()
     if id and REALM_RULESET[id % 16384] then return REALM_RULESET[id % 16384], "id" end
     kind = KindIn(name)
     if kind then return kind, "name" end
+    kind = F.Learned()
+    if kind then return kind, "learned" end
     if type(AUCTIONATOR_PRICE_DATABASE) == "table" then
         local side = UnitFactionGroup and UnitFactionGroup("player") or ""
         for key in pairs(AUCTIONATOR_PRICE_DATABASE) do
@@ -159,7 +221,7 @@ function F.WhyOff()
     if not Region() then return L["The prices in this copy are for another region."] end
     if F.Pruned(F.HouseID(FT.house)) then return L["Realm type changed: /reload to load its prices."] end
     if not F.Ruleset() then
-        return string.format(L["Couldn't tell your realm type (realm \"%s\", id %s). Pick it: Settings > Basics > Realm type."],
+        return string.format(L["Couldn't tell your realm type (realm \"%s\", id %s). Pick it: Settings > Basics > Realm type. (Another Wolf on your server tells it too.)"],
             GetRealmName and GetRealmName() or "?", tostring(GetRealmID and GetRealmID() or "?"))
     end
     if not F.House() then return L["No Blizzard prices for your auction house in this copy."] end
@@ -547,6 +609,28 @@ function F.SoldDays(itemID, house)
     return out
 end
 
+-- (Update 150) Wolf's Den's piece of this region and realm type (WolfDen_US_PvP...), loaded when the feed has no house
+-- of it yet: the Den loads it itself when the realm tells its type; otherwise here, once Wolf knows (Settings, another
+-- Wolf). Its houses go into the feed; those this character can't use are let go as ever (Prune)
+local pruned = {}
+local tried = {}
+local function LoadPiece(r, hid)
+    if not (r and hid) or (r.houses and r.houses[hid]) then return false end
+    local rs = F.Ruleset()
+    local rid = regionID
+    local key = rs and rid and (rid .. ":" .. rs)
+    if not key or tried[key] then return false end
+    tried[key] = true
+    local den = WolfDen
+    if not (type(den) == "table" and type(den.LoadPiece) == "function") then return false end
+    local ok, got = pcall(den.LoadPiece, FT.FEED, rid, rs)
+    if not (ok and got) then return false end
+    for id in pairs(r.houses or {}) do pruned[id] = nil; parsed[id] = nil; reading[id] = nil end
+    FT.Debug("feed: Wolf's Den piece loaded for", rid, rs)
+    return r.houses and r.houses[hid] ~= nil
+end
+F.LoadPiece = LoadPiece
+
 -- the feed's data of one of our auction houses (default: the one you look at)
 function F.House(house)
     if not F.On() then return nil end
@@ -554,6 +638,8 @@ function F.House(house)
     local hid = F.HouseID(house or FT.house)
     if not (r and hid) then return nil end
     local p = parsed[hid]
+    -- (the piece's houses are new prices: everything that read the feed reads it again; then this house is read)
+    if p == nil and not (r.houses and r.houses[hid]) and LoadPiece(r, hid) then FT.Fire("FT_SOURCES_CHANGED") end
     if p == nil then
         local h = r.houses and r.houses[hid]
         local st = reading[hid]
@@ -568,7 +654,6 @@ end
 -- the houses you'll look at, read in the background (a few ms a frame) before anything asks
 -- (v0.68) the feed carries more than one ruleset's and faction's houses (PvP Alliance, Normal Horde...): the ones
 -- this character can't use are let go once its own are known, so they cost no memory
-local pruned = {}
 local function Prune(r)
     if next(pruned) or not (r and r.houses) then return end
     local mine, neutral = F.HouseID("faction"), F.HouseID("neutral")
@@ -583,6 +668,7 @@ function F.Warm()
     if not F.On() then return end
     local r = Region()
     if not r then return end
+    LoadPiece(r, F.HouseID("faction"))
     Prune(r)
     for _, side in ipairs({ FT.house, "neutral" }) do
         local hid = F.HouseID(side)

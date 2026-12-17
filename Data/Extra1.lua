@@ -1,8 +1,13 @@
 -- Wolf: Wolf's Den (its own addon, WolfDen - Wolf Beta's companion on CurseForge, updated once a day): the daily
 -- prices of every US auction house and every crafting recipe. (This file was a spare in the file list.)
 --  * the recipes: Wolf's own when it carries them (the full Wolf does), else the Den's (Wolf Beta leaves its own out)
---  * the prices: the Den's daily file or Wolf's own (the hourly one the full Wolf gets): whichever was built later.
+--  * the prices: the Den's file or Wolf's own (the hourly one the full Wolf gets): whichever was built later.
 --    Chosen once, here; the other is let go so it doesn't sit in memory.
+--  * (Update 150, Jay: "make Curseforge 1:1 with the friends addon" / "AH support from any realm") the Den carries
+--    every region, and each region's houses in a piece per realm type (loaded by the Den, or by Sources/Feed.lua):
+--    the newer file is the base, and the other's regions and houses it lacks (or has older) go into it, so the
+--    companion's hourly houses and the Den's every-realm pieces both count. Houses this character can't use are
+--    let go after login as ever (Sources/Feed.lua, Prune).
 local _, FT = ...
 
 -- the recipe file's tables (Data/Recipes.lua: the recipes, the enchants, the recipe items)
@@ -25,17 +30,43 @@ local function Take()
         if FT[name] ~= den[name] then den[name] = nil end
     end
     local daily = den.FEED
+    local mine = FT.FEED
+    -- (the hourly file's own region, when it has one: where a client whose region Wolf can't tell is)
+    if Usable(mine) and mine.home == nil then
+        local only, n = nil, 0
+        for rid in pairs(mine.regions) do only, n = rid, n + 1 end
+        if n == 1 then mine.home = only end
+    end
     if Usable(daily) then
-        local mine = FT.FEED
+        local base, other = mine, daily
         if not Usable(mine) or (tonumber(daily.built) or 0) > (tonumber(mine.built) or 0) then
-            if type(mine) == "table" then
-                for _, k in ipairs(KEEP) do
-                    if daily[k] == nil then daily[k] = mine[k] end
-                end
-            end
-            FT.FEED = daily
+            base, other = daily, mine
             FT.denPrices = true
         end
+        if Usable(other) then
+            for _, k in ipairs(KEEP) do
+                if base[k] == nil then base[k] = other[k] end
+            end
+            if base.home == nil then base.home = other.home end
+            for rid, ro in pairs(other.regions) do
+                local rb = base.regions[rid]
+                if type(ro) == "table" then
+                    if type(rb) ~= "table" then
+                        base.regions[rid] = ro
+                    else
+                        if rb.pieces == nil then rb.pieces = ro.pieces end
+                        if type(rb.houses) ~= "table" then rb.houses = {} end
+                        for hid, h in pairs(type(ro.houses) == "table" and ro.houses or {}) do
+                            local cur = rb.houses[hid]
+                            if type(h) == "table" and (type(cur) ~= "table" or (tonumber(cur.t) or 0) < (tonumber(h.t) or 0)) then
+                                rb.houses[hid] = h
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        FT.FEED = base
     end
     den.FEED = nil
     return true

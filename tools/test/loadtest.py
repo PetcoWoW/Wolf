@@ -31,6 +31,8 @@ datatoc = [] if os.environ.get('WOLF_NODATA') or not os.path.exists(os.path.join
 # as the OptionalDeps line has it (without it, as before: no Den)
 dendir = os.path.join(os.environ['WOLF_DEN'], 'WolfDen') if os.environ.get('WOLF_DEN') else None
 dentoc = [l.strip().replace('\\', '/') for l in open(os.path.join(dendir, 'WolfDen.toc')) if l.strip() and not l.startswith('#')] if dendir else []
+# (Update 150) the Den's piece loader, for the "every region" step (it runs it as the Den would)
+lua.globals().DEN_LOAD_SRC = open(os.path.join(root, 'WolfDen', 'Load.lua'), encoding='utf-8').read()
 def load_all(db_lua=None):
     if db_lua: lua.execute(db_lua)
     if datatoc: lua.execute('WolfData = nil')
@@ -271,6 +273,124 @@ step("wolfs den", function()
   end)
   FT.FEED, FT.RECIPE_DB, FT.denPrices = feed, recipes, den0
   WolfDen = nil
+  if not ok then error(err, 0) end
+end)
+-- (Update 150, Jay: "make Curseforge 1:1 with the friends addon" / "AH support from any realm") the Den carries every
+-- region, each realm type's houses in a load-on-demand piece: merged house by house with the hourly file; the client's
+-- own region picked (never another region's prices as if they were its own); the piece of this realm loaded by the Den
+-- or by Wolf; a realm that doesn't tell its type learns it from other Wolfs on the server
+step("every region", function()
+  if mock.reloaded then return end
+  local F = FT.Feed
+  local keep = { feed = FT.FEED, den = FT.denPrices, region = GetCurrentRegion, regionName = GetCurrentRegionName,
+    realm = GetRealmName, realmID = GetRealmID, guid = UnitGUID, load = C_AddOns.LoadAddOn, loaded = C_AddOns.IsAddOnLoaded,
+    pick = FT.S.realmType, learned = FT.db.realmRuleset, atr = AUCTIONATOR_PRICE_DATABASE }
+  local real = keep.feed and keep.feed.regions and keep.feed.regions[1] and keep.feed.regions[1].houses
+  local h110 = real and (real[110] or real[114])
+  local ok, err = pcall(function()
+    assert(h110 and h110.data, "the test feed has a house to use")
+    -- 1. merged house by house: the newer file's base, the other's regions and houses it lacks or has older
+    local mine = { built = 3000, regions = { [1] = { name = "us", houses = { [110] = { t = 3000 }, [114] = { t = 1 } } } }, intel = { x = 1 } }
+    local daily = { built = 2000, daily = true, release = "0.150", regions = {
+      [1] = { name = "us", pieces = { pvp = "WolfDen_US_PvP" }, houses = { [110] = { t = 2000 }, [113] = { t = 2000 }, [114] = { t = 2000 } } },
+      [3] = { name = "eu", pieces = { pvp = "WolfDen_EU_PvP" }, houses = {} } } }
+    FT.FEED, FT.denPrices = mine, nil
+    WolfDen = { FEED = daily }
+    FT.TakeDen()
+    assert(FT.FEED == mine and not FT.denPrices, "the newer hourly file is the base")
+    local us = FT.FEED.regions[1]
+    assert(us.houses[110].t == 3000, "its newer house stays")
+    assert(us.houses[113] and us.houses[113].t == 2000, "the Den's house it lacked comes in")
+    assert(us.houses[114].t == 2000, "an older house of its own gives way to the Den's newer one")
+    assert(us.pieces and us.pieces.pvp == "WolfDen_US_PvP", "the Den's pieces are known")
+    assert(FT.FEED.regions[3] and FT.FEED.home == 1, "the Den's other regions too; the hourly file's region is home")
+    assert(FT.FEED.release == "0.150" and FT.FEED.intel.x == 1, "what one of them carries is kept")
+    -- 2. the client's region: its own, never another region's prices as if they were its own
+    FT.FEED = { built = 1, regions = { [1] = { houses = {} }, [3] = { houses = {} } } }
+    GetCurrentRegion = function() return 3 end
+    FT.Fire("FT_SOURCES_CHANGED")
+    assert(F.RegionID() == 3, "EU: the EU prices")
+    GetCurrentRegion, GetCurrentRegionName = function() return 72 end, function() return "EU" end
+    FT.Fire("FT_SOURCES_CHANGED")
+    assert(F.RegionID() == 3, "an id the game made up: its region's name")
+    GetCurrentRegionName = nil
+    GetRealmName = function() return "CAMWOW EU5 Realm 8 PvP" end
+    FT.Fire("FT_SOURCES_CHANGED")
+    assert(F.RegionID() == 3, "no region name: the realm's name tells it")
+    GetRealmName, GetCurrentRegion = keep.realm, function() return 3 end
+    FT.FEED = { built = 1, regions = { [1] = { houses = { [110] = h110 } } } }
+    FT.Fire("FT_SOURCES_CHANGED")
+    assert(F.RegionID() == nil and F.House() == nil, "an EU client with US prices only: none (was: the US ones)")
+    assert(F.WhyOff() and F.WhyOff():find("another region", 1, true), "and it says why: " .. tostring(F.WhyOff()))
+    GetCurrentRegion = keep.region
+    -- 3. this realm's piece: the Den loads it when the realm tells its type (PvP, by its id), Wolf's feed takes it
+    local asked = {}
+    C_AddOns.LoadAddOn = function(name)
+      asked[#asked + 1] = name
+      WolfDen.PIECE = { region = 1, ruleset = "pvp", built = 5, houses = { [110] = h110, [113] = { t = 1, data = "" }, [116] = { t = 1, data = "" } } }
+      return true
+    end
+    C_AddOns.IsAddOnLoaded = function(name) for _, n in ipairs(asked) do if n == name then return true end end return false end
+    WolfDen = { FEED = { built = 9e9, daily = true, regions = { [1] = { pieces = { pvp = "WolfDen_US_PvP", normal = "WolfDen_US_Normal" }, houses = {} } } } }
+    assert(loadstring(DEN_LOAD_SRC, "WolfDen/Load.lua"))()
+    assert(#asked == 1 and asked[1] == "WolfDen_US_PvP", "the Den loads only this realm's piece: " .. table.concat(asked, ","))
+    assert(WolfDen.FEED.regions[1].houses[110] == h110 and WolfDen.PIECE == nil, "its houses are in the Den's prices")
+    FT.FEED = nil
+    FT.TakeDen()
+    FT.Fire("FT_SOURCES_CHANGED")
+    local h = F.House()
+    assert(h and h.count > 0, "Wolf reads this realm's house from the piece")
+    -- 4. the piece Wolf loads itself: the Den couldn't tell the realm type, Wolf knows it (Settings)
+    asked = {}
+    GetRealmID = function() return 77777 end
+    UnitGUID = function(u) if u == "player" then return "Player-77777-0ABC" end return keep.guid(u) end
+    WolfDen = { FEED = { built = 9e9, daily = true, regions = { [1] = { pieces = { pvp = "WolfDen_US_PvP" }, houses = {} } } } }
+    assert(loadstring(DEN_LOAD_SRC, "WolfDen/Load.lua"))()
+    assert(#asked == 0, "a realm that doesn't tell its type: the Den loads nothing")
+    FT.FEED = nil
+    FT.TakeDen()
+    FT.S.realmType = "pvp"
+    FT.Fire("FT_SETTINGS_CHANGED")
+    h = F.House()
+    assert(#asked == 1 and asked[1] == "WolfDen_US_PvP", "Wolf loads the piece once it knows: " .. table.concat(asked, ","))
+    assert(h and h.count > 0 or (F.House() and F.House().count > 0), "and reads it")
+    -- the next login: the Den loads it itself, when its saved data loads (before Wolf), from what Wolf told it
+    assert(type(WolfDenDB) == "table" and WolfDenDB.realms[GetRealmName()] == "pvp", "Wolf told the Den this realm's type")
+    asked = {}
+    WolfDen = { FEED = { built = 9e9, daily = true, regions = { [1] = { pieces = { pvp = "WolfDen_US_PvP" }, houses = {} } } } }
+    assert(loadstring(DEN_LOAD_SRC, "WolfDen/Load.lua"))()
+    assert(#asked == 0, "not before its saved data")
+    mock.fire("ADDON_LOADED", "WolfDen")
+    assert(#asked == 1 and WolfDen.FEED.regions[1].houses[110] == h110, "the Den loads it as its saved data loads")
+    -- 5. learned from other Wolfs: one that read it off its realm, or two that agree
+    FT.S.realmType = "auto"
+    FT.db.realmRuleset = nil
+    AUCTIONATOR_PRICE_DATABASE = nil
+    FT.FEED = { built = 1, regions = { [1] = { houses = {} } } }
+    FT.Fire("FT_SETTINGS_CHANGED")
+    assert(F.Ruleset() == nil, "this realm doesn't tell its type")
+    FT.Net.OnKind("Ann-Realm", "normal", "setting")
+    assert(F.Ruleset() == nil, "one Wolf's pick isn't enough")
+    FT.Net.OnKind("Bob-Realm", "normal", "learned")
+    local rs, how = F.Ruleset()
+    assert(rs == "normal" and how == "learned", "two that agree: " .. tostring(rs) .. " " .. tostring(how))
+    FT.db.realmRuleset = nil
+    FT.Fire("FT_SETTINGS_CHANGED")
+    FT.Net.OnKind("Cat-Realm", "roleplay", "id")
+    assert(F.Ruleset() == "roleplay", "one that read it off its realm's id")
+    FT.Net.OnKind("Dan-Realm", "pvp", "id")
+    assert(F.Ruleset() == "roleplay", "known: not changed by what others say")
+    FT.S.realmType = "pvp"
+    FT.Fire("FT_SETTINGS_CHANGED")
+    assert(F.Ruleset() == "pvp", "Settings still wins")
+  end)
+  FT.FEED, FT.denPrices = keep.feed, keep.den
+  GetCurrentRegion, GetCurrentRegionName, GetRealmName, GetRealmID, UnitGUID = keep.region, keep.regionName, keep.realm, keep.realmID, keep.guid
+  C_AddOns.LoadAddOn, C_AddOns.IsAddOnLoaded = keep.load, keep.loaded
+  FT.S.realmType, FT.db.realmRuleset, AUCTIONATOR_PRICE_DATABASE = keep.pick, keep.learned, keep.atr
+  WolfDen, WolfDenDB = nil, nil
+  FT.Fire("FT_SETTINGS_CHANGED")
+  FT.Fire("FT_SOURCES_CHANGED")
   if not ok then error(err, 0) end
 end)
 -- (Update 109, the Trust update) Today in three parts, and Wolf's record: every call it showed, graded three days on
