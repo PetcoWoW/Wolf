@@ -360,7 +360,9 @@ step("every region", function()
     WolfDen = { FEED = { built = 9e9, daily = true, regions = { [1] = { pieces = { pvp = "WolfDen_US_PvP" }, houses = {} } } } }
     assert(loadstring(DEN_LOAD_SRC, "WolfDen/Load.lua"))()
     assert(#asked == 0, "not before its saved data")
-    mock.fire("ADDON_LOADED", "WolfDen")
+    -- (to the Den's frame alone: in the game its saved data loads before Wolf's files, so nothing of Wolf's hears it)
+    local denFrame = mock.frames[#mock.frames]
+    denFrame.__scripts.OnEvent(denFrame, "ADDON_LOADED", "WolfDen")
     assert(#asked == 1 and WolfDen.FEED.regions[1].houses[110] == h110, "the Den loads it as its saved data loads")
     -- 5. learned from other Wolfs: one that read it off its realm, or two that agree
     FT.S.realmType = "auto"
