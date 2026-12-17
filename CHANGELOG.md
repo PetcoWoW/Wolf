@@ -26,7 +26,7 @@
   a piece per realm type with every house as the hourly file has it"); new: every region, the load test's "every
   region" step.
 - Archived: tools/archive/update-150 (Data/Extra1.lua, Sources/Feed.lua, Sources/Net.lua, WolfDen/WolfDen.toc,
-  tools/den/pack.sh, tools/curseforge/den-description.md).
+  tools/den/pack.sh, tools/curseforge/den-description.md, WolfDen/Prices.lua).
 
 ## Update 149 - Today's opened news story fits; the cost to craft in tooltips
 
