@@ -1,4 +1,4 @@
-# Wolf's rules: who gets which prices
+# Wolf's rules: who gets which prices, and how often
 
 Every rule in Wolf and its price robot that decides which player gets which prices. Each one in Wolf's code carries a
 `RULE R<n>` tag at the line that does it; `tools/test/rules.py` fails when a tag has no row here, or a row in Wolf's
@@ -6,18 +6,16 @@ code has no tag (robot rows live in PetcoWoW/WolfRobot and are checked there by 
 ("one Wolf", "CurseForge 1:1", "US only"), that update's changelog says which rows it touched and that the rest still
 hold.
 
-| Rule | What it does | Where | Set | Why | Verdict |
-| --- | --- | --- | --- | --- | --- |
-| R1 | The hourly file's prices travel the channel like a scan, so a friend online keeps every Wolf on the server current | Sources/Share.lua | Update 150 (was the opposite since Update 109) | Jay: "make Curseforge 1:1 with the friends addon". Update 109 kept them off so link people benefited most; that reason ended with Update 122 | Keep |
-| R2 | A CurseForge Wolf asked for other players' scans 3 hours late | Sources/Share.lua | Update 109, removed in 150 | CurseForge was the slower Wolf; no Wolf asked that way since Update 122 | Removed |
-| R3 | The Den holds every US house as the hourly file has it (28 days, sales, hour by hour), an index plus a piece per realm type | robot: tools/feed/build.mjs | Update 150 (was 14 days, no sales or hour by hour, since Update 122) | CurseForge 1:1; only the player's own piece loads | Keep |
-| R4 | A Wolf reads its own region's prices, by the game's region, its name or the realm's name; never another region's | Sources/Feed.lua | Update 150 (was "the only region in the file") | An EU player got US prices as if they were theirs | Keep |
-| R5 | The hourly file ships PvP Alliance and Normal Horde only | robot: FEED_HOUSES | v0.68 | Jay's friends' houses; each house is about 5 MB in game | Keep |
-| R6 | The companion puts the Den in once and never updates it | companion/src/AddonUpdate.cs | Update 132 (companion 1.5) | Friends without CurseForge still get recipes; R12 keeps its old prices out | Keep |
-| R7 | A price 3x off what's known waits for a second Wolf to agree | Sources/Net.lua | v0.42 | One bad scan can't fool everyone | Keep |
-| R8 | A newer hourly read is taken once two Wolfs say the same one | Sources/Net.lua | Update 145 | Trust | Keep |
-| R9 | Prices seen at the auction house go out every 5 minutes | Sources/Net.lua | Update 146 | Stutters on a busy channel | Keep |
-| R10 | Sharing stays within one server and side | Sources/Net.lua | Update 132 | Each side has its own auction house | Keep |
-| R11 | Nothing from Blizzard's API is kept over 28 days | robot: tools/feed/build.mjs | Dec 6 | Blizzard's API terms | Keep |
-| R12 | A Den house over a day and a half old stays out of the hourly file's prices | Data/Extra1.lua | Update 150 | The companion's Den is never updated (R6); a friend shouldn't see weeks-old prices | Keep |
-| R13 | The robot follows the Americas only | robot: FEED_REGIONS | Update 150 | Jay: "Just keep it US only" | Keep |
+Update 151 trimmed 13 rules to 8: rules that said the same thing twice became one, and the removed one (CurseForge
+asking 3 hours late) left the table. The old numbers are in "Was".
+
+| Rule | What it does | Where | Set | Why | Was | Verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| R1 | Every hour, new prices: two clocks (the doorbell every 15 minutes, GitHub's own schedule) wake the robot whenever Blizzard has a new read, and every Wolf gets it by the companion, the Den or the channel | robot: .github/workflows/feed.yml | Update 151 (hourly since v0.68) | Jay: "we need to consistently be giving Wolf data every hour" | new | Keep |
+| R2 | US only, every realm type: the robot follows the Americas; the hourly file ships PvP Alliance and Normal Horde, the Den every US house in full (28 days, sales, hour by hour, a piece per realm type) | robot: tools/feed/build.mjs | Update 150 | Jay: "Just keep it US only"; CurseForge 1:1 with the friends' Wolf; each house is about 5 MB in game, so only the player's piece loads | R3, R5, R13 | Keep |
+| R3 | A Wolf reads its own region's prices (by the game's region, its name or the realm's name), never another region's | Sources/Feed.lua | Update 150 | An EU player got US prices as if they were theirs | R4 | Keep |
+| R4 | Freshest wins: the Den, the hourly file and the channel merge house by house, and a Den house over a day and a half old stays out | Data/Extra1.lua | Update 150 | The companion puts the Den in once and never updates it; nobody should see weeks-old prices | R6, R12 | Keep |
+| R5 | The hourly file's prices travel the channel like a scan, so one friend online keeps every Wolf on the server current | Sources/Share.lua | Update 150 (the opposite since Update 109) | Jay: "make Curseforge 1:1 with the friends addon" | R1 | Keep |
+| R6 | One Wolf can't move prices alone: a price 3x off what's known, or a newer hourly read, waits for a second Wolf to agree | Sources/Net.lua | v0.42, Update 145 | One bad scan or one bad file can't fool everyone | R7, R8 | Keep |
+| R7 | The channel stays within one server and side, and prices seen at the auction house go out at most every 5 minutes | Sources/Net.lua | Update 132, Update 146 | Each side has its own auction house; a busy channel stuttered | R9, R10 | Keep |
+| R8 | Blizzard's terms, kept in one place: today nothing from Blizzard's API is kept over 28 days. When the terms change, this row and that one setting change, nothing else | robot: tools/feed/build.mjs | Dec 6 | Blizzard's API terms change over time | R11 | Keep |

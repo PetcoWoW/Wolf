@@ -569,7 +569,7 @@ end
 ---------------------------------------------------------------------------
 -- our prices to give: our own scans, received ones and (Update 150, RULES.md R1) the hourly file's. fn(id, price,
 -- listed, seen) for each seen in the window up to our newest
--- RULE R1: the hourly file's prices travel like a scan
+-- RULE R5: the hourly file's prices travel like a scan
 local function EachOfOurs(newest, fn)
     FT.Hist.EachSince(newest - WINDOW, fn)
 end

@@ -73,7 +73,7 @@ end
 -- its region name, or the region in the realm's name ("CAMWOW EU5 Realm 8 PvP"). Was: the only region in the
 -- feed when the id wasn't one it knew - an EU player got the US prices as if they were theirs.
 local REGION_IDS = { US = 1, NA = 1, KR = 2, EU = 3, TW = 4 }
--- RULE R4: the client's own region, never another region's prices
+-- RULE R3: the client's own region, never another region's prices
 local function RegionID()
     local regs = FT.FEED.regions
     local id = GetCurrentRegion and GetCurrentRegion()

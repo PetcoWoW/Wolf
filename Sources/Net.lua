@@ -89,7 +89,7 @@ function N.ChanID()
     if chan.id and LiveID(chan.name) ~= chan.id then chan.id = nil end
     return chan.id
 end
--- RULE R10: the channel is one server and side
+-- RULE R7: the channel is one server and side
 function N.JoinChannel()
     if not RealmOn() or chan.failed or chan.id then return end
     if not filtered and ChatFrame_AddMessageEventFilter then
@@ -210,7 +210,7 @@ function N.Queued() return #queue end
 -- The junk guard
 ---------------------------------------------------------------------------
 -- "take": use it now; "hold": far off, waiting for a second user; "drop"
--- RULE R7: a price 3x off what we know waits for a second Wolf
+-- RULE R6: a price 3x off what we know waits for a second Wolf
 local function Guard(id, p, from, t)
     local own = FT.Price(id)
     local s = FT.An and FT.An.Stats(id)
@@ -318,7 +318,7 @@ function N.Seen(id, p, t, source)
     if not seen[id] then seenN = seenN + 1 end
     seen[id] = { p = p, t = t or time() }
 end
--- RULE R9: prices seen at the auction house go out every 5 minutes
+-- RULE R7: prices seen at the auction house go out every 5 minutes
 function N.SendSeen()
     if seenN == 0 or not On() or #Channels() == 0 then return 0 end
     local sent = SentDB()
@@ -725,7 +725,7 @@ local function Use(t, sig, payload, from)
 end
 N.UseRead = Use
 
--- RULE R8: a newer hourly read is taken once two Wolfs say the same one
+-- RULE R6: a newer hourly read is taken once two Wolfs say the same one
 local function Agreed(key)
     local h = rHeard[key]
     return h and h.n >= R_AGREE
