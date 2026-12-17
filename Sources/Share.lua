@@ -32,9 +32,15 @@
 -- (Update 109, Jay: "the people with the link can benefit the most ... if they do scan we get updated prices") the
 -- network: one switch, Settings "Share prices" (on). Beyond the guild and group, Wolf users met anywhere are asked
 -- too, by hidden whisper, and they pass each other the names of the Wolf users they know ("H": proto, house, names),
--- so every scan on a server reaches the others. Only first-hand scans travel, never the price feed (EachOfOurs).
+-- so every scan on a server reaches the others. (Until Update 150 only first-hand scans travelled, never the price
+-- feed: RULES.md R1, lifted.)
 -- (Update 109-122 the CurseForge build took others' scans 3 hours late; an ask from one of those still says up to
 -- when, "Q" field 7, and gets prices up to then.)
+--
+-- (Update 150, Jay: "make Curseforge 1:1 with the friends addon"; RULES.md R1, lifted) the hourly file is shared
+-- too: it's a whole-market snapshot with Blizzard's own time on it, so a Wolf that read a newer one (a friend with
+-- the companion, or anyone who loaded a newer Den) offers it like a scan, and the "B"/"C" begin says which it is
+-- (field 7: "h" Blizzard's hourly prices, "s" a player's scan). The 3-hours-late ask of Update 109 is gone.
 --
 -- (Update 123, Jay: "make sure when people do scan, it goes to every single Wolf user") a scan, told: when your full
 -- scan is done, "A" (proto, house, the scan's time, how many items) goes to the guild, the group and by hidden
@@ -549,24 +555,25 @@ end
 ---------------------------------------------------------------------------
 -- Giving
 ---------------------------------------------------------------------------
--- our prices to give: of our own scans and received ones, never the price feed's (Dec 6). fn(id, price, listed,
--- seen) for each seen in the window up to our newest scan
-local function EachOfOurs(newest, fn, upTo)
-    FT.Hist.EachSince(newest - WINDOW, function(id, p, q, t)
-        if upTo and t > upTo then return end
-        local latest = FT.Hist.Latest(id)
-        if latest and latest.source == "feed" and latest.t == t then return end
-        fn(id, p, q, t)
-    end)
+-- our prices to give: our own scans, received ones and (Update 150, RULES.md R1) the hourly file's. fn(id, price,
+-- listed, seen) for each seen in the window up to our newest
+-- RULE R1: the hourly file's prices travel like a scan
+local function EachOfOurs(newest, fn)
+    FT.Hist.EachSince(newest - WINDOW, fn)
 end
+-- what our newest whole-market prices are: "h" Blizzard's hourly prices, "s" a scan (ours or received)
+local function Origin()
+    local meta = FT.R().meta
+    return (meta.lastFeed or 0) > math.max(meta.lastFull or 0, meta.lastPeer or 0) and "h" or "s"
+end
+X.Origin = Origin
 
-local cutFor = {} -- channel -> the newest an asker takes (the CurseForge build's ask)
-local function OnAsk(channel, sender, house, haveWire, flags, cutWire)
+local function OnAsk(channel, sender, house, haveWire, flags)
     if house ~= FT.houseKey then
         Log(Short(sender), "asks for another server or side:", house, "(ours:", tostring(FT.houseKey) .. ")")
         return
     end
-    local mine = FT.Hist.OwnMarketTime()
+    local mine = FT.Hist.MarketTime()
     -- nothing to give: said in debug, and to the asker when Exchange was pressed
     local function No(why)
         Log(Short(sender), "asks on", channel, "- ours:", FT.Ago(mine), "- not offered:", why)
@@ -574,17 +581,12 @@ local function OnAsk(channel, sender, house, haveWire, flags, cutWire)
         Soon(function() Say(channel, "N", PROTO, FT.houseKey, sender, why, mine > 0 and Enc(ToWire(mine)) or "0") end)
     end
     if not X.On() then return No("off") end
-    -- (Update 109) an ask that takes nothing newer than a time: our prices up to then
-    local cut = cutWire and cutWire ~= "" and Dec(cutWire)
-    cut = cut and FromWire(cut)
-    if cut and mine > cut then mine = cut end
-    cutFor[channel] = cut or nil
     local sentLately = sentTo[channel] and time() - sentTo[channel] < STREAM_GAP
     if out or offer or Fighting() or sentLately then return No("busy") end
     if not Fresh(mine) then return No("old") end
     if mine < FromWire(Dec(haveWire) or 0) + NEWER_BY then return No("same") end
     local n = 0
-    EachOfOurs(mine, function() n = n + 1 end, cut)
+    EachOfOurs(mine, function() n = n + 1 end)
     if n == 0 then return No("old") end
     Log(Short(sender), "asks on", channel, "- offering", n, "prices of", FT.Ago(mine))
     offer = { channel = channel, t = mine, count = math.min(n, MAX_ITEMS) }
@@ -664,23 +666,21 @@ end
 -- our last scan to a channel, on as many lanes as the asker takes, compact when it reads that
 local function SendScan(channel, lanes, dense)
     lanes = math.max(1, math.min(LANES, lanes or 1))
-    local mine = FT.Hist.OwnMarketTime()
-    local cut = cutFor[channel]
-    if cut and mine > cut then mine = cut end
+    local mine = FT.Hist.MarketTime()
     if not Fresh(mine) then return end
     local list = {}
     EachOfOurs(mine, function(id, p, q, t)
         if p and p > 0 and p < MAX_PRICE then
             list[#list + 1] = { id, math.floor(p + 0.5), math.floor(q or 0), math.max(0, math.floor((mine - t) / 60)) }
         end
-    end, cut)
+    end)
     if #list == 0 then return end
     -- the listings worth most first: a transfer cut short still has what matters most
     local function Worth(x) return x[2] * math.max(1, x[3]) end
     table.sort(list, function(a, b) return Worth(a) > Worth(b) end)
     for i = #list, MAX_ITEMS + 1, -1 do list[i] = nil end
     sentTo[channel] = time()
-    local ok, code = Say(channel, dense and "C" or "B", PROTO, FT.houseKey, Enc(ToWire(mine)), Enc(#list), tostring(lanes))
+    local ok, code = Say(channel, dense and "C" or "B", PROTO, FT.houseKey, Enc(ToWire(mine)), Enc(#list), tostring(lanes), Origin())
     Log("sending", #list, "prices on", channel, "-", lanes, "lanes", dense and "compact" or "",
         ok and "" or ("- not sent: " .. tostring(code)))
     if not ok then return end
@@ -725,7 +725,7 @@ local function OnNo(channel, sender, house, asker, why, tWire)
     ask.replies[Short(sender)] = { why = why, t = w > 0 and FromWire(w) or 0 }
 end
 
-local function OnBegin(channel, sender, house, tWire, countText, dense)
+local function OnBegin(channel, sender, house, tWire, countText, dense, origin)
     if house ~= FT.houseKey or ins[sender] then return end
     if Scanning() then
         Log(Short(sender), "begins - not taken: our own scan runs")
@@ -749,7 +749,7 @@ local function OnBegin(channel, sender, house, tWire, countText, dense)
     local from = Short(sender)
     Log("receiving", count, "prices from", from, "-", FT.Ago(t))
     ins[sender] = { t = t, count = count, got = 0, taken = 0, value = 0, lastAt = GetTime(), shownAt = GetTime(),
-        from = from, dense = dense }
+        from = from, dense = dense, hourly = origin == "h", manual = manual }
     if manual then FT.Tell(L["Receiving prices from %s (their scan: %s)..."]:format(from, FT.Ago(t))) end
 end
 
@@ -834,8 +834,13 @@ local function Finish(sender, ended)
             FT.Hist.LogScan({ t = st.t, items = st.got, value = st.value, source = "peer", summary = true })
         end
     end
-    FT.Print(L["Received %s prices from %s (their scan: %s)."]:format(FT.Num(st.taken), st.from, FT.Ago(st.t)))
-    FT.PricesCameFrom("scan", st.from, st.taken, st.t)
+    -- (Update 150) said in chat only when asked for (Exchange pressed): the hourly prices now come every hour, quietly;
+    -- Today's line says where they came from
+    if st.manual then
+        FT.Print((st.hourly and L["Received %s Blizzard prices from %s (%s)."] or L["Received %s prices from %s (their scan: %s)."])
+            :format(FT.Num(st.taken), st.from, FT.Ago(st.t)))
+    end
+    FT.PricesCameFrom(st.hourly and "hourly" or "scan", st.from, st.taken, st.t)
     FT.Fire("FT_SCAN_DONE", "peer")
     -- (Update 123) passed on: the Wolf users we know hear of it from us too
     if ended or st.got >= st.count * 0.9 then C_Timer.After(2 + math.random() * 3, function() X.Announce(st.t, st.got) end) end
@@ -948,14 +953,14 @@ end
 ---------------------------------------------------------------------------
 -- the kinds that carry proto first, and what each does with the fields after it
 local ASKED = {
-    Q = function(channel, sender, f) OnAsk(channel, sender, f[3], f[4], f[5], f[7]) end,
+    Q = function(channel, sender, f) OnAsk(channel, sender, f[3], f[4], f[5]) end,
     H = function(channel, sender, f) X.OnNames(sender, f[3], f[4]) end,
     A = function(channel, sender, f) X.OnAnnounce(channel, sender, f[3], f[4], f[5]) end,
     O = function(channel, sender, f) OnOffer(channel, sender, f[3], f[4], f[5]) end,
     N = function(channel, sender, f) OnNo(channel, sender, f[3], f[4], f[5], f[6]) end,
     P = function(channel, _, f) OnPick(channel, f[3], f[5], f[6]) end,
-    B = function(channel, sender, f) OnBegin(channel, sender, f[3], f[4], f[5], false) end,
-    C = function(channel, sender, f) OnBegin(channel, sender, f[3], f[4], f[5], true) end,
+    B = function(channel, sender, f) OnBegin(channel, sender, f[3], f[4], f[5], false, f[7]) end,
+    C = function(channel, sender, f) OnBegin(channel, sender, f[3], f[4], f[5], true, f[7]) end,
 }
 -- the transfer's own: no proto
 local STREAM = {
@@ -1113,14 +1118,21 @@ end
 ---------------------------------------------------------------------------
 -- By itself: prices older than an hour, at most once an hour
 ---------------------------------------------------------------------------
-local function AskByItself()
+-- soon: (Update 150) another Wolf has a newer hourly read, so a newer hourly file: asked for at once (at most every
+-- SOON_EVERY), not at the next hour
+local SOON_EVERY = 600
+local function AskByItself(soon)
     if not X.On() or X.noAuto or FT.S.shareAsk == false or ask or out or Receiving() or Fighting() or Scanning() then return end
     local now = time()
-    if now - FT.Hist.MarketTime() < AUTO_EVERY or now - lastAuto < AUTO_EVERY then return end
+    if soon then
+        if now - lastAuto < SOON_EVERY then return end
+    elseif now - FT.Hist.MarketTime() < AUTO_EVERY or now - lastAuto < AUTO_EVERY then return end
     if #Broadcasts() == 0 and not next(Peers()) then return end
     lastAuto = now
     X.Ask(false)
 end
+
+function X.AskSoon() AskByItself(true) end
 
 -- our own scan of the whole market done: what's coming in that isn't fresher stops, and asking by itself ends -
 -- the prices just read are the freshest there are
@@ -1166,7 +1178,7 @@ FT.On("FT_READY", function()
     ReadRoster()
     local addFilter = ChatFrame_AddMessageEventFilter or (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter)
     if addFilter then pcall(addFilter, "CHAT_MSG_SYSTEM", HideNotFound) end
-    C_Timer.After(40, AskByItself)
-    FT.Ticker(60, AskByItself)
+    C_Timer.After(40, function() AskByItself() end)
+    FT.Ticker(60, function() AskByItself() end)
     FT.Ticker(5, EndSilent)
 end)

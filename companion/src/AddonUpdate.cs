@@ -228,6 +228,7 @@ namespace WolfPrices
         // (companion 1.5, Update 132, Jay: "can the Den be pushed to everyone with the next companion update, for my
         // people that don't use CurseForge?") Wolf's Den, put in beside Wolf when it isn't there yet. One that is there
         // is CurseForge's (its hourly prices): never written over
+        // RULE R6: the companion puts the Den in once, never updates it
         static void DenIfMissing(Found f, string den)
         {
             if (!Directory.Exists(den)) return;

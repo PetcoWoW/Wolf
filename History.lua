@@ -983,7 +983,8 @@ function H.MarketTime()
     local meta = FT.R().meta
     return math.max(meta.lastFull or 0, meta.lastPeer or 0, meta.lastFeed or 0)
 end
--- without the feed: what Wolf may pass on to other players (Blizzard's prices never go out)
+-- without the feed: our own and received scans (Share.lua announces a full scan of ours by it; since Update 150
+-- the hourly file's prices are shared too, by H.MarketTime)
 function H.OwnMarketTime()
     local meta = FT.R().meta
     local full, peer = meta.lastFull or 0, meta.lastPeer or 0

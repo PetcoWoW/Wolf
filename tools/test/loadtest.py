@@ -6402,6 +6402,10 @@ step("price exchange: the wire", function()
   end
   H.OwnMarketTime = function() return own end
   H.MarketTime = function() return market end
+  -- (Update 150) our newest is our own scan, not the hourly file: the transfers say "s"
+  local meta = FT.R().meta
+  keep.metaFull, keep.metaPeer, keep.metaFeed = meta.lastFull, meta.lastPeer, meta.lastFeed
+  meta.lastFull, meta.lastPeer, meta.lastFeed = own, 0, 0
   H.EachSince = function(_, fn) for _, x in ipairs(items) do fn(x.id, x.p, x.q, x.t) end end
   H.Latest = function() return { source = "scan" } end
   local seen = {}
@@ -6513,6 +6517,9 @@ step("price exchange: the wire", function()
     Took("by whisper")
     GetNumGroupMembers, UnitExists, UnitName, GetNumGuildMembers, GetGuildRosterInfo = keepW.n, keepW.exists, keepW.name, keepW.gn, keepW.roster
     -- 7. picked in a fight: still here now and then, the rest after it
+    -- (Update 150: offers go by the newest market prices of any source, which is never older than our own scan -
+    -- the receiving parts above set it back to take theirs)
+    market = own
     W("-- sending through a fight")
     Hear("WOLFBBD", "WHISPER", "Mo-Doomhowl", "Q", "1", house, E(mock.now - 7200), "-", "2")
     mock.run(3, 0.25)
@@ -6540,6 +6547,7 @@ step("price exchange: the wire", function()
   FT.S.shareSend, FT.S.shareAuto, FT.db.shareOldFormat, FT.Fire = keep.sendOn, keep.auto, keep.old, keep.fire
   FT.Side().peers, FT.Share.SendNames, FT.Share.Announce = keep.peers, keep.names, keep.announce
   FT.Share.noAuto, FT.PUBLIC = keep.noAuto, keep.public
+  meta.lastFull, meta.lastPeer, meta.lastFeed = keep.metaFull, keep.metaPeer, keep.metaFeed
   local peers = FT.Side().peers or {}
   for _, n in ipairs({ "Alice", "Bob", "Carol", "Dan", "Eve", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kim", "Lee", "Mo", "Ned" }) do
     peers[n] = nil
@@ -6547,6 +6555,116 @@ step("price exchange: the wire", function()
   if not ok then print("price exchange, so far:\n" .. table.concat(log, "\n")) end
   assert(ok, tostring(err))
   Golden("share_wire.txt", log, "price exchange")
+end)
+
+-- (Update 150, Jay: "make Curseforge 1:1 with the friends addon"; RULES.md R1) the hourly file's prices travel like a
+-- scan: a friend whose newest prices are only the hourly file's offers and sends them, marked "h"; a Wolf within 20
+-- minutes of them gets nothing; a CurseForge Wolf takes them quietly and Today says "Blizzard prices ... from <name>";
+-- an older Wolf's scan (no mark) still reads as a scan; a newer hourly read heard asks at once
+step("hourly prices on the channel", function()
+  if mock.reloaded then return end
+  local X, H = FT.Share, FT.Hist
+  mock.now = math.ceil(mock.now)
+  local house, E = tostring(FT.houseKey), H.Enc
+  local meta = FT.R().meta
+  local keep = {
+    send = C_ChatInfo.SendAddonMessage, guild = IsInGuild, group = IsInGroup, random = math.random,
+    own = H.OwnMarketTime, market = H.MarketTime, each = H.EachSince, latest = H.Latest, observe = H.Observe,
+    mark = H.MarkScan, has = H.HasScan, logScan = H.LogScan, price = FT.Price, print = FT.Print, tell = FT.Tell,
+    fire = FT.Fire, announce = X.Announce, names = X.SendNames, noAuto = X.noAuto, sendOn = FT.S.shareSend, askOn = FT.S.shareAsk,
+    full = meta.lastFull, peer = meta.lastPeer, feed = meta.lastFeed, news = FT.priceNews,
+  }
+  local sent, prints, seen = {}, {}, {}
+  C_ChatInfo.SendAddonMessage = function(prefix, text, kind)
+    sent[#sent + 1] = { prefix = prefix, text = text, kind = kind }
+    return true
+  end
+  IsInGuild = function() return true end
+  IsInGroup = function() return false end
+  math.random = function(a) return a or 0.5 end
+  FT.Print = function(t) prints[#prints + 1] = tostring(t) end
+  FT.Tell = function() end
+  FT.Price = function() return nil end
+  FT.Fire = function(event, ...)
+    if event == "FT_SCAN_DONE" or event == "FT_PRICES_CHANGED" then return end
+    return keep.fire(event, ...)
+  end
+  X.Announce, X.SendNames, FT.S.shareSend = function() end, function() end, true
+  H.MarkScan, H.HasScan, H.LogScan = function() end, function() return false end, function() end
+  H.Observe = function(id, p, q, _, t, source) seen[#seen + 1] = { id = id, p = p, source = source } end
+  local function Hear(prefix, sender, ...)
+    mock.fire("CHAT_MSG_ADDON", prefix, table.concat({ ... }, "\t"), "GUILD", sender)
+  end
+  local function Sent(kind, from)
+    local out = {}
+    for i = from or 1, #sent do
+      local f = { strsplit("\t", sent[i].text) }
+      if f[1] == kind then out[#out + 1] = f end
+    end
+    return out
+  end
+  local ok, err = pcall(function()
+    -- a friend: no scan of its own, the hourly file read 20 minutes ago (was: "nothing to give")
+    local feedT = mock.now - 1200
+    meta.lastFull, meta.lastPeer, meta.lastFeed = 0, 0, feedT
+    H.OwnMarketTime = function() return 0 end
+    local items = {}
+    for i = 1, 100 do items[i] = { id = 3000 + i * 11, p = 500 * i + 3 * i * i, q = 1 + i % 7, t = feedT } end
+    H.EachSince = function(_, fn) for _, x in ipairs(items) do fn(x.id, x.p, x.q, x.t) end end
+    H.Latest = function() return { source = "feed" } end
+    assert(H.MarketTime() == feedT and X.Origin() == "h", "our newest is the hourly file's")
+    Hear("WOLFBBD", "Cass-Doomhowl", "Q", "1", house, E(mock.now - 86400), "-", "3")
+    mock.run(3, 0.25)
+    assert(#Sent("O") == 1, "a CurseForge Wolf a day behind asks: the friend offers its hourly prices")
+    local from = #sent + 1
+    Hear("WOLFBBD", "Cass-Doomhowl", "P", "1", "Jay", E(feedT), "3", "2")
+    mock.run(15, 0.25)
+    local begin = Sent("C", from)[1]
+    assert(begin and begin[7] == "h", "the transfer says it's Blizzard's hourly prices: " .. tostring(begin and begin[7]))
+    local transfer = {}
+    for i = from, #sent do
+      local k = sent[i].text:sub(1, 1)
+      if k == "Z" or k == "E" then transfer[#transfer + 1] = sent[i] end
+    end
+    assert(#transfer >= 2, "it sends them")
+    -- a Wolf within 20 minutes of ours: nothing to send
+    from = #sent + 1
+    mock.run(400, 1)
+    Hear("WOLFBBD", "Dee-Doomhowl", "Q", "1", house, E(feedT - 600), "-", "3")
+    mock.run(3, 0.25)
+    assert(#Sent("O", from) == 0, "no transfer to a Wolf 10 minutes behind")
+    -- a CurseForge Wolf, a day behind, takes them: quietly, and Today knows where they came from
+    meta.lastFeed = mock.now - 86400
+    H.MarketTime = function() return mock.now - 86400 end
+    FT.priceNews = nil
+    Hear("WOLFBBD", "Fred-Doomhowl", "C", "1", house, E(feedT), E(100), "3", "h")
+    for _, m in ipairs(transfer) do Hear(m.prefix, "Fred-Doomhowl", strsplit("\t", m.text)) end
+    mock.run(1, 0.25)
+    assert(#seen == 100, "every price taken: " .. #seen)
+    assert(FT.priceNews and FT.priceNews.kind == "hourly" and FT.priceNews.who == "Fred", "Today: Blizzard prices from Fred")
+    assert(#prints == 0, "nothing said in chat: " .. table.concat(prints, " / "))
+    -- an older Wolf's scan (no mark): still a scan
+    seen, FT.priceNews = {}, nil
+    mock.run(120, 1)
+    Hear("WOLFBBD", "Gil-Doomhowl", "C", "1", house, E(feedT), E(100), "3", "v0.149")
+    for _, m in ipairs(transfer) do Hear(m.prefix, "Gil-Doomhowl", strsplit("\t", m.text)) end
+    mock.run(1, 0.25)
+    assert(#seen == 100 and FT.priceNews and FT.priceNews.kind == "scan", "an older Wolf's transfer reads as a scan")
+    -- a newer hourly read heard: asked for at once, not at the next hour
+    X.noAuto, FT.S.shareAsk = nil, true
+    from = #sent + 1
+    mock.run(700, 1)
+    X.AskSoon()
+    mock.run(1, 0.25)
+    assert(#Sent("Q", from) >= 1, "a newer read means a newer hourly file: asked at once")
+  end)
+  C_ChatInfo.SendAddonMessage, IsInGuild, IsInGroup, math.random = keep.send, keep.guild, keep.group, keep.random
+  H.OwnMarketTime, H.MarketTime, H.EachSince, H.Latest, H.Observe = keep.own, keep.market, keep.each, keep.latest, keep.observe
+  H.MarkScan, H.HasScan, H.LogScan, FT.Price, FT.Print, FT.Tell, FT.Fire = keep.mark, keep.has, keep.logScan, keep.price, keep.print, keep.tell, keep.fire
+  X.Announce, X.SendNames, X.noAuto, FT.S.shareSend, FT.S.shareAsk = keep.announce, keep.names, keep.noAuto, keep.sendOn, keep.askOn
+  meta.lastFull, meta.lastPeer, meta.lastFeed, FT.priceNews = keep.full, keep.peer, keep.feed, keep.news
+  if X.Stop then X.Stop() end
+  if not ok then error(err, 0) end
 end)
 
 -- (standalone rewrite) what Wolf reads from the game itself: a classic profession window (recipes, reagents, what

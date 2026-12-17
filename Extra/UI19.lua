@@ -542,6 +542,9 @@ local function NetLine(box)
         if pn and time() - pn.t <= 3600 and pn.t >= (hf and hf.t or 0) then
             if pn.kind == "scan" then
                 bits[#bits + 1] = string.format(L["prices %s from %s's scan"], FT.Ago(pn.t), pn.who or "?")
+            elseif pn.kind == "hourly" then
+                -- (Update 150) Blizzard's hourly prices, passed on by another Wolf
+                bits[#bits + 1] = string.format(L["Blizzard prices %s from %s"], FT.Ago(pn.t), pn.who or "?")
             else
                 local k = FT.PriceSenders and FT.PriceSenders(600) or 1
                 bits[#bits + 1] = k > 1 and string.format(L["prices %s from %d Wolfs"], FT.Ago(pn.t), k)

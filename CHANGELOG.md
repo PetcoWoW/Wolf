@@ -9,6 +9,17 @@
   Den is now exactly as the hourly file has it: 28 days of lows (was 14), what sold day by day and hour by hour, the
   supply pressure, the read. Plus the news, Intel, the web's weights and the newest version, which only the hourly
   file had. CurseForge players get the same calls, charts and alerts.
+- **Blizzard's hourly prices now travel the Wolf channel** (Jay: the channel was built "to bridge the gap", AMT-style).
+  Since Update 109 only players' scans went Wolf to Wolf, never the hourly file's prices; that rule outlived its
+  reason (Update 122 made prices hourly for everyone). Now a Wolf whose newest prices are the hourly file's - a friend
+  with the companion, or anyone who loaded a newer Den - offers them like a scan, and everyone on the server and side
+  who's behind takes them, with no /reload. A Wolf asks at once when it hears a newer hourly read on the channel,
+  not at the next hour. Today says where they came from: "Blizzard prices 25m ago from Bravo".
+- **Prices received from other Wolfs aren't said in chat any more** ("Received 150 prices from..."), unless you
+  pressed Exchange: with hourly prices coming every hour it would have been a line an hour.
+- **RULES.md:** every rule that decides who gets which prices - where it lives, when and why it was set, whether it
+  still holds - with a RULE tag at the line that does it; a test fails when the two disagree. The dead
+  "3 hours late" ask of Update 109 is removed.
 - **Only your own prices are loaded.** The Den is an index plus a piece per region and realm type (WolfDen_US_PvP and
   so on: load-on-demand addons beside it). The Den loads only yours as the game loads, before Wolf; Wolf lets go of the
   other side's house after login as ever, so in game you hold what a friend's Wolf holds.
@@ -24,11 +35,17 @@
   loads the right prices at the next login before the loading screen ends. A realm Wolf can't tell is no longer
   worked out again at every price read (the Auctionator list was searched each time).
 - Realm names in other languages are read too ("JcJ", "Rollenspiel"...).
-- The Den's CurseForge page text says every region (tools/curseforge/den-description.md).
-- Test changed because its feature changed: the robot's Den test (was "14 days, nothing hour by hour", now "an index,
+- The Den's CurseForge page text says every US realm type (tools/curseforge/den-description.md).
+- Tests changed because their feature changed: the price exchange's wire record (each transfer's opening now says
+  whose prices they are, "s" or "h", and the three unasked-for "Received ... prices" chat lines are gone); the robot's
+  Den test (was "14 days, nothing hour by hour", now "an index,
   a piece per realm type with every house as the hourly file has it"); new: every region, the load test's "every
-  region" step.
-- Archived: tools/archive/update-150 (Data/Extra1.lua, Sources/Feed.lua, Sources/Net.lua, WolfDen/WolfDen.toc,
+  region" step, "hourly prices on the channel" (a friend with only the hourly file answers a CurseForge Wolf a day
+  behind; a Wolf 10 minutes behind gets nothing; taken quietly, labelled; an older Wolf's transfer still reads as a
+  scan; a newer read asks at once), and in the full suite a whole transfer sent and taken mid-session within the
+  login budgets (measured: 186 messages, slowest frame 20 ms when sending starts).
+- Archived: tools/archive/update-150 (Data/Extra1.lua, Sources/Feed.lua, Sources/Net.lua, Sources/Share.lua,
+  History.lua, Extra/UI19.lua, WolfDen/WolfDen.toc,
   tools/den/pack.sh, tools/curseforge/den-description.md, WolfDen/Prices.lua).
 
 ## Update 149 - Today's opened news story fits; the cost to craft in tooltips

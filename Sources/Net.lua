@@ -89,6 +89,7 @@ function N.ChanID()
     if chan.id and LiveID(chan.name) ~= chan.id then chan.id = nil end
     return chan.id
 end
+-- RULE R10: the channel is one server and side
 function N.JoinChannel()
     if not RealmOn() or chan.failed or chan.id then return end
     if not filtered and ChatFrame_AddMessageEventFilter then
@@ -209,6 +210,7 @@ function N.Queued() return #queue end
 -- The junk guard
 ---------------------------------------------------------------------------
 -- "take": use it now; "hold": far off, waiting for a second user; "drop"
+-- RULE R7: a price 3x off what we know waits for a second Wolf
 local function Guard(id, p, from, t)
     local own = FT.Price(id)
     local s = FT.An and FT.An.Stats(id)
@@ -316,6 +318,7 @@ function N.Seen(id, p, t, source)
     if not seen[id] then seenN = seenN + 1 end
     seen[id] = { p = p, t = t or time() }
 end
+-- RULE R9: prices seen at the auction house go out every 5 minutes
 function N.SendSeen()
     if seenN == 0 or not On() or #Channels() == 0 then return 0 end
     local sent = SentDB()
@@ -722,6 +725,7 @@ local function Use(t, sig, payload, from)
 end
 N.UseRead = Use
 
+-- RULE R8: a newer hourly read is taken once two Wolfs say the same one
 local function Agreed(key)
     local h = rHeard[key]
     return h and h.n >= R_AGREE
@@ -746,6 +750,8 @@ local function OnRead(sender, side, what, tw, sig, a, b, piece)
         if not h then h = { t = t, sig = sig, who = {}, n = 0 }; rHeard[key] = h end
         local who = Short(sender)
         if not h.who[who] then h.who[who] = true; h.n = h.n + 1 end
+        -- (Update 150) a newer read means a newer hourly file somewhere: its prices are asked for too (Share.lua)
+        if t > readT and FT.Share and FT.Share.AskSoon then FT.Share.AskSoon() end
         -- newer than ours, said by two: ask (once in a while), unless it's on its way
         if t > readT and Agreed(key) and not rParts[key] and (not rAsked[key] or time() - rAsked[key] >= R_ASK_GAP) then
             rAsked[key] = time()

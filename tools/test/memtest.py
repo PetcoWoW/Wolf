@@ -28,6 +28,10 @@ ap.add_argument("--budget-held", type=int, default=0, help="KB Wolf may hold aft
 ap.add_argument("--budget-frame", type=float, default=0, help="ms the slowest frame may take (0: report only)")
 # (Update 119, Jay: "the peak is very much real") what the game's memory list shows is the peak with garbage, not the
 # held number after a forced collect: budgeted too
+# (Update 150) the hourly prices on the channel: at 40 s a Wolf a day behind asks, this Wolf (a friend: no scan of its
+# own, the hourly file) sends its whole market, and then takes the same transfer back as a Wolf a day behind would -
+# both sides' work lands in the measured frames
+ap.add_argument("--transfer", action="store_true", help="send and take a whole hourly-prices transfer at 40 s")
 ap.add_argument("--budget-peak", type=int, default=0, help="KB Wolf may reach while running, garbage included (0: report only)")
 a = ap.parse_args()
 
@@ -146,6 +150,52 @@ ms_loaded = timed(lua.eval('function() mock.fire("ADDON_LOADED", "WolfOfBootyBay
 ms_login = timed(lua.eval('function() mock.fire("PLAYER_LOGIN") end'))
 ms_world = timed(lua.eval('function() mock.fire("PLAYER_ENTERING_WORLD", true, false) end'))
 lua.execute('mock.t0 = mock.now')
+if a.transfer:
+    lua.eval('''function(FT)
+      local sent, H = {}, FT.Hist
+      IsInGuild = function() return true end
+      FT.S.shareSend = true
+      local function Hear(prefix, sender, ...) mock.fire("CHAT_MSG_ADDON", prefix, table.concat({ ... }, "\\t"), "GUILD", sender) end
+      C_Timer.After(40, function()
+        local meta = FT.R().meta
+        meta.lastFull, meta.lastPeer = 0, 0
+        mock.transfer = { feed = meta.lastFeed, start = GetTime() }
+        local real = C_ChatInfo.SendAddonMessage
+        C_ChatInfo.SendAddonMessage = function(prefix, text, kind, target)
+          sent[#sent + 1] = { prefix, text }
+          return true
+        end
+        Hear("WOLFBBD", "Cass-Realm", "Q", "1", FT.houseKey, H.Enc(time() - 86400), "-", "3")
+        C_Timer.After(3, function()
+          Hear("WOLFBBD", "Cass-Realm", "P", "1", UnitName("player"), H.Enc(meta.lastFeed or 0), "3", "2")
+        end)
+        -- when the sending's done: the same transfer taken in, as a Wolf a day behind
+        local function Done()
+          local last = sent[#sent]
+          if not (last and last[2]:sub(1, 1) == "E") then C_Timer.After(1, Done) return end
+          C_ChatInfo.SendAddonMessage = real
+          mock.transfer.sent, mock.transfer.sendSecs = #sent, GetTime() - mock.transfer.start
+          meta.lastFeed = time() - 86400
+          for _, m in ipairs(sent) do
+            local f = { strsplit("\\t", m[2]) }
+            if f[1] == "C" or f[1] == "B" then Hear(m[1], "Fred-Realm", f[1], f[2], f[3], f[4], f[5], f[6], f[7]) end
+          end
+          local i = 0
+          local function Next()
+            for _ = 1, 3 do
+              i = i + 1
+              local m = sent[i]
+              if not m then mock.transfer.took = FT.priceNews and FT.priceNews.kind return end
+              local k = m[2]:sub(1, 1)
+              if k == "Z" or k == "D" or k == "E" then Hear(m[1], "Fred-Realm", strsplit("\\t", m[2])) end
+            end
+            C_Timer.After(1, Next)
+          end
+          Next()
+        end
+        C_Timer.After(5, Done)
+      end)
+    end''')(ns)
 frame = lua.eval('mock.frame')
 step = 1 / a.fps
 lua.execute("function GetFramerate() return %f end" % a.fps)
@@ -323,6 +373,10 @@ if a.save:
       return table.concat(out)
     end''')
     open(a.save, "w", encoding="utf-8").write(ser())
+if a.transfer:
+    tr = lua.eval("mock.transfer")
+    if tr is None: print("transfer: never started")
+    else: print("transfer: %s messages sent in %.0f s, taken as %s" % (tr.sent, tr.sendSecs or -1, tr.took))
 if os.environ.get("WOLF_POST"): lua.execute("return function(...) " + open(os.environ["WOLF_POST"]).read() + " end")(ns)
 errs = list(lua.eval("mock.errors").values())
 if errs:

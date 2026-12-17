@@ -7,6 +7,8 @@
 # Prints each build's errors and its slowest steps; exit 1 if either has an error.
 cd "$(dirname "$0")/../.." || exit 1
 REPO=$(pwd)
+# (Update 150) RULES.md and the RULE tags in the code agree: a mismatch stops here
+python3 tools/test/rules.py . || exit 1
 T=$(mktemp -d)
 npm ls --prefix "$T/n" luaparse >/dev/null 2>&1 || npm i --silent --prefix "$T/n" luaparse >/dev/null 2>&1
 python3 -c "import lupa" 2>/dev/null || pip install -q lupa --break-system-packages >/dev/null 2>&1

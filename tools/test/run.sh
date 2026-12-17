@@ -21,6 +21,8 @@ node tools/test/audit.js . >"$T/au.txt" 2>&1 && line "audit" ok || { line "audit
 node tools/test/dead.js . >"$T/dd.txt" 2>&1 && line "no dead code" ok || { line "no dead code" FAIL; cat "$T/dd.txt"; fail=1; }
 node tools/test/formats.js . >"$T/fm.txt" 2>&1 && line "message values" ok || { line "message values" FAIL; cat "$T/fm.txt"; fail=1; }
 node tools/test/multret.js . >"$T/mr.txt" 2>&1 && line "second returns" ok || { line "second returns" FAIL; cat "$T/mr.txt"; fail=1; }
+# (Update 150) RULES.md and the RULE tags in the code agree (who gets which prices)
+python3 tools/test/rules.py . >"$T/ru.txt" 2>&1 && line "rules listed" ok || { line "rules listed" FAIL; cat "$T/ru.txt"; fail=1; }
 # (the price robot and its tests live in the private PetcoWoW/WolfRobot since Dec 8, 2026)
 # every item that trades has a source (tools/sources/build.py writes the list of the ones it can't place)
 g=$(head -1 tools/sources/gaps.txt 2>/dev/null | grep -oE "[0-9]+$")
@@ -51,6 +53,11 @@ else
   judge "$T/lt3.txt" "load test dark, text 0"; judge "$T/lt4.txt" "load test dark, text 2"
   # (alone: its speed test keeps the exact budgets - the paired runs get twice the room, the other one's work being noise)
   SLACK=1 load classic 0 "$T/base.lua" "" "$T/lt5.txt"; judge "$T/lt5.txt" "load test, no hourly feed (exact speed budgets)"
+  # (Update 150) a whole hourly-prices transfer sent and taken mid-session: within the login budgets
+  if python3 tools/test/memtest.py . "$T/hourly.lua" --at-feed --seconds 200 --top 0 --transfer \
+       --budget-held 44000 --budget-peak 75000 --budget-frame 40 >"$T/tx.txt" 2>&1 && grep -q "taken as hourly" "$T/tx.txt"; then
+    line "hourly prices transfer" ok
+  else line "hourly prices transfer" FAIL; grep -E "transfer|OVER|slowest|ERROR" "$T/tx.txt" | head; fail=1; fi
 fi
 rm -rf "$T"
 [[ $fail == 0 ]] && echo "ALL GOOD" || echo "SOMETHING FAILED"

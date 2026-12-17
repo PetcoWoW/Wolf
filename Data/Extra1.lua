@@ -15,6 +15,7 @@ local RECIPES = { "RECIPE_DB", "ENCHANT_DB", "RECIPE_ITEMS" }
 
 -- (Update 150) a house of the Den taken into the hourly file only while it's this fresh: the companion puts the Den
 -- in once and never updates it, so a friend's copy can be weeks old - better no Blizzard prices than those
+-- RULE R12: a Den house over a day and a half old stays out of the hourly file's prices
 local DEN_FRESH = 36 * 3600
 
 -- what only the hourly file carries, kept when the Den's prices are the newer ones

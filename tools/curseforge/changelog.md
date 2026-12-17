@@ -4,6 +4,8 @@
 - The Den's prices are as detailed as the full Wolf's: four weeks of history, what sold day by day and hour by hour,
   plus the news and Intel. Only your own region and realm type are loaded.
 - If Wolf can't tell your realm type, another Wolf on your server tells it. You can still pick it in Settings > Basics.
+- Blizzard's hourly prices now pass from Wolf to Wolf on your server: when anyone has newer ones, yours catch up
+  without a /reload.
 
 **Wolf - Update 149: the cost to craft in tooltips; Today's news fixed**
 
