@@ -2,6 +2,19 @@
  "v": 1,
  "entries": [
   {
+   "id": "wh-384272",
+   "kind": "rule",
+   "text": "Blizzard Confirms Raid Lockouts Reset Correctly Despite Group Finder UI Showing Otherwise",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384272/blizzard-confirms-raid-lockouts-reset-correctly-despite-group-finder-ui-showing",
+   "seen": "2026-12-17",
+   "at": 1797466678,
+   "strength": 1,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384256",
    "kind": "rule",
    "text": "Blizzard Acknowledges Consumble Issue with WoW: Forever Raids - Almost Every Encounter Will Be Nerfed Soon",
