@@ -5782,6 +5782,57 @@ local function OnDay(t, fn)
   if not ok then error(err, 0) end
 end
 -- (Update 151) the event engine: the cards and the picks on a December day (Warsong Gulch's week ahead, Winter Veil on)
+-- (Update 155, Jay: "every zone I go into, it keeps saying you're doing too much") a loading screen into a new zone:
+-- everything Wolf does after it, timed piece by piece - nothing may take a frame's worth on its own, nothing that
+-- belongs to the login may run again, and Auctionator's big database (30,000 items, a month each) is no problem
+step("zone change", function()
+  -- a long-used Auctionator: 30,000 items with 30 days each (only Wolf's reader of it sees them, and only here)
+  local big = {}
+  local today = FT.Day()
+  for i = 1, 30000 do
+    local h = {}
+    for d = today - 29, today do h[tostring(d)] = 1000 + i end
+    big[tostring(100000 + i)] = { m = 1000 + i, h = h, l = h, a = {} }
+  end
+  local A = FT.Atr
+  local keepDB, keepOn = A.DB, A.On
+  A.DB, A.On = function() return big end, function() return true end
+  A.ForgetScanDays()
+  local orig = mock.call
+  local slow, ran = {}, {}
+  mock.call = function(where, fn, ...)
+    local t0 = os.clock()
+    local r = { n = 0 }
+    local function Keep(...) r.n = select("#", ...); for k = 1, r.n do r[k] = select(k, ...) end end
+    Keep(orig(where, fn, ...))
+    local ms = (os.clock() - t0) * 1000
+    local info = type(fn) == "function" and debug.getinfo(fn, "S")
+    local src = info and (info.short_src:gsub("^.*AddOns/", ""):gsub("^%./", "") .. ":" .. info.linedefined) or where
+    ran[src] = (ran[src] or 0) + 1
+    if ms > 8 then slow[#slow + 1] = { src = src, ms = ms, where = where } end
+    return unpack(r, 1, r.n)
+  end
+  local keepJob, jobs = FT.Job, {}
+  FT.Job = function(name, ...) jobs[#jobs + 1] = name; return keepJob(name, ...) end
+  local stamp = A.ScanStamp()
+  A.ScanDays() -- (as the next price list would)
+  mock.fire("PLAYER_ENTERING_WORLD", false, false)
+  mock.fire("ZONE_CHANGED_NEW_AREA")
+  mock.run(90, 0.05)
+  mock.call, FT.Job = orig, keepJob
+  for _, name in ipairs(jobs) do assert(name ~= "intel", "the login's recipe check doesn't run again after a loading screen") end
+  assert(A.ScanStamp() == stamp + 1, "Auctionator's 30,000 items counted, over frames")
+  A.DB, A.On = keepDB, keepOn
+  A.ForgetScanDays()
+  if FT.db.atrScanDays then FT.db.atrScanDays[FT.houseKey] = nil end
+  table.sort(slow, function(a, b) return a.ms > b.ms end)
+  -- (the test's computer is slower than a player's, and a frame's share for jobs is 8 ms: 40 is a real stall)
+  assert(not slow[1] or slow[1].ms < 40, ("after a loading screen, %.0f ms at once: %s"):format(slow[1] and slow[1].ms or 0, slow[1] and slow[1].src or ""))
+  if os.getenv("WOLF_DEBUG") then
+    for i = 1, math.min(25, #slow) do print(("ZONE %7.1f ms  %s (%s)"):format(slow[i].ms, slow[i].src, slow[i].where)) end
+  end
+end)
+
 step("event engine", function()
   local E = FT.EventPicks
   -- (a replay on a real feed with its event record: WOLF_REAL=<unix time> prints the cards and picks then, and checks

@@ -199,7 +199,8 @@ function T.Proof(id, call)
     return out
 end
 
-FT.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(20, Prune) end)
+-- (Update 155, Jay: "every zone I go into...") once a session, not after every loading screen
+FT.On("PLAYER_ENTERING_WORLD", function(login, reload) if login or reload then C_Timer.After(20, Prune) end end)
 
 ---------------------------------------------------------------------------
 -- (Update 109, the Trust update) Wolf's track record, every call counted. Each move Today shows is remembered with

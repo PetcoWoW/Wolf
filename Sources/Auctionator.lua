@@ -121,10 +121,12 @@ function A.ScanDays()
     return scanDays.list
 end
 FT.On("FT_SCAN_DONE", function(source) if source == "auctionator" then ForgetScanDays() end end)
-FT.On("FT_HOUSE_CHANGED", function()
+-- a new house (or a test): counted again from scratch
+function A.ForgetScanDays()
     if scanDays.job then scanDays.job.Cancel(); scanDays.job = nil end
     scanDays.at, scanDays.list = nil, nil
-end)
+end
+FT.On("FT_HOUSE_CHANGED", A.ForgetScanDays)
 
 -- how many days of prices it keeps (its own setting)
 function A.HistoryDays()

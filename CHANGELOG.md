@@ -6,6 +6,12 @@
   days Auctionator scanned the whole market. It walked Auctionator's entire price database in one go - every item,
   every day it keeps - and with a big database that ran past the game's limit on one script. It's now counted a slice
   each frame, like Wolf's other big jobs, the last count answering meanwhile (kept between sessions).
+- **Less after every loading screen** (Jay: "every zone I go into, it keeps saying you're doing too much"). The count
+  above was redone whenever other Wolfs' prices came in (at most every five minutes) - and right after a loading
+  screen they always do - so with a long-used Auctionator the error came zone after zone. And four of Wolf's
+  once-a-day chores ran again after every loading screen, not just at login: the recipe check against the news (every
+  recipe Wolf knows), grading the news, grading the item web's leans, and tidying the alerts. They now run once a
+  session (log in or /reload). A new test zones in with a 30,000-item Auctionator and checks nothing stalls.
 
 ## Update 154 - Europe is back
 

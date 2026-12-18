@@ -408,7 +408,10 @@ end
 I.Sweep = Sweep
 FT.On("FT_SCAN_DONE", function(mode) if mode == "mine" then return end unfoundCache = nil; FT.Debounce("intelSweep", 4, function() Sweep("ah") end) end)
 FT.On("FT_RECIPES_CHANGED", function() unfoundCache = nil; FT.Debounce("intelSweep", 4, function() Sweep("learned") end) end)
-FT.On("PLAYER_ENTERING_WORLD", function()
+-- (Update 155, Jay: "every zone I go into...") once a session: this went through every recipe again after every
+-- loading screen
+FT.On("PLAYER_ENTERING_WORLD", function(login, reload)
+    if not (login or reload) then return end
     C_Timer.After(45, function()
         -- warm the record of which recipes are open (their "since"), then check them against what's known now
         if I.On("bets") and FT.Craft and FT.Craft.AllRecipes then

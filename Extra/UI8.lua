@@ -516,6 +516,7 @@ function PB.For(id)
     return lean, why and L[why]
 end
 
-FT.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(40, function() W.Grade() end) end)
+-- (Update 155) once a session, not after every loading screen
+FT.On("PLAYER_ENTERING_WORLD", function(login, reload) if login or reload then C_Timer.After(40, function() W.Grade() end) end end)
 -- (the web reads the feed's daily prices: a scan of yours doesn't change them, so the lists' redraw after a scan
 -- reuses what's worked out - ten minutes at most)

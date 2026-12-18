@@ -707,7 +707,8 @@ end
 -- hear FT_BRAIN_READY when the prices are in.
 local function Warm() CallsChanged() end
 B.Warm = Warm
-FT.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(12, Warm) end)
+-- (Update 155) once a session, not after every loading screen
+FT.On("PLAYER_ENTERING_WORLD", function(login, reload) if login or reload then C_Timer.After(12, Warm) end end)
 FT.On("FT_SCAN_DONE", function(mode)
     if mode == "feed" then Invalidate(); if FT.Engine then FT.Engine.Forget() end; CallsChanged() end
 end)
