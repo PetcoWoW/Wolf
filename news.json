@@ -73,6 +73,19 @@
    "read": true
   },
   {
+   "id": "wh-384295",
+   "kind": "rule",
+   "text": "Latest Items Discovered in WoW: Forever - More Barrow Deeps Raid Drops",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384295/latest-items-discovered-in-wow-forever-more-barrow-deeps-raid-drops",
+   "seen": "2026-12-18",
+   "at": 1797632131,
+   "strength": 1,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384272",
    "kind": "rule",
    "text": "Blizzard Confirms Raid Lockouts Reset Correctly Despite Group Finder UI Showing Otherwise",
