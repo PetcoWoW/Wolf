@@ -742,6 +742,21 @@ step("secret chat values", function()
   local ok, got = pcall(FT.Cal.ReadGame)
   assert(ok and got == nil, "a secret calendar: no error, nothing read (" .. tostring(got) .. ")")
   C_Calendar = realCal
+  -- every game event's secrets reach Wolf as nil (a spell in a dungeon), and a secret-value error is logged, not popped
+  local before2 = #mock.errors
+  local caught2, realErr2 = {}, FT.Error
+  FT.Error = function(e) caught2[#caught2 + 1] = tostring(e) end
+  mock.fire("UNIT_SPELLCAST_SUCCEEDED", "player", SECRET, SECRET)
+  mock.fire("UNIT_SPELLCAST_SENT", "player", SECRET, SECRET, SECRET)
+  mock.fire("BAG_UPDATE", SECRET)
+  FT.Error = realErr2
+  assert(#mock.errors == before2 and #caught2 == 0, "secret event values: no error (" .. tostring(caught2[1]) .. ")")
+  local realHandler, popped = geterrorhandler, 0
+  geterrorhandler = function() return function() popped = popped + 1 end end
+  local n0 = #(FT.db.errors or {})
+  FT.Error("Interface/AddOns/WolfOfBootyBay/x.lua:1: attempt to compare field 'y' (a secret string value, while execution tainted by 'WolfOfBootyBay')")
+  geterrorhandler = realHandler
+  assert(popped == 0 and #FT.db.errors >= math.min(n0 + 1, 30), "a secret-value error: in Wolf's log, no pop-up")
   issecretvalue = real
   assert(not FT.Secret(SECRET) or issecretvalue, "no issecretvalue (older clients): nothing is secret")
 end)

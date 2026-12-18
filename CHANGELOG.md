@@ -6,6 +6,10 @@
   Scholomance). Forever's client hides the game calendar's fields as secret values at times - in a dungeon - and Wolf
   compared one while reading the holidays and battleground weeks. A reading with secrets in it is now skipped: Wolf
   keeps the last calendar it read, and the next reading outside takes its place.
+- **Fewer pop-ups in dungeons** (Jay: "why are we suddenly popping with all these errors?"). Inside a dungeon the game
+  hides more from addons. Every game event's hidden values now reach Wolf as nothing (it was only chat's), the loot
+  log skips a loot whose item or source is hidden, and an error from a hidden value is kept in Wolf's own log
+  (/wolf errors) instead of popping up - Wolf skips what it can't read, and there's nothing a player can do about it.
 
 ## Update 155 - A fix for players with a lot of Auctionator history
 

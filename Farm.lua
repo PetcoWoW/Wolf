@@ -121,7 +121,7 @@ local function Tick(z)
 end
 
 local function NpcFromGUID(guid)
-    if type(guid) ~= "string" then return nil end
+    if type(guid) ~= "string" or FT.Secret(guid) then return nil end
     local kind, _, _, _, _, id = strsplit("-", guid)
     return kind, tonumber(id)
 end
@@ -129,7 +129,11 @@ end
 -- the name and level of the mob a corpse is (your target or what's under the mouse, when it's that one)
 local function WhoIs(guid)
     for _, u in ipairs({ "target", "mouseover", "softenemy" }) do
-        if UnitGUID and UnitGUID(u) == guid then return UnitName(u), UnitLevel(u) end
+        local ug = UnitGUID and UnitGUID(u)
+        if ug and not FT.Secret(ug) and ug == guid then
+            local name, level = UnitName(u), UnitLevel(u)
+            return (not FT.Secret(name)) and name or nil, (not FT.Secret(level)) and level or nil
+        end
     end
     return nil, nil
 end
@@ -163,6 +167,7 @@ function F.OnLoot()
     local newMobs = false
     for slot = 1, GetNumLootItems() do
         local link = GetLootSlotLink(slot)
+        if FT.Secret(link) then link = nil end -- (Update 156) hidden in a dungeon: that slot isn't logged
         local id = link and tonumber(link:match("item:(%d+)"))
         if id then
             local qty = (GetLootSlotInfo and select(3, GetLootSlotInfo(slot))) or 1

@@ -63,6 +63,9 @@ function FT.Error(err)
     end
     local now = GetTime and GetTime() or 0
     if now - minuteAt > 60 then minuteAt, minuteN = now, 0 end
+    -- (Update 156) a value the game hid from addons (in a dungeon, mostly): kept in Wolf's own log (/wolf errors), not
+    -- popped up - Wolf skips what it can't read, and the player can't do anything about it
+    if type(msg) == "string" and msg:find("secret %a+ value") then return end
     forwarded[msg] = (forwarded[msg] or 0) + 1
     if forwarded[msg] > 2 or minuteN >= 5 then return end
     minuteN = minuteN + 1
@@ -145,7 +148,10 @@ function FT.Fire(event, ...)
     local list = handlers[event]
     if not list then return end
     local isSecret = issecretvalue
-    if isSecret and event:sub(1, 9) == "CHAT_MSG_" then return FT.FireNow(list, Unsecret(isSecret, ...)) end
+    -- (Update 156: errors in dungeons, Jay: "why are we suddenly popping with all these errors?") every game event's
+    -- secret values reach Wolf as nil, not only chat's: inside a dungeon the client hides more (a spell, a loot
+    -- source), and Wolf's own events (FT_...) never carry one
+    if isSecret and event:sub(1, 3) ~= "FT_" then return FT.FireNow(list, Unsecret(isSecret, ...)) end
     return FT.FireNow(list, ...)
 end
 function FT.FireNow(list, ...)
