@@ -831,12 +831,8 @@ function T.BuildNews(p, above)
             C_Timer.After(0, function() lead.copied:SetText(UI.TICK .. " " .. L["Copied - paste it in your browser"]) end)
         end
     end)
-    lead:SetScript("OnClick", function()
-        T.newsOpen = not T.newsOpen
-        T.newsCopied = nil
-        T.FillNews()
-        if T.newsOpen and lead.link:IsShown() then lead.link:SetFocus(); lead.link:HighlightText() end
-    end)
+    -- (Update 153, Jay's NC3) a click opens the story's card over Wolf (UI/TabFund.lua): nothing opens inside the tile
+    lead:SetScript("OnClick", function(self) if self.x and FT.NewsCard then FT.NewsCard.Open(self.x) end end)
 
     box.rows = {}
     for i = 1, OTHERS do
@@ -852,7 +848,7 @@ function T.BuildNews(p, above)
         r.head:SetPoint("LEFT", 70, 0)
         if r.head.SetWordWrap then r.head:SetWordWrap(false) end
         r.pills = Pills(r, 3)
-        r:SetScript("OnClick", function(self) if self.x then T.newsLead = self.x.e; T.newsOpen = true; T.FillNews() end end)
+        r:SetScript("OnClick", function(self) if self.x and FT.NewsCard then FT.NewsCard.Open(self.x) end end)
         box.rows[i] = r
     end
 end
@@ -898,6 +894,7 @@ local function Ago(x, short)
     if d == 1 then return L["yesterday"] end
     return string.format(short and L["%d days"] or L["%d days ago"], d)
 end
+T.NewsAgo = function(x) return Ago(x) end
 local function DayChange(m)
     local sr = FT.Engine.Series(m.key, "1D")
     return (sr and sr.day) or m.change or 0, sr
@@ -921,7 +918,9 @@ function T.FillNews()
     L_:SetShown(lead ~= nil)
     for _, r in ipairs(box.rows) do r:Hide() end
     if not lead then return end
-    local open = T.newsOpen and true or false
+    -- (153) the story opens in its own card now (FT.NewsCard): the tile stays closed
+    local open = false
+    L_.x = lead
     local src = FT.Intel and FT.Intel.Source and FT.Intel.Source(lead.e.src)
     L_.ago:SetText(((src and src.name) or "") .. "  ·  " .. Ago(lead))
     L_.head:SetText(lead.e.text or (T.Headline and T.Headline(lead.e)) or "")
@@ -960,12 +959,12 @@ function T.FillNews()
             L_.hold[3]:SetText(c and c.have and (L["Wolf:"] .. " " .. FT.C(c.verdict == "BUY" and "up" or (c.verdict == "WAIT" and "down" or "accent"), c.have)
                 .. ((c.short and c.short ~= "") and FT.C("muted", " - " .. c.short) or "")) or "")
         else
-            L_.hold[3]:SetText(FT.C("accent", L["Click: the story, before › now, Wolf's call"]))
+            L_.hold[3]:SetText(FT.C("accent", L["Click: the story's card"]))
         end
     else
         L_.hold[1]:SetText(FT.C("dim", L["Nothing of yours in it."]))
         L_.hold[2]:SetText("")
-        L_.hold[3]:SetText(open and "" or FT.C("accent", L["Click: the story, before › now"]))
+        L_.hold[3]:SetText(open and "" or FT.C("accent", L["Click: the story's card"]))
     end
     -- opened: before and now for each group, and the link.
     -- (Update 149, Jay's screenshot: the opened story ran out of the window, over the footer and the game) it fits the

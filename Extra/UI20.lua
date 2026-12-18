@@ -122,6 +122,13 @@ end
 --     3 days on, still 10%+ under it, or its group falling: not bouncing (the study: of dips still that far down on
 --     day 3, 3 in 4 hadn't got back to their usual by day 7).
 -- Only what the market takes in about a day is suggested ("sell 13 of your 26"); worth 1g or more, never less.
+-- (Update 153, Jay: "if Wolf identifies that they're holding something on that list, it should notify them ... and it
+-- should also do that for their watch list") Invest's picks (Events.lua), for what you hold or watch:
+--   you hold it and its sell window opens: WINDOW OPEN; its window's last day: WINDOW CLOSING
+--   you hold or watch it and Wolf's call on it turns to Skip (it fell off a peak for a reason that won't repeat, its
+--     market is falling): CALL CHANGED
+--   you watch it (not hold it) and it's a Buy 10%+ under its usual: BUY WINDOW
+-- (and the old engine's battleground-week sells are gone: the study found battleground weeks move nothing)
 ---------------------------------------------------------------------------
 local SA = {}
 FT.SellAlerts = SA
@@ -137,7 +144,7 @@ local function Store()
     if not FT.db then return nil end
     local s = FT.db.sellAlerts or {}
     FT.db.sellAlerts = s
-    s.said, s.hide, s.buys = s.said or {}, s.hide or {}, s.buys or {}
+    s.said, s.hide, s.buys, s.calls = s.said or {}, s.hide or {}, s.buys or {}, s.calls or {}
     return s
 end
 SA.Store = Store
@@ -271,7 +278,7 @@ end
 -- looked up at most every half hour (they change by the day), one list a frame in the background (FT.Job). The
 -- consumables (the costliest list) only in the days before the raids open, the only time it says sell.
 local events, eventsAt = {}, nil
-local EVENT_LISTS = { "Materials", "TierMats", "EnchantMats", "Fire", "PvP", "PvPMaterials", "Consumables" }
+local EVENT_LISTS = { "Materials", "TierMats", "EnchantMats", "Fire", "Consumables" } -- (153: no battleground weeks)
 local RAID_WEEK = 3
 local function EventList(name, into)
     local F = FT.Futures
@@ -303,29 +310,102 @@ local function FromEvent(id, held)
         line = text .. "  ·  " .. (q < held and L["sell %s of your %s"]:format(FT.Num(q), FT.Num(held)) or L["sell your %s"]:format(FT.Num(held))) }
 end
 
--- one item's alert, if any: Wolf's own buys first, then the market
-function SA.For(id)
+-- (153) Invest's picks, by item (worked out once a check)
+local function PickMap()
+    local E, out = FT.EventPicks, {}
+    if not (E and E.Picks) then return out end
+    local ok, picks = pcall(E.Picks)
+    if ok and type(picks) == "table" then for _, p in ipairs(picks) do out[p.id] = p end end
+    return out
+end
+-- a call that turned to Skip since the last check (what Wolf said before is kept for what you hold or watch)
+local function Changed(id, p)
+    local s = Store()
+    local was = s.calls[id]
+    s.calls[id] = p and p.tag or nil
+    return p and p.tag == "SKIP" and was ~= nil and was ~= "SKIP"
+end
+local function SkipWhy(p)
+    if p.skip == "fell" then
+        return p.cause == "news" and L["it fell after a story that week"] or (p.cause == "group" and L["its group's rush is over"] or L["it fell off its peak, and Wolf can't find why"])
+    end
+    if p.skip == "falling" then return L["its market is falling"] end
+    return L["it's already up on its usual"]
+end
+local function FromPick(id, held, p)
+    if not p then return nil end
+    local en = FT.EventPicks.EventName(p.ev)
+    local q = SellQty(id, held)
+    local price = Live(id) or FT.Price(id) or p.now
+    local sellWords = q < held and L["sell %s of your %s"]:format(FT.Num(q), FT.Num(held)) or L["sell your %s"]:format(FT.Num(held))
+    if Changed(id, p) then
+        return { id = id, kind = "changed", tag = L["SELL?"], right = L["call changed"], qty = q, held = held, worth = (price or 0) * held,
+            line = string.format(L["Wolf's Invest pick for %s: now a Skip - %s"], en, SkipWhy(p)) }
+    end
+    if p.tag == "SELL" and price and price * q >= SA.MIN then
+        local closing = p.we and FT.EventPicks.UDay() >= p.we
+        return { id = id, kind = closing and "closing" or "window", tag = L["SELL"], right = closing and L["window closing"] or L["window open"],
+            qty = q, held = held, worth = price * q,
+            line = string.format(closing and L["%s: its sell window's last day"] or L["%s: its sell window is open"], en) .. "  ·  " .. sellWords }
+    end
+    return nil
+end
+-- what you watch but don't hold: a Buy 10%+ under its usual, or a call turned to Skip
+local function FromWatch(id, p)
+    if not p then return nil end
+    local en = FT.EventPicks.EventName(p.ev)
+    local price = Live(id) or FT.Price(id) or p.now
+    if Changed(id, p) then
+        return { id = id, kind = "changed", watched = true, tag = L["SKIP"], right = L["call changed"], qty = 0, held = 0, worth = price or 0,
+            line = string.format(L["You watch it. Wolf's pick for %s is now a Skip - %s"], en, SkipWhy(p)) }
+    end
+    if p.tag == "BUY" and price and p.usual and price <= p.usual * 0.90 then
+        local pct = math.floor((1 - price / p.usual) * 100 + 0.5)
+        return { id = id, kind = "buy", watched = true, tag = L["BUY"], right = L["buy window"], qty = 0, held = 0, worth = price,
+            line = string.format(L["You watch it: %d%% under its usual, ahead of %s"], pct, en) }
+    end
+    return nil
+end
+
+-- one item's alert, if any: Wolf's own buys first, then Invest's picks, then the market
+function SA.For(id, picks)
     local held = Held(id)
     if held <= 0 then
         local s = Store()
         if s and s.buys[id] then s.buys[id] = nil end
         return nil
     end
-    return FromWolfBuy(id, held) or FromSpike(id, held) or FromEvent(id, held)
+    picks = picks or PickMap()
+    return FromWolfBuy(id, held) or FromPick(id, held, picks[id]) or FromSpike(id, held) or FromEvent(id, held)
 end
 
 -- everything you hold worth an alert now (said or not), best first
 function SA.All()
     local out = {}
     if not (FT.Port and FT.Port.EachHolding) then return out end
+    local picks = PickMap()
+    local seen = {}
     FT.Port.EachHolding(function(id)
-        local ok, a = pcall(SA.For, id)
+        seen[id] = true
+        local ok, a = pcall(SA.For, id, picks)
         if ok and a then out[#out + 1] = a end
     end)
-    -- a Wolf buy remembered for something no longer held: forgotten
+    -- (153) what you watch and don't hold
+    local watch = FT.db and FT.db.watch
+    for id in pairs(type(watch) == "table" and watch or {}) do
+        if not seen[id] and picks[id] and Held(id) <= 0 then
+            seen[id] = true
+            local ok, a = pcall(FromWatch, id, picks[id])
+            if ok and a then out[#out + 1] = a end
+        end
+    end
+    -- a Wolf buy remembered for something no longer held: forgotten; a call kept for what's neither held nor watched
     local s = Store()
-    if s then for id in pairs(s.buys) do if Held(id) <= 0 then s.buys[id] = nil end end end
-    local rank = { bounced = 1, stuck = 2, spike = 3, event = 4 }
+    if s then
+        for id in pairs(s.buys) do if Held(id) <= 0 then s.buys[id] = nil end end
+        for id in pairs(s.calls) do if not seen[id] or not picks[id] then s.calls[id] = nil end end
+    end
+    local rank = { bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, event = 7, buy = 8 }
     table.sort(out, function(a, b)
         if rank[a.kind] ~= rank[b.kind] then return rank[a.kind] < rank[b.kind] end
         if a.worth ~= b.worth then return a.worth > b.worth end
@@ -476,7 +556,8 @@ local function Build()
     return f
 end
 
-local TAG_COLOR = { SELL = "up", ["SELL?"] = "accent" }
+local TAG_COLOR = { SELL = "up", ["SELL?"] = "accent", BUY = "up", SKIP = "down" }
+local RIGHT_COLOR = { stuck = "accent", changed = "down", closing = "accent" }
 local function IconOf(id)
     local tex = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
     if not tex and GetItemIcon then tex = GetItemIcon(id) end
@@ -493,16 +574,18 @@ function SA.Fill(list)
     if #list == 1 then
         toast.tag:SetText(FT.C(TAG_COLOR[a.tag] or "up", a.tag))
         toast.name:SetText(FT.Name(a.id) or "?")
-        toast.right:SetText(FT.C(a.kind == "stuck" and "accent" or "up", a.right))
+        toast.right:SetText(FT.C(RIGHT_COLOR[a.kind] or "up", a.right))
         toast.more:SetText(a.line)
     else
-        toast.tag:SetText(FT.C("up", L["SELL"]))
-        toast.name:SetText(L["%d of yours to sell"]:format(#list))
+        local sells = true
+        for _, x in ipairs(list) do if x.watched then sells = false end end
+        toast.tag:SetText(FT.C("up", sells and L["SELL"] or L["WOLF"]))
+        toast.name:SetText(sells and L["%d of yours to sell"]:format(#list) or L["%d from Wolf's picks"]:format(#list))
         toast.right:SetText("")
         local lines = {}
         for i = 1, math.min(#list, 5) do
             local x = list[i]
-            lines[#lines + 1] = (FT.Name(x.id) or "?") .. "  " .. FT.C(x.kind == "stuck" and "accent" or "up", x.right)
+            lines[#lines + 1] = (FT.Name(x.id) or "?") .. "  " .. FT.C(RIGHT_COLOR[x.kind] or "up", x.right)
         end
         if #list > 5 then lines[#lines + 1] = L["and %d more"]:format(#list - 5) end
         toast.more:SetText(table.concat(lines, "\n"))
@@ -530,7 +613,7 @@ function SA.Flush()
     if not s then return end
     local list, day = {}, Today()
     for _, a in ipairs(pending) do
-        if not s.said[a.id] and not s.hide[a.id] and Held(a.id) > 0 then list[#list + 1] = a end
+        if not s.said[a.id] and not s.hide[a.id] and (Held(a.id) > 0 or a.watched) then list[#list + 1] = a end
     end
     wipe(pending)
     if #list == 0 then return end
@@ -566,7 +649,8 @@ function SA.Clicked(button)
     local a = list[1]
     if not a then return end
     toast:Hide()
-    if FT.ahOpen and FT.SellIt then FT.SellIt(a.id)
+    if a.watched and FT.ItemCard and FT.ItemCard.Show then FT.ItemCard.Show(a.id)
+    elseif FT.ahOpen and FT.SellIt then FT.SellIt(a.id)
     elseif FT.ItemCard and FT.ItemCard.Show then FT.ItemCard.Show(a.id)
     elseif FT.SellIt then FT.SellIt(a.id) end
     SA.Flush()
