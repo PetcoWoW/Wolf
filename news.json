@@ -33,6 +33,20 @@
    "read": true
   },
   {
+   "id": "wh-384294",
+   "kind": "rule",
+   "text": "Elder Minderel in Hyjal Summit Didn't Get Nerfed",
+   "title": "Elder Minderel in Hyjal Summit Didn't Get Nerfed",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384294/elder-minderel-in-hyjal-summit-didnt-get-nerfed-after-all",
+   "seen": "2026-12-18",
+   "at": 1797609205,
+   "strength": 2,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384272",
    "kind": "rule",
    "text": "Blizzard Confirms Raid Lockouts Reset Correctly Despite Group Finder UI Showing Otherwise",
