@@ -4695,6 +4695,36 @@ step("sell alerts", function()
     FT.SellFocus(A)
     assert(SP.pick.sell == A, "the Sell list picks the alert's item")
     SP.pick.sell, FT.ahOpen = nil, wasOpen
+    -- (Update 153) Invest's picks, for what you hold or watch: the window opens, its last day, the call changes;
+    -- something watched (not held) in its buy window
+    local EP, C = FT.EventPicks, 9991003
+    local keepPicks, keepWatch = EP.Picks, FT.db.watch
+    local today = EP.UDay()
+    local faire = { kind = "faire", name = "Darkmoon Faire", t = time() }
+    local pick = { id = A, tag = "SELL", ev = faire, ws = today, we = today + 1, now = 12500, usual = 10000 }
+    local watched = { id = C, tag = "BUY", ev = faire, ws = today + 10, we = today + 11, now = 8500, usual = 10000 }
+    EP.Picks = function() return { pick, watched }, {} end
+    reads[A] = nil
+    FT.db.sellAlerts = nil
+    FT.Price = function(id) return id == A and 12500 or (id == C and 8500) or nil, time() - 60 end
+    local w = SA.For(A)
+    assert(w and w.kind == "window" and w.right == FT.L["window open"], "a pick you hold: its window opens")
+    pick.we = today
+    w = SA.For(A)
+    assert(w and w.kind == "closing", "its window's last day")
+    pick.tag, pick.skip, pick.cause = "SKIP", "fell", "unknown"
+    w = SA.For(A)
+    assert(w and w.kind == "changed" and w.line:find("Skip", 1, true), "the call turned: " .. (w and w.line or "nil"))
+    assert(SA.For(A) == nil, "said once: the call's kept")
+    FT.db.watch = { [C] = { group = "x" } }
+    local all = SA.All()
+    local got
+    for _, x in ipairs(all) do if x.id == C then got = x end end
+    assert(got and got.kind == "buy" and got.watched and got.line:find("15%", 1, true), "watched, 15% under: its buy window")
+    SA.Check()
+    assert(SA.frame:IsShown(), "a watched item's alert shows though you don't hold it")
+    SA.frame:Hide()
+    EP.Picks, FT.db.watch = keepPicks, keepWatch
     -- off in Settings: nothing
     FT.db.sellAlerts = nil
     FT.S.sellAlerts = false
@@ -5754,30 +5784,74 @@ end
 -- (Update 151) the event engine: the cards and the picks on a December day (Warsong Gulch's week ahead, Winter Veil on)
 step("event engine", function()
   local E = FT.EventPicks
-  OnDay(1797465600, function() -- Dec 17, 2026
+  -- (a replay on a real feed with its event record: WOLF_REAL=<unix time> prints the cards and picks then, and checks
+  -- nothing else)
+  if os.getenv("WOLF_REAL") then
+    OnDay(tonumber(os.getenv("WOLF_REAL")), function()
+      local picks, cards = E.Picks()
+      for _, c in ipairs(cards) do print("CARD", c.kind, c.title, c.sub, c.foot) end
+      for _, p in ipairs(picks) do local short, _, call = E.Text(p); print("PICK", p.lane, p.tag, FT.Name(p.id) or p.id, short, p.sellText, call) end
+      for _, id in ipairs({ 13457, 13468, 13463, 6889 }) do print("CAUSE", id, E.Cause(id)) end
+    end)
+    return
+  end
+  -- (Update 153) the robot's event record (tools/feed/events.mjs): the Dec 7 Faire moved 15 of its turn-ins, Winter
+  -- Veil (Dec 15) Small Egg; two turn-ins fell off a peak - one at its own Faire (it comes back: the pick stands), one
+  -- on Dec 15, after its Faire, with no reason found (no buy)
+  local up = {}
+  for i, id in ipairs(FT.SRC_LIST_FAIRE) do if i <= 15 then up[#up + 1] = id .. ":" .. (20 + i) end end
+  local fairePeak, lonePeak = FT.SRC_LIST_FAIRE[2], FT.SRC_LIST_FAIRE[3]
+  FT.FEED.ev = { day = 20804, lift = { faire = { t = 1796630400, n = 5000, up = table.concat(up, ",") },
+      veil = { t = 1797343200, n = 5000, up = "6889:70" } },
+    peak = fairePeak .. "=g1m,jg,8c;" .. lonePeak .. "=g1u,go,b4;" }
+  FT.Fire("FT_PRICES_CHANGED")
+  assert(E.Lift("faire") and E.Lift("faire").up[FT.SRC_LIST_FAIRE[1]] == 21, "the record reads")
+  assert(E.Cause(fairePeak) == "event", "a fall at its own Faire: it comes back")
+  local lone = E.Cause(lonePeak)
+  assert(lone == "unknown" or lone == "news" or lone == "group", "a fall with a cause: " .. tostring(lone))
+  local proven = {}
+  for _, x in ipairs(up) do proven[tonumber(x:match("^(%d+)"))] = true end
+  local function Check(picks, lane)
+    local laneRank, lastLane = { short = 1, hold = 2 }, 0
+    for _, p in ipairs(picks) do
+      assert(p.ev.kind ~= "bg", "no battleground picks")
+      assert(p.lift and (p.ev.kind ~= "faire" or proven[p.id] or p.role == "input"), "only what moved last time: " .. p.id)
+      assert(laneRank[p.lane] >= lastLane, "lanes in order")
+      lastLane = laneRank[p.lane]
+      if lane then assert(p.lane == lane, "lane " .. tostring(p.lane)) end
+      local short, long, call = E.Text(p)
+      assert(short and long and call and p.sellText, "texts")
+      assert(not call:find("%%[dsf]") and not long:find("%%[dsf]"), "a stray format: " .. call)
+      assert(not p.sellText:find("by "), "no sell-by day: " .. p.sellText)
+      assert(E.Record(p) ~= "", "a track record")
+      if p.id == lonePeak and p.tag ~= "SELL" then assert(p.tag == "SKIP" and p.skip == "fell", "an unexplained fall: no buy, held or not") end
+      if p.id == fairePeak then assert(p.skip ~= "fell", "a fall at its own event isn't held against it") end
+      if os.getenv("WOLF_DEBUG") then print("PICK", p.lane, p.tag, FT.Name(p.id) or p.id, short, p.sellText, call) end
+    end
+  end
+  OnDay(1797465600, function() -- Dec 17, 2026: Winter Veil's window is over, the Faire is 18 days off
     local picks, cards = E.Picks()
     assert(#cards >= 2, "cards: " .. #cards)
     local kinds = {}
     for _, c in ipairs(cards) do kinds[c.kind] = c; assert(c.title and c.sub and c.foot, "card text") end
     assert(kinds.raid and kinds.raid.foot, "raid night card")
-    assert(kinds.veil and kinds.veil.on, "Winter Veil is on")
-    local rank, last = { BUY = 1, HOLD = 2, SELL = 3, SKIP = 4 }, 0
-    for _, p in ipairs(picks) do
-      assert(rank[p.tag], "tag " .. tostring(p.tag))
-      assert(rank[p.tag] >= last, "tags in order")
-      last = rank[p.tag]
-      local short, long, call = E.Text(p)
-      assert(short and long and call and p.sellText, "texts")
-      assert(not call:find("%%[dsf]"), "a stray format: " .. call)
-      p.short, p.call = short, call
-      if p.ev.kind == "veil" then assert(p.tag == "SELL", "veil is on: sell") end
-    end
-    if os.getenv("WOLF_DEBUG") then
-      for _, c in ipairs(cards) do print("CARD", c.kind, c.title, c.sub, c.foot) end
-      for _, p in ipairs(picks) do print("PICK", p.tag, FT.Name(p.id) or p.id, p.short, p.sellText, p.call) end
-    end
-    -- the spark: no more than 14 points, the last one today's
+    assert(kinds.veil and kinds.veil.on and kinds.veil.none == "over", "Winter Veil's rush is over")
+    assert(kinds.bg and kinds.bg.none == "bg", "battleground weeks: no picks")
+    assert(kinds.faire and kinds.faire.n > 0, "the Faire's picks")
+    Check(picks, "hold")
+    if os.getenv("WOLF_DEBUG") then for _, c in ipairs(cards) do print("CARD", c.kind, c.title, c.sub, c.foot) end end
     if picks[1] then assert(#E.Spark(picks[1].id) <= 14, "spark length") end
+  end)
+  OnDay(1798588800, function() -- Dec 30: the Faire's window opens in 5 days - short-term
+    local picks = E.Picks()
+    assert(#picks > 0, "picks five days out")
+    Check(picks, "short")
+    for _, p in ipairs(picks) do assert(p.tag == "SKIP" or p.sellText == FT.L["sell in 1-7 days"], "within a week") end
+  end)
+  OnDay(1799064000 + 6 * 3600, function() -- Jan 4, the Faire's first day: sell
+    local picks, cards = E.Picks()
+    for _, p in ipairs(picks) do if p.ev.kind == "faire" then assert(p.tag == "SELL" and p.sellText == FT.L["sell now"], "sell on its first day") end end
+    for _, c in ipairs(cards) do if c.kind == "faire" then assert(c.foot:find(FT.L["%d to sell now"]:gsub("%%d", ""), 1, true), "the card says sell now: " .. c.foot) end end
   end)
 end)
 -- (Update 151) the homes: every tile goes where it says, the cards and chips filter, the buttons act
@@ -5796,14 +5870,20 @@ step("homes click through", function()
     assert(home.picks.list.items[1] and home.card.tag:IsShown(), "the first pick's card")
     -- a filter chip
     for _, chip in ipairs(home.picks.chips) do if chip.key == "SELL" then chip:GetScript("OnClick")(chip) end end
-    for _, p in ipairs(home.picks.list.items) do assert(p.tag == "SELL", "Sell shows sells only") end
+    for _, p in ipairs(home.picks.list.items) do assert(p.divider or p.tag == "SELL", "Sell shows sells only") end
     for _, chip in ipairs(home.picks.chips) do if chip.key == "all" then chip:GetScript("OnClick")(chip) end end
     -- an event card filters, again shows all
     local card = home.cards[1]
     card:GetScript("OnClick")(card)
-    for _, p in ipairs(home.picks.list.items) do assert(p.card == card.key, "the card's event only") end
+    for _, p in ipairs(home.picks.list.items) do assert(p.divider or p.card == card.key, "the card's event only") end
     card:GetScript("OnClick")(card)
-    assert(#home.picks.list.items == #picks, "all again")
+    local n = 0
+    for _, p in ipairs(home.picks.list.items) do if not p.divider then n = n + 1 end end
+    assert(n == #picks, "all again")
+    -- (153, K1) the lanes: a line over each, the rows under it in that lane
+    local lane
+    for _, p in ipairs(home.picks.list.items) do if p.divider then lane = true else assert(lane, "a lane's line before its rows") end end
+    assert(home.card.watchLab:IsShown() and home.card.watching:GetText() ~= "", "Wolf watches it")
     -- pick a BUY: + buy list and watch
     local buy
     for _, p in ipairs(picks) do if p.tag == "BUY" then buy = p break end end
@@ -10024,34 +10104,46 @@ step("v0.51", function()
           assert(Ours(), "it moved a group: it's news")
           assert(lead:IsShown() and lead.head:GetText():find("A test", 1, true), "the story leads")
           assert(lead.pills[1]:IsShown() and lead.pills[1].text:GetText():find(mv.name, 1, true), "its group as a pill")
-          assert(not lead.link:IsShown(), "closed: no link yet")
+          assert(not lead.link:IsShown(), "the tile never opens in place")
+          -- (Update 153, Jay's NC3) a click opens the story's card over Wolf: its group's chart with the story marked,
+          -- the link, the way on (the test's group gets a day's line: two days of hours, the story 6 hours ago)
+          local keepSeries = FT.Engine.Series
+          FT.Engine.Series = function(k)
+            local v, t = {}, {}
+            for j = 1, 48 do t[j] = time() - (48 - j) * 3600; v[j] = j < 42 and (1.02 + 0.01 * math.sin(j)) or (0.84 + 0.002 * j) end
+            return { n = 48, values = v, times = t, day = -0.18 }
+          end
+          FT.FEED.intel.entries[1].at = time() - 6 * 3600
+          FT.Intel.Changed(); TT.FillRightNow()
           lead:GetScript("OnClick")(lead)
-          assert(TT.newsOpen and lead.link:IsShown() and lead.link:GetText() == "https://www.wowhead.com/x", "opened: its link in the box")
-          assert(lead.moved[1]:IsShown() and lead.close:IsShown(), "what it moved, and Close")
-          -- (Update 149, Jay's screenshot: the opened story ran out of the window) at every window size, the opened
-          -- story stays inside the news box, and nothing in it overlaps
-          do
+          local NC = FT.NewsCard
+          local card = NC.Frame()
+          assert(NC.Shown() and not lead.link:IsShown(), "the card opens; nothing opens in the tile")
+          assert(card.head:GetText():find("A test", 1, true), "its headline")
+          assert(card.groupLab:GetText():find(mv.name:upper(), 1, true), "the group it hit hardest")
+          assert(card.link:IsShown() and card.link:GetText() == "https://www.wowhead.com/x", "its link")
+          assert(card.chartBox:IsShown() and card.mark:IsShown() and card.markText:GetText():find(FT.L["the story"], 1, true), "its chart, the story marked")
+          assert(card.market:IsShown() and card.done:IsShown(), "the way to Market, and Close")
+          do -- at every window size it's whole, and nothing in it overlaps
             local keepSize = FT.S.windowSize
             for _, size in ipairs({ "min", "std", "max" }) do
               FT.SetWindowSize(size)
-              TT.FillRightNow()
-              mock.layout.Settle(WolfOfBootyBayFrame)
-              TT.FillNews()
-              mock.layout.Settle(WolfOfBootyBayFrame)
-              local box = TT.newsBox
-              local lb, bb = lead:GetBottom(), box:GetBottom()
-              assert(lb and bb and lb >= bb - 1, ("%s window: the opened story ends at %s, the news box at %s"):format(size, tostring(lb), tostring(bb)))
-              for _, t in ipairs({ lead.head, lead.movedLabel, lead.moved[1], lead.linkLabel, lead.copied, lead.hold[1], lead.hold[2], lead.hold[3] }) do
-                if t:IsShown() and (t:GetText() or "") ~= "" then
-                  local tb = t:GetBottom()
-                  assert(tb and tb >= bb - 1, ("%s window: %q is below the news box"):format(size, (t:GetText() or ""):sub(1, 30)))
-                end
+              NC.Open(card.x)
+              mock.layout.Settle(card)
+              local paint = os.getenv("WOLF_PAINT")
+              if paint and paint ~= "" and size == "std" then
+                local fh = io.open(paint .. "/news_card.paint", "w")
+                if fh then fh:write(table.concat(mock.layout.Paint(card), "\n")); fh:close() end
               end
-              local ov = mock.layout.Overlaps(box)
-              assert(#ov == 0, ("%s window: %d overlapping texts in the opened story (%s / %s)"):format(size, #ov,
+              local ov = mock.layout.Overlaps(card)
+              assert(#ov == 0, ("%s window: %d overlapping texts in the news card (%s / %s)"):format(size, #ov,
                 ov[1] and tostring(ov[1][1].text) or "", ov[1] and tostring(ov[1][2].text) or ""))
+              local cb = card:GetBottom()
+              for _, t in ipairs({ card.head, card.words, card.link, card.market, card.done }) do
+                if t:IsShown() then assert(t:GetBottom() and t:GetBottom() >= cb - 1, size .. " window: inside the card") end
+              end
             end
-            FT.SetWindowSize(keepSize) -- (nil: the default, as it was)
+            FT.SetWindowSize(keepSize)
             TT.FillRightNow()
           end
           local keepCtrl = IsControlKeyDown
@@ -10059,14 +10151,21 @@ step("v0.51", function()
           local chat = 0
           local keepPrint = FT.Print
           FT.Print = function() chat = chat + 1 end
-          lead.link:GetScript("OnKeyDown")(lead.link, "C")
+          card.link:GetScript("OnKeyDown")(card.link, "C")
           mock.run(1, 0.05)
           IsControlKeyDown, FT.Print = keepCtrl, keepPrint
-          assert(lead.copied:GetText():find("Copied", 1, true) and chat == 0, "Ctrl+C: said beside the box, not in chat")
-          lead.close:GetScript("OnClick")(lead.close)
-          assert(not TT.newsOpen and not lead.link:IsShown(), "Close folds it back")
+          assert(card.copied:GetText():find("Copied", 1, true) and chat == 0, "Ctrl+C: said beside the box, not in chat")
+          -- its group in Market
+          card.market:GetScript("OnClick")(card.market)
+          assert(not NC.Shown(), "Market: the card closes")
+          NC.Open(card.x)
+          card.done:GetScript("OnClick")(card.done)
+          assert(not NC.Shown(), "Close")
+          assert(true)
+          FT.Engine.Series = keepSeries
+          FT.Show("today"); TT.FillRightNow()
           TT.newsLead = nil
-          print("update 135: news opens in place, " .. mv.name)
+          print("update 153: news opens its card, " .. mv.name)
         end
         FT.Engine.Movers = keepMovers
         assert(TT.newsTile == nil and TT.rightNow.side.news == nil, "no old news tile or card")

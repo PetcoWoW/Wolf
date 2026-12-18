@@ -5,7 +5,11 @@
 --   price and its sell-by) with the picked one's card beside it (the call, why, the track record, + Buy list, Watch,
 --   what you hold); DIG DEEPER into Events, Dips, Levelers, Raiders, Yours and Farm.
 --   Events: the same calendar and picks, the whole list, no title or tiles.
--- The numbers are the engine's (Events.lua). No price targets: a sell-by is a day.
+-- The numbers are the engine's (Events.lua). No price targets.
+-- (Update 153, Jay's K1: "instead of telling people sell this within a week ... short-term holdings, sell between 1 to 7
+-- days ... hold this for 2 to 3 weeks") No dates: the picks in two lanes - SHORT-TERM (its sell window opens within a
+-- week, or is open) and HOLD 1-3 WEEKS - each row saying "sell in 1-7 days" / "sell in 1-3 weeks" and whether you hold
+-- or watch it; the card adds WOLF WATCHES IT (the pop-ups for what you hold or watch, Extra/UI20.lua).
 local _, FT = ...
 local UI = FT.UI
 local L = FT.L
@@ -22,7 +26,21 @@ local function Gold(c) return (c or 0) >= 10000 and FT.Money(c, "gold") or L["no
 H.Gold = Gold
 local function Go(sub) if FT.ShowSub then FT.ShowSub("make", sub) end end
 
--- the picked item's card: tag, name, price, chart, the call, why, track record, buttons
+-- what Wolf does about a pick you hold or watch (the pop-ups)
+function H.WatchText(p)
+    local watched = FT.Market and FT.Market.IsWatched and FT.Market.IsWatched(p.id)
+    if p.tag == "SKIP" then
+        return (p.held or 0) > 0 and L["You hold it: Wolf pops up if this call changes."]
+            or L["Nothing to watch: Wolf doesn't back it."]
+    end
+    if (p.held or 0) > 0 or watched then
+        return string.format(L["You %s it: Wolf pops up when its window opens, closes, or this call changes."],
+            (p.held or 0) > 0 and L["hold"] or L["watch"])
+    end
+    return L["Hold or watch it: Wolf pops up when its window opens, closes, or this call changes."]
+end
+
+-- the picked item's card: tag, name, price, chart, the call, why, Wolf watches it, track record, buttons
 local function BuildCard(f)
     local c = K.Box(f, "", "")
     c.title:Hide()
@@ -49,6 +67,7 @@ local function BuildCard(f)
     end
     c.callLab, c.call = Part(L["The call"])
     c.whyLab, c.why = Part(L["Why"])
+    c.watchLab, c.watching = Part(L["Wolf watches it"])
     c.recLab, c.rec = Part(L["Track record"])
     c.buy = UI.Button(c, L["Add to buy list"], 120, 26, "primary", function(self)
         local x = self.x
@@ -62,6 +81,8 @@ local function BuildCard(f)
         if x and FT.Market and FT.Market.ToggleWatch then
             FT.Market.ToggleWatch(x.id)
             self:SetLabel(FT.Market.IsWatched(x.id) and L["Watching"] or L["Watch"])
+            local card = self:GetParent()
+            if card and card.watching then card.watching:SetText(H.WatchText(x)) end
         end
     end)
     c.watch:SetPoint("LEFT", c.buy, "RIGHT", 8, 0)
@@ -74,13 +95,15 @@ local function BuildCard(f)
     -- the three parts flow down: each starts under the one before
     function c:Flow()
         self.whyLab:ClearAllPoints()
-        self.whyLab:SetPoint("TOPLEFT", self.call, "BOTTOMLEFT", 0, -14)
+        self.whyLab:SetPoint("TOPLEFT", self.call, "BOTTOMLEFT", 0, -12)
+        self.watchLab:ClearAllPoints()
+        self.watchLab:SetPoint("TOPLEFT", self.why, "BOTTOMLEFT", 0, -12)
         self.recLab:ClearAllPoints()
-        self.recLab:SetPoint("TOPLEFT", self.why, "BOTTOMLEFT", 0, -14)
+        self.recLab:SetPoint("TOPLEFT", self.watching, "BOTTOMLEFT", 0, -12)
     end
     function c:Show1(p)
         local has = p ~= nil
-        for _, w in ipairs({ self.tag, self.name, self.price, self.chart, self.callLab, self.call, self.whyLab, self.why, self.recLab, self.rec, self.buy, self.watch, self.hold }) do w:SetShown(has) end
+        for _, w in ipairs({ self.tag, self.name, self.price, self.chart, self.callLab, self.call, self.whyLab, self.why, self.watchLab, self.watching, self.recLab, self.rec, self.buy, self.watch, self.hold }) do w:SetShown(has) end
         self.empty:SetShown(not has)
         if not p then return end
         local _, long, call = FT.EventPicks.Text(p)
@@ -94,7 +117,8 @@ local function BuildCard(f)
         local first, rest = call:match("^(.-%.)%s+(.*)$")
         self.call:SetText(first and (FT.C("text", first) .. " " .. rest) or call)
         self.why:SetText(long)
-        self.rec:SetText(L[FT.EventPicks.RECORD])
+        self.watching:SetText(H.WatchText(p))
+        self.rec:SetText(FT.EventPicks.Record(p))
         self:Flow()
         self.buy.x, self.watch.x = p, p
         self.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(p.id) and L["On the Buy list"] or L["Add to buy list"])
@@ -149,10 +173,13 @@ local function BuildPicks(f, state)
             local short = FT.EventPicks.Text(p)
             row.tag:Set(p.tag)
             UI.FitBits(row.name, FT.Name(p.id) or FT.ItemText(p.id, 40))
-            row.why:SetText(FT.C("accent", FT.EventPicks.EventName(p.ev)) .. FT.C("dim", " · " .. short))
+            local yours = (p.held or 0) > 0 and string.format(L["you hold %s"], FT.Num(p.held))
+                or (FT.Market and FT.Market.IsWatched and FT.Market.IsWatched(p.id) and L["watching"]) or nil
+            row.why:SetText(FT.C("accent", FT.EventPicks.EventName(p.ev)) .. FT.C("dim", " · " .. short)
+                .. (yours and FT.C("muted", "   ·   " .. yours) or ""))
             row.price:SetText(Money(p.now))
-            row.sell:SetText(p.sellText)
-            UI.SetTextColor(row.sell, p.tag == "SKIP" and "down" or (p.tag == "SELL" and "blue" or (p.tag == "HOLD" and "accent" or "up")))
+            row.sell:SetText(p.tag == "SKIP" and L["no window"] or p.sellText)
+            UI.SetTextColor(row.sell, p.tag == "SKIP" and "dim" or (p.tag == "SELL" and "blue" or (p.lane == "hold" and "muted" or "up")))
             row.spark:SetValues(FT.EventPicks.Spark(p.id), "accent")
         end,
         isSelected = function(p) return state.picked == p.id end,
@@ -178,7 +205,7 @@ function H.Build(parent, full)
     f.state = state
     local top = 0
     if not full then
-        f.head = K.Title(f, L["Wolf's picks"], L["Built around what's coming: buy before an event, sell into it."])
+        f.head = K.Title(f, L["Wolf's picks"], L["Built around what's coming: buy before an event, sell into it. Wolf gives a window, not a date, and tells you when it's time."])
         f.head:SetPoint("TOPLEFT", 0, 0)
         f.head:SetPoint("TOPRIGHT", 0, 0)
         top = 52
@@ -252,20 +279,36 @@ function H.Fill(f)
     end
     K.Spread(f.coming, f.cards, 10, 0, 66)
     -- the list: the filter and the event picked
-    local rows = {}
+    -- (153, K1) the two lanes, each under its line
+    local rows, lane = {}, nil
+    local LANES = { short = { "Short-term", "sell within about 1 to 7 days" }, hold = { "Hold 1-3 weeks", "buy now, sell as its event gets close" } }
     for _, p in ipairs(picks) do
-        if (state.filter == "all" or p.tag == state.filter) and (not state.event or p.card == state.event) then rows[#rows + 1] = p end
+        if (state.filter == "all" or p.tag == state.filter) and (not state.event or p.card == state.event) then
+            if p.lane ~= lane then
+                lane = p.lane
+                local w = LANES[lane]
+                rows[#rows + 1] = { divider = true, text = FT.C("accent", L[w[1]]:upper()) .. FT.C("dim", "   ·   " .. L[w[2]]) }
+            end
+            rows[#rows + 1] = p
+        end
     end
     for _, chip in ipairs(f.picks.chips) do chip:SetOn(chip.key == state.filter) end
     local ev
     for _, c in ipairs(cards) do if c.key == state.event then ev = c end end
     f.picks.note:SetText(ev and string.format(L["%s only · click it again for all"], ev.title) or "")
-    f.picks.list.empty:SetText(#picks == 0 and L["No event on Forever's calendar in the next three weeks pulls on anything that sells. The picks come back with the next one."]
+    local none = ev and ev.none
+    f.picks.list.empty:SetText(none == "bg" and L["No picks for battleground weeks: one runs every week, so there's no quiet week to buy in, and last month the potions moved with the raids, not the battlegrounds."]
+        or none == "new" and L["No picks yet: Wolf picks only what an event moved the last time it ran, and it hasn't measured this one."]
+        or none == "over" and L["Its rush is over: last time its items sold high around the day it opened and fell back after."]
+        or #picks == 0 and L["No event on Forever's calendar in the next three weeks moved anything that sells the last time it ran. The picks come back with the next one."]
         or L["Nothing with this tag right now."])
     f.picks.list:SetItems(rows, true)
     local picked
-    for _, p in ipairs(rows) do if p.id == state.picked then picked = p end end
-    if not picked then picked = rows[1]; state.picked = picked and picked.id end
+    for _, p in ipairs(rows) do if not p.divider and p.id == state.picked then picked = p end end
+    if not picked then
+        for _, p in ipairs(rows) do if not p.divider then picked = p break end end
+        state.picked = picked and picked.id
+    end
     f.card:Show1(picked)
     f.picks.list:Refresh()
     -- the tiles
@@ -277,7 +320,7 @@ function H.Fill(f)
         local evs = 0
         for _, c in ipairs(cards) do if c.ev then evs = evs + 1 end end
         f.tiles:Set({
-            { "Events", string.format(L["%d coming up · %d picks"], evs, #picks), function() Go("events") end },
+            { "Events", string.format(#picks == 1 and L["%d coming up · %d pick"] or L["%d coming up · %d picks"], evs, #picks), function() Go("events") end },
             { "Dips", scan and string.format(L["%d clean dips today"], #(scan.buys or {})) or L["clean dips Wolf backs"], function() Go("dips") end },
             { "Levelers", L["what leveling burns, steady sellers"], function() Go("levelmats") end },
             { "Raiders", L["raid consumables · sell before raid night"], function() Go("raiders") end },

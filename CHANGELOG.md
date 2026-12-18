@@ -1,5 +1,29 @@
 # Wolf
 
+## Update 153 - Picks that check the history: windows not dates, alerts for what you hold or watch, the news card
+
+- **Wolf's picks check what an event really did** (Jay: "if it picks for that reason, it should check the price
+  history"). The robot keeps an event record: every hour it measures each event's first two days against the week
+  before it, the market's own drift taken out, all 12 US houses. At the Darkmoon Faire (Dec 7) 15 of its 17 turn-ins
+  rose 20%+; at Winter Veil (Dec 15) Small Egg did, and none of its cloth or leather. Only what moved is picked.
+- **No picks for battleground weeks.** A Call to Arms runs every week, back to back, so there's no quiet week to buy
+  in, and last month the potions moved with the raids' opening, not the battlegrounds. That's what made Greater Fire
+  Protection Potion a Warsong Gulch buy. The card stays and says why. The old battleground-week sell alerts are gone.
+- **Why it fell, before it's a buy** (Jay: "it needs to know why it can't go back up"). For anything well off a recent
+  peak with its sales gone, Wolf looks for the cause: the event it rose for (that comes back: the pick stands), a news
+  story that week, or its whole group peaking together (a rush that's over: Skip, with why). No cause found: no buy.
+- **Windows, not dates** (Jay's K1: "short-term holdings ... sell between 1 to 7 days"). The picks sit in two lanes,
+  Short-term and Hold 1-3 weeks, each row saying "sell in 1-7 days" or "sell in 1-3 weeks" and whether you hold or
+  watch it. The windows are measured: Faire turn-ins sold highest the day it opened and the day after; Winter Veil's
+  items rose 3 days before it and were gone 2 days after. The call card gains Wolf watches it.
+- **Alerts for Invest's picks and your watch list** (Jay: "it should notify them with the pop-ups ... and their watch
+  list"). The same slim pop-up: a pick you hold when its sell window opens, on its last day, and when Wolf's call on it
+  turns to Skip; something you watch when it's a Buy 10%+ under its usual, or its call turns.
+- **The news card** (Jay's NC3, "chart first"). A click on a story in Today's news opens a card over Wolf instead of
+  opening inside the tile (which clipped and led nowhere): the group it hit hardest with its chart and the moment the
+  story landed marked, what else it moved, what you hold in it with Wolf's call, the link, and the group in Market.
+  Drag it by its bar; X or Esc closes it.
+
 ## Update 152 - Wolf opens on Today again
 
 - **Wolf opens on Today, every time** (Jay: "Today should be the main landing page on the addon open, not Invest").
