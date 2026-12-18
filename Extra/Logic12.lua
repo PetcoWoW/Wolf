@@ -278,6 +278,17 @@ function Cal.ReadGame()
             local n = C_Calendar.GetNumDayEvents(offset, day) or 0
             for i = 1, n do
                 local ok, e = pcall(C_Calendar.GetDayEvent, offset, day, i)
+                -- (Update 156, Jay's error in Scholomance: "attempt to compare field 'sequenceType' (a secret string
+                -- value...)") Forever's client hides the calendar's fields as secrets at times (in a dungeon): then this
+                -- reading is left alone - the last one stays - and the next one outside takes its place
+                if ok and type(e) == "table" then
+                    local Secret = FT.Secret
+                    if Secret(e.sequenceType) or Secret(e.title) or Secret(e.calendarType) or Secret(e.startTime) or Secret(e.endTime)
+                        or (type(e.startTime) == "table" and (Secret(e.startTime.year) or Secret(e.startTime.hour)))
+                        or (type(e.endTime) == "table" and (Secret(e.endTime.year) or Secret(e.endTime.hour))) then
+                        return nil
+                    end
+                end
                 if ok and type(e) == "table" and (e.sequenceType == "START" or e.sequenceType == "" or e.sequenceType == nil) then
                     local kind = KindOf(e.title, e.calendarType)
                     local t = kind and Unix(e.startTime, delta)

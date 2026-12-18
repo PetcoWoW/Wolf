@@ -1,5 +1,12 @@
 # Wolf
 
+## Update 156 - A fix for the calendar in dungeons
+
+- **"Extra/Logic12.lua:281: attempt to compare field 'sequenceType' (a secret string value...)"** (Jay's error, in
+  Scholomance). Forever's client hides the game calendar's fields as secret values at times - in a dungeon - and Wolf
+  compared one while reading the holidays and battleground weeks. A reading with secrets in it is now skipped: Wolf
+  keeps the last calendar it read, and the next reading outside takes its place.
+
 ## Update 155 - A fix for players with a lot of Auctionator history
 
 - **"Sources/Auctionator.lua:90: script ran too long"** (a player's error). With Auctionator installed, Wolf counts the

@@ -733,6 +733,15 @@ step("secret chat values", function()
   UnitAffectingCombat = function() return SECRET end
   assert(FT.SellAlerts.CanShow(), "a secret combat answer doesn't hold the sell alerts back on its own")
   UnitIsAFK, UnitAffectingCombat, FT.db.session = realAfk, realFight, hadSes
+  -- (Update 156, Jay's error in Scholomance: "attempt to compare field 'sequenceType' (a secret string value...)") the
+  -- game's calendar with its fields secret: no error, the reading skipped (the last one kept)
+  local realCal = C_Calendar
+  C_Calendar = { GetNumDayEvents = function() return 1 end, GetMonthInfo = function() return { numDays = 2 } end,
+    GetDayEvent = function() return { sequenceType = SECRET, title = SECRET, calendarType = "HOLIDAY",
+      startTime = { year = 2026, month = 12, monthDay = 20, hour = 10, minute = 0 } } end }
+  local ok, got = pcall(FT.Cal.ReadGame)
+  assert(ok and got == nil, "a secret calendar: no error, nothing read (" .. tostring(got) .. ")")
+  C_Calendar = realCal
   issecretvalue = real
   assert(not FT.Secret(SECRET) or issecretvalue, "no issecretvalue (older clients): nothing is secret")
 end)
