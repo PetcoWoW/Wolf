@@ -966,7 +966,8 @@ function H.WatchedDays(window)
     local today, count = FT.Day(), #log
     local newest = count > 0 and log[count].t or 0
     local m = watchedMemo[window]
-    if m and m.house == FT.houseKey and m.day == today and m.count == count and m.newest == newest then return m.n end
+    local atr = FT.Atr and FT.Atr.ScanStamp and FT.Atr.ScanStamp() or 0 -- (155) Auctionator's count, finished over frames
+    if m and m.house == FT.houseKey and m.day == today and m.count == count and m.newest == newest and m.atr == atr then return m.n end
     local seen, n = {}, 0
     local function Count(d)
         if d and d > today - window and d <= today and not seen[d] then seen[d] = true; n = n + 1 end
@@ -974,7 +975,7 @@ function H.WatchedDays(window)
     for _, s in ipairs(log) do Count(s.t and FT.Day(s.t)) end
     for _, d in ipairs(FT.Feed and FT.Feed.Days() or {}) do Count(d) end
     for _, d in ipairs(FT.Atr and FT.Atr.ScanDays() or {}) do Count(d) end
-    watchedMemo[window] = { house = FT.houseKey, day = today, count = count, newest = newest, n = n }
+    watchedMemo[window] = { house = FT.houseKey, day = today, count = count, newest = newest, atr = atr, n = n }
     return n
 end
 

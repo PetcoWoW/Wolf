@@ -77,30 +77,54 @@ end
 
 -- The days it scanned the whole market: days with a price for 150 items or more (a search prices a few, a scan
 -- thousands). Counted again at most every five minutes, and after each of its scans.
+-- (Update 155, a player's error: "Sources/Auctionator.lua:90: script ran too long") Its database can hold tens of
+-- thousands of items with a month of days each: counted in one go, that ran past the game's limit on one script. So
+-- it's counted as a job over frames (FT.Job), the last count answering meanwhile (kept per house, so a new session
+-- starts with it); A.ScanStamp() changes when a count finishes, for what remembers an answer.
 local WHOLE_MARKET = 150
-local scanDays = { at = nil }
+local scanDays = { at = nil, list = nil, job = nil, stamp = 0 }
 local function ForgetScanDays() scanDays.at = nil end
+local function Saved()
+    if not FT.db then return nil end
+    FT.db.atrScanDays = FT.db.atrScanDays or {}
+    return FT.db.atrScanDays
+end
+function A.ScanStamp() return scanDays.stamp end
 function A.ScanDays()
     local db = A.DB()
     if not db then return {} end
-    if scanDays.at and GetTime() - scanDays.at < 300 then return scanDays.list end
-    local priced = {}
-    for _, e in pairs(db) do
+    local saved = Saved()
+    if not scanDays.list then scanDays.list = saved and saved[FT.houseKey] or {} end
+    if (scanDays.at and GetTime() - scanDays.at < 300) or scanDays.job then return scanDays.list end
+    scanDays.at = GetTime()
+    local keys = {}
+    for k in pairs(db) do keys[#keys + 1] = k end
+    local priced, house = {}, FT.houseKey
+    scanDays.job = FT.Job("Auctionator's scan days", #keys, function(i)
+        local e = db[keys[i]]
         for key in pairs(type(e) == "table" and type(e.h) == "table" and e.h or {}) do
             local day = tonumber(key)
             if day then priced[day] = (priced[day] or 0) + 1 end
         end
-    end
-    local list = {}
-    for day, n in pairs(priced) do
-        if n >= WHOLE_MARKET then list[#list + 1] = day end
-    end
-    table.sort(list)
-    scanDays.list, scanDays.at = list, GetTime()
-    return list
+    end, function()
+        scanDays.job = nil
+        if FT.houseKey ~= house then return end
+        local list = {}
+        for day, n in pairs(priced) do
+            if n >= WHOLE_MARKET then list[#list + 1] = day end
+        end
+        table.sort(list)
+        scanDays.list, scanDays.stamp = list, scanDays.stamp + 1
+        local sv = Saved()
+        if sv then sv[house] = list end
+    end, 2)
+    return scanDays.list
 end
 FT.On("FT_SCAN_DONE", function(source) if source == "auctionator" then ForgetScanDays() end end)
-FT.On("FT_HOUSE_CHANGED", ForgetScanDays)
+FT.On("FT_HOUSE_CHANGED", function()
+    if scanDays.job then scanDays.job.Cancel(); scanDays.job = nil end
+    scanDays.at, scanDays.list = nil, nil
+end)
 
 -- how many days of prices it keeps (its own setting)
 function A.HistoryDays()

@@ -8652,6 +8652,11 @@ step("auctionator's link", function()
         J(A.Current(id)), daily and table.concat(days, " ") or "nil", all and n or "nil"))
     end
     local days = {}
+    -- (Update 155) counted over frames: the first ask starts the count (the last count answers meanwhile), then it's in
+    local stamp = A.ScanStamp()
+    A.ScanDays()
+    mock.run(30, 0.02)
+    assert(A.ScanStamp() == stamp + 1, "Auctionator's scan days counted over frames")
     for _, d in ipairs(A.ScanDays()) do days[#days + 1] = "today" .. (d - today) end
     W("scan days: " .. table.concat(days, " ") .. "; again: " .. tostring(A.ScanDays() == A.ScanDays()))
     W("keeps: " .. J(A.HistoryDays()))

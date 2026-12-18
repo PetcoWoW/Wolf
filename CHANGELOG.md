@@ -1,5 +1,12 @@
 # Wolf
 
+## Update 155 - A fix for players with a lot of Auctionator history
+
+- **"Sources/Auctionator.lua:90: script ran too long"** (a player's error). With Auctionator installed, Wolf counts the
+  days Auctionator scanned the whole market. It walked Auctionator's entire price database in one go - every item,
+  every day it keeps - and with a big database that ran past the game's limit on one script. It's now counted a slice
+  each frame, like Wolf's other big jobs, the last count answering meanwhile (kept between sessions).
+
 ## Update 154 - Europe is back
 
 - **Wolf's Den follows Europe again**, every EU auction house and realm type, beside the US (asked for on CurseForge;
