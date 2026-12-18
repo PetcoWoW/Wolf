@@ -1,1 +1,4 @@
-# Sold on the auction house, no source in ForeverDB, Wolf's recipes or hand.json: 0
+# Sold on the auction house, no source in ForeverDB, Wolf's recipes or hand.json: 3
+266145	Dark Iron Brazier	class 15.4
+268607	Letter of Recommendation: Enchanting	class 15.4
+268610	Letter of Recommendation: Tailoring	class 15.4
