@@ -2,6 +2,37 @@
  "v": 1,
  "entries": [
   {
+   "id": "wh-384290",
+   "kind": "rule",
+   "text": "More Mana Potions and Herbalism Changes - WoW: Forever Hotfixes for December 17th",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384290/more-mana-potions-and-herbalism-changes-wow-forever-hotfixes-for-december-17th",
+   "seen": "2026-12-18",
+   "at": 1797556700,
+   "strength": 3,
+   "scope": "all",
+   "groups": [
+    709,
+    1
+   ],
+   "read": true
+  },
+  {
+   "id": "wh-384289",
+   "kind": "rule",
+   "text": "Massive Buffs to Herbalism in WoW: Forever - Black Lotus from Random Flowers",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384289/massive-buffs-to-herbalism-in-wow-forever-black-lotus-from-random-flowers",
+   "seen": "2026-12-18",
+   "at": 1797555383,
+   "strength": 3,
+   "scope": "all",
+   "groups": [
+    709
+   ],
+   "read": true
+  },
+  {
    "id": "wh-384272",
    "kind": "rule",
    "text": "Blizzard Confirms Raid Lockouts Reset Correctly Despite Group Finder UI Showing Otherwise",
