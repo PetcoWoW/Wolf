@@ -49,7 +49,7 @@ Think of it as a money manager who lives in your game, never sleeps, and works f
 
 1. **Install Wolf** with the CurseForge app, then **restart the game fully** the first time (new addons load at
    launch, not on `/reload`). Wolf's Den (prices) and Wolf Data (where items come from) come with it.
-2. **Prices from day one.** Wolf's Den brings every US WoW Forever auction house's prices, refreshed every hour. Keep
+2. **Prices from day one.** Wolf's Den brings every US and EU WoW Forever auction house's prices, refreshed every hour. Keep
    it updated in the CurseForge app.
 3. **Scan when you want.** Wolf never scans by itself: press **Scan** at the auction house. Your own scans win when
    they're newer, and Wolf reads Auctionator's scans too.

@@ -1,5 +1,14 @@
 # Wolf
 
+## Update 154 - Europe is back
+
+- **Wolf's Den follows Europe again**, every EU auction house and realm type, beside the US (asked for on CurseForge;
+  Jay: "Switch it on"). Each player's Wolf still loads only its own region and realm type, so US players load nothing
+  more. Europe's history starts today: for its first week Wolf is still learning what's normal there, so its calls
+  are thin until then. The event picks (the Faire, the holidays) come from the US houses' record - the events are the
+  same everywhere. The hourly companion file stays US. RULES.md R2 says so; R3 (a Wolf reads only its own region's
+  prices) and the rest still hold.
+
 ## Update 153 - Picks that check the history: windows not dates, alerts for what you hold or watch, the news card
 
 - **Wolf's picks check what an event really did** (Jay: "if it picks for that reason, it should check the price

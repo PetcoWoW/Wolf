@@ -7,14 +7,14 @@ It does nothing on its own. Install it beside Wolf (the CurseForge app does that
 
 ## What's inside
 
-- **Prices for every US WoW Forever auction house, refreshed every hour:** Alliance, Horde and the neutral houses,
+- **Prices for every US and EU WoW Forever auction house, refreshed every hour:** Alliance, Horde and the neutral houses,
   every ruleset (Normal, PvP, RP, RP-PvP), straight from Blizzard.
 - **What actually sold, and at what price:** day by day and hour by hour, so Wolf can tell you whether an item really
   sells at the price you want, and when.
 - **Four weeks of history:** Wolf's charts and calls have something to go on from day one.
 - **Every crafting recipe in WoW Forever,** shared with Wolf so Wolf itself stays light.
 
-Only your own ruleset is loaded, so the Den stays light in game too. You'll see a few "Wolf's Den: US ... prices"
+Only your own ruleset is loaded, so the Den stays light in game too. You'll see a few "Wolf's Den: US (or EU) ... prices"
 entries in your AddOns list: those are the other rulesets, and they stay off unless you play there.
 
 ## How it works
