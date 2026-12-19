@@ -1,5 +1,13 @@
 # Wolf
 
+## Update 158 - Wolf's Den's pieces, one line each in the AddOns list
+
+- **Turning off one of Wolf's Den's pieces turned them all off** (Jay: "when people are picking what server AH info
+  they want, disabling one seems to disable them all"). The game groups addons whose names share a start - WolfDen,
+  WolfDen_US_PvP, WolfDen_EU_RP... - under one entry in its AddOns list, so the pieces moved together. Each piece now
+  names itself as its own group: its own line, on or off by itself. Their notes also say what's true: Wolf's Den loads
+  only your realm type's piece, so there's no need to turn any off.
+
 ## Update 157 - Invest's card fits, Reputation opens on its home
 
 - **Invest's call card never runs under its buttons** (Jay's screenshot: the track record overflowed). What doesn't fit

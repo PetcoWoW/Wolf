@@ -42,7 +42,11 @@ if [ -n "$PRICES" ] && [ "${DEN_PIECES:-1}" != 0 ]; then
     {
       echo "## Interface: $INTERFACE"
       echo "## Title: |cfff0b90bWolf|r's Den: $words prices"
-      echo "## Notes: The $words auction houses' prices for Wolf. Wolf's Den loads it only for $words characters."
+      echo "## Notes: The $words auction houses' prices for Wolf. Wolf's Den loads it only for $words characters, so you can leave it on."
+      # (Update 158, Jay: "when people are picking what server AH info they want, disabling one seems to disable them
+      # all") the game groups addons whose names share a start (WolfDen, WolfDen_US_PvP...) under one entry in its
+      # AddOns list; each piece names itself as its own group, so each is its own line to turn on or off
+      echo "## Group: $name"
       echo "## Version: ${VERSION:-0}"
       echo "## Author: PetcoWoW"
       echo "## X-License: All Rights Reserved"
