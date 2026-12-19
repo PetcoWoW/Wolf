@@ -1,5 +1,32 @@
 # Wolf
 
+## Update 159 - Real prices for cooldown materials, new normals, item sources back
+
+- **"Why is it showing Mooncloth at 79 silver each"** (Jay, on Gloves of Spell Mastery). With "cheapest way" on, a
+  material counts at whichever is less, buying it or crafting it - and Mooncloth "crafted" from 2 Felcloth came to 80s
+  against its 38g on the auction house. But Mooncloth has a cooldown: no one makes 8 for a craft. A craft with a
+  cooldown (Mooncloth, Arcanite Bar, Refined Deeprock Salt, the transmutes) is never a way to get a material now. On
+  real prices that changed 123 recipes, and 17 of the top 40 crafts were fake picks (Lionheart Helm, Mantle of the
+  Timbermaw, Mooncloth Shoulders...).
+- **Shop buys what a made material is made from.** The craft card's Shop put made materials on the Buy list at their
+  craft cost (nothing ever bought); Mass craft's left them off. Now what they're made from goes on, counting off what
+  you hold. Vendor goods stay off the auction house list.
+- **A material row says how it's priced:** "each" (the auction house), "made" (hover: what from, who knows it, its
+  auction house price) or "vendor". An item's "Craft it" line says when the craft has a cooldown.
+- **Timers in whole days.** Mooncloth's 95 hours said "every 3 days", Arcanite "every 1 days", a transmute "every 0
+  days": now every 4 days, every 2 days, once a day.
+- **New normals** (Jay: "when an item settles at a new price, it's important to know how many sell at that price and
+  what the volatility is"). The robot flags an item whose price moved 15% or more: settled at a new normal, or still
+  finding its price. The lines already there say so: the item's header ("at a new normal, was 59g"), the Market box's
+  first line ("New normal since Dec 10") and its sales line ("sells 611 a day (was 279) · consistent"), the item card's
+  Usual and Sells a day, the tooltip's Shift line. Sales are consistent, variable or volatile.
+- **The brain:** a settled price is the item's usual - Mooncloth at 40g isn't "38% under normal" ten days after it
+  settled. A fallen price that's still finding its level is "Don't buy", and if you hold it, Today warns you. The
+  tooltip's "against its normal" now uses the call's normal.
+- **Item sources back.** Dec 19's automatic update took Wolf's code file for the prices and dropped 5,000 items' sources
+  (drops, farm spots, world drops, some vendor goods). Rebuilt with the real prices, and the job now stops if a file
+  has no prices in it.
+
 ## Update 158 - Wolf's Den's pieces, one line each in the AddOns list
 
 - **Turning off one of Wolf's Den's pieces turned them all off** (Jay: "when people are picking what server AH info
