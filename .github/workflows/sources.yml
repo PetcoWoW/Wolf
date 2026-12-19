@@ -41,8 +41,10 @@ jobs:
       - name: The farm scout (WolfData/Spots.lua)
         run: |
           python3 tools/study/farms.py /tmp/forever-db "$(cat /tmp/feedpath)" "/tmp/cdb/$(cat /tmp/cdbpath)" /tmp/farmstudy.json
+          # (which farm sites already name each find: tools/study/compendium.json - a site that's down counts as unread)
+          python3 tools/study/known.py tools/study/compendium.json /tmp/farmstudy.json /tmp/known.json || echo '{"mobs":{},"items":{}}' > /tmp/known.json
           cp WolfData/Spots.lua /tmp/Spots_before.lua
-          python3 tools/study/spots.py /tmp/farmstudy.json WolfData/Spots.lua $(( $(date +%s) / 86400 )) /tmp/Spots_before.lua
+          python3 tools/study/spots.py /tmp/farmstudy.json WolfData/Spots.lua $(( $(date +%s) / 86400 )) /tmp/Spots_before.lua /tmp/known.json
       - name: Commit it when it changed
         run: |
           git config user.name "github-actions[bot]"

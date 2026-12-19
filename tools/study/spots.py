@@ -127,6 +127,19 @@ def per_hour(m):
     return (m["steady_h"] + m["rare_h"]) / max(m["kph"], 1) * kph
 def one_in(e):
     return "most kills" if e >= 0.5 else "about 1 in %d" % round(1 / max(e, 0.0001))
+# (Update 160, Jay: "make sure that whatever we find they don't have") the farm sites that already name a mob or
+# its best drop (tools/study/known.py, from tools/study/compendium.json): nobody first, then known from Classic
+# guides only, then a Forever guide's spot (kept, ranked last, and not "Wolf's find")
+KNOWN = json.load(open(sys.argv[5])) if len(sys.argv) > 5 and sys.argv[5] else {"mobs": {}, "items": {}}
+def known_by(m, item_name):
+    """[(site, kind, what)] - what: "mob" (it names the mob) or "drop" (only its best drop)"""
+    out, seen = [], set()
+    for what, lst in (("mob", KNOWN["mobs"].get(m["name"]) or []), ("drop", KNOWN["items"].get(item_name or "") or [])):
+        for src, kind in lst:
+            if src not in seen:
+                seen.add(src)
+                out.append((src, kind, what))
+    return out
 groups = {}
 for m in study["mobs"]:
     if m["name"] in curated or m["elite"] or m["zone"] in TOWNS or not m.get("keys"):
@@ -173,11 +186,23 @@ for (zone, word), ms in groups.items():
     if best.get("forever"):
         k = best.get("kills") or 0
         bits.append("Forever's own: %s, so a rough number" % ("%d kill%s recorded" % (k, "" if k == 1 else "s") if k else "few kills recorded"))
+    kb = known_by(best, kname)
+    forever = [(s, w) for s, k, w in kb if k == "forever"]
+    if forever:
+        tier = 2
+        names = ", ".join(s for s, _ in forever[:2])
+        bits.append(("named by %s" if any(w == "mob" for _, w in forever) else "%s names its drop") % names)
+    elif kb:
+        tier = 1
+        bits.append("a Classic farm no Forever guide Wolf reads names")
+    else:
+        tier = 0
+        bits.append("no farm guide Wolf reads names it")
     note = "; ".join(bits)
-    scouted.append((per_hour(best), title, zone, ms, note, key[0]))
-scouted.sort(key=lambda x: -x[0])
-for ph, title, zone, ms, note, kid in scouted[:SCOUT_MAX]:
-    out.append(mob_line(title, zone, ms, "data", None, note, ", scout = true, key = %d" % kid))
+    scouted.append((tier, per_hour(best), title, zone, ms, note, key[0]))
+scouted.sort(key=lambda x: (x[0], -x[1]))
+for tier, ph, title, zone, ms, note, kid in scouted[:SCOUT_MAX]:
+    out.append(mob_line(title, zone, ms, "both" if tier == 2 else "data", None, note, ", scout = true, key = %d" % kid))
     print("scout: %-28s %-22s %5.1fg/h  %s" % (title, zone, ph / 10000, note))
 for name, zone, lv, src, needs, note, items in GUIDE:
     out.append("    { n = %s, zone = %s, lv = \"%s\", kind = \"mobs\", needs = %s, kph = 8, coin = 0, vend = 0, items = \"\", skin = \"%s\", src = \"%s\", note = %s, elite = true }," % (

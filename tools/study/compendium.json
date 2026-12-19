@@ -1,0 +1,240 @@
+{
+ "about": "Update 160, Jay: 'create a compendium of other websites that are giving farm information ... make sure that whatever we find they don't have'. Every site that publishes WoW Forever (or Classic) farm spots. The farm scout (tools/study/known.py, daily) reads the pages marked check=true and marks each find another site already names. Jay's rule: no site that sells gold or boosts is used - those are listed with seller=true and check=false (auto mode also refused to read one, Dec 19); they stay off unless Jay says otherwise.",
+ "sources": [
+  {
+   "name": "Destructoid",
+   "kind": "forever",
+   "seller": false,
+   "check": true,
+   "urls": [
+    "https://www.destructoid.com/fastest-ways-to-farm-gold-in-wow-forever/"
+   ]
+  },
+  {
+   "name": "Mein-MMO (Frostadamus' farm)",
+   "kind": "forever",
+   "seller": false,
+   "check": true,
+   "urls": [
+    "https://mein-mmo.de/en/up-to-150-gold-per-hour-in-wow-forever-classic-pro-finds-currently-the-best-gold-farm,1598935/"
+   ]
+  },
+  {
+   "name": "Mythras' blog",
+   "kind": "forever",
+   "seller": false,
+   "check": true,
+   "urls": [
+    "https://gamertagmythras.com/blog/world-of-warcraft/wow-forever-gold-making-guide"
+   ]
+  },
+  {
+   "name": "wow.gg",
+   "kind": "forever",
+   "seller": false,
+   "check": true,
+   "urls": [
+    "https://wow.gg/guides/wow-forever-new-recipes-cooking"
+   ]
+  },
+  {
+   "name": "Warcraft Tavern",
+   "kind": "classic",
+   "seller": false,
+   "check": true,
+   "urls": [
+    "https://www.warcrafttavern.com/guides/wow-classic-gold-guide/"
+   ]
+  },
+  {
+   "name": "Icy Veins (Classic gold guides)",
+   "kind": "classic",
+   "seller": false,
+   "check": true,
+   "urls": [
+    "https://www.icy-veins.com/wow-classic/goldmaking-guide-the-best-ways-to-make-gold",
+    "https://www.icy-veins.com/wow-classic/classic-mage-goldmaking-guide-the-best-ways-to-make-gold",
+    "https://www.icy-veins.com/wow-classic/classic-warrior-goldmaking-guide-the-best-ways-to-make-gold"
+   ]
+  },
+  {
+   "name": "Almar's Guides (Classic farming)",
+   "kind": "classic",
+   "seller": false,
+   "check": true,
+   "urls": [
+    "https://www.almarsguides.com/wow/farming/farminglocs.cfm"
+   ]
+  },
+  {
+   "name": "Wowhead (Classic farming guides)",
+   "kind": "classic",
+   "seller": false,
+   "check": true,
+   "urls": [
+    "https://www.wowhead.com/news/wow-classic-goldmaking-guide-best-professions-farming-spots-auction-house-295233"
+   ]
+  },
+  {
+   "name": "r/wowforever",
+   "kind": "forever",
+   "seller": false,
+   "check": false,
+   "note": "Reddit refuses robots; checked by hand when a find looks big"
+  },
+  {
+   "name": "YouTube farm videos (Frostadamus and others)",
+   "kind": "forever",
+   "seller": false,
+   "check": false,
+   "note": "video; Mein-MMO writes up the big ones"
+  },
+  {
+   "name": "RankedBoost",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true,
+   "urls": [
+    "https://rankedboost.com/world-of-warcraft/forever/gold-farming/"
+   ],
+   "note": "138 methods ranked from a drop database and prices - the closest thing to Wolf's scout. Dec 19 (read once, before the rule was applied): names Scarlet Spellbinders; none of the scout's finds"
+  },
+  {
+   "name": "Conquest Capped",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true,
+   "urls": [
+    "https://conquestcapped.com/guides/wow-forever/wow-forever-gold-farming-60/",
+    "https://conquestcapped.com/guides/wow-forever/wow-forever-gold-farming/"
+   ],
+   "note": "drop chance x an EU price of Nov 9. Dec 19: names Predatory Hyjal Stags"
+  },
+  {
+   "name": "Gamingcy",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true,
+   "urls": [
+    "https://gamingcy.com/blog/wow-forever-gold-farming-guide"
+   ],
+   "note": "Dec 19: names Mighty Rage Potion (Blackrock area), not the Slayers"
+  },
+  {
+   "name": "VHPG",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true,
+   "note": "auto mode refused to read it"
+  },
+  {
+   "name": "Skycoach",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "Playhub",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "GamsGo",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "Leprestore",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "Overgear",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "Expcarry",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "Epiccarry",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "MMOGAH",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "AccountShark",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "Boostroom",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "SSEGold",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "IGGM",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "GameBoost",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "GGWTB",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  },
+  {
+   "name": "Frostyboost",
+   "kind": "forever",
+   "seller": true,
+   "check": false,
+   "ai": true
+  }
+ ]
+}
