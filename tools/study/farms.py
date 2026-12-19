@@ -51,6 +51,9 @@ for m in re.finditer(r'data = "([^"]*)"', open(FEED, encoding="utf-8").read()):
             listed[i].append(p)
         soldn[i] += B36(mm.group(5)); soldv[i] += B36(mm.group(6)); hours[i] = max(hours[i], B36(mm.group(7)))
 listed = {i: sorted(v)[len(v) // 2] for i, v in listed.items()}
+# (Update 160: run daily now) a feed with no prices in it scores every mob at nothing: stop, write nothing
+if len(listed) < 1000:
+    sys.exit("farms.py: the feed %s has %d priced items: not the prices" % (FEED, len(listed)))
 cm = CMaNGOS(CDB, FDB)
 CUT = 0.05
 def worth(i):
@@ -132,6 +135,8 @@ for n, c in cm.ctpl.items():
         "coin_h": round(coin * kph), "vendor_h": round(vendor_loot * kph), "trade_h": round(steady_trade * kph),
         "steady_h": round((coin + vendor_loot + steady_trade) * kph), "rare_h": round(jackpot * kph),
         "skin_h": round(skin * kph * 0.85), "items": {i: round(e, 5) for i, e in trade.items() if e >= 0.0005}, "skin": skin_items, "notable": [(cm.items.get(i, {}).get("name"), round(v), round(e, 4), how) for v, i, e, how in notable[:4]],
+        # (Update 160, the farm scout) its best drops by id: what they sell a day, their class (9: a recipe)
+        "keys": [(i, round(e, 5), round(per_day(i), 2), (cm.items.get(i) or {}).get("class")) for v, i, e, how in notable[:4]],
     })
 
 # ---- (Update 135, the refresh) Forever's own mobs: the ones cMaNGOS has never heard of (Mount Hyjal, the new
@@ -163,13 +168,23 @@ for k, v in D.npc.items():
     kph = min(30 if elite else 90, pts * 3600.0 / max(resp, 60))
     g = F.gold[n] if F.gold else None
     coin = (T(g).get(1) or 0) if g is not None else 0
+    # (Update 160) ForeverDB's kills of it (its coin record's count): a drop rate on a handful of kills is no rate
+    kills = (T(g).get(4) or 0) if g is not None else 0
     vendor_loot, steady_trade, jackpot, notable, trade = 0.0, 0.0, 0.0, [], {}
+    unknown = []  # (drops whose rate is a guess: a recipe on a handful of kills)
     for i, ch in drop_of[n]:
         e = ch / 10000.0
         # (ForeverDB's drop counts come from few kills on a new mob: a weapon or armour piece "dropping every kill" is
         # one kill seen, not a rate) gear counts at most 2% a kill
-        if (cm.items.get(i) or {}).get("class") in (2, 4) and e > 0.02:
+        cls = (cm.items.get(i) or {}).get("class") or ((T(D.item[i]) or {}).get(5) if D.item[i] is not None else None)
+        # (Update 160: Forever's own items' class from ForeverDB - Unerring Purpose, a sword, counted 1 in 30)
+        if cls in (2, 4) and e > 0.02:
             e = 0.02
+        # (Update 160, the scout's first run: Ghostfang Alpha "drops Recipe: Flank au Poivre every kill" - one kill
+        # recorded) a recipe on fewer than 20 kills counts at most 5% a kill
+        if cls == 9 and kills < 20 and e > 0.05:
+            e = 0.05
+            unknown.append(i)
         w, how = worth(i)
         if how == "vendor":
             vendor_loot += w * e
@@ -190,12 +205,14 @@ for k, v in D.npc.items():
         skin_items[i] = round(ch / 10000.0 * 0.85, 4)
     iname = lambda i: (cm.items.get(i, {}).get("name") or (T(D.item[i]) or {}).get(1) if D.item[i] is not None else None)
     mobs.append({
-        "id": n, "name": name, "level": "%d-%d" % (lv, c.get(4) or lv), "lv": lv, "elite": elite, "forever": True,
+        "id": n, "name": name, "level": "%d-%d" % (lv, c.get(4) or lv), "lv": lv, "elite": elite, "forever": True, "kills": kills, "unknown": unknown,
         "zone": zone, "points": pts, "respawn": resp, "kph": round(kph),
         "coin_h": round(coin * kph), "vendor_h": round(vendor_loot * kph), "trade_h": round(steady_trade * kph),
         "steady_h": round((coin + vendor_loot + steady_trade) * kph), "rare_h": round(jackpot * kph),
         "skin_h": round(skin * kph * 0.85), "items": {i: round(e, 5) for i, e in trade.items() if e >= 0.0005}, "skin": skin_items,
         "notable": [(iname(i), round(val), round(e, 4), how) for val, i, e, how in notable[:4]],
+        "keys": [(i, round(e, 5), round(per_day(i), 2), (cm.items.get(i) or {}).get("class") or ((T(D.item[i]) or {}).get(5) if D.item[i] is not None else None))
+            for val, i, e, how in notable[:4]],
     })
     forever_mobs += 1
 

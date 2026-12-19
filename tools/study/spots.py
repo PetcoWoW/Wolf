@@ -1,7 +1,8 @@
 # The farm study v2 (v0.63), step 2: the spots Wolf shows (Farm it > Spots), into WolfData/Spots.lua.
 # The data first (tools/study/farms.py: cMaNGOS loot and spawns, ForeverDB zones, coin and skinning, the price
-# robot's sales), then what the guides say, judged against it (Nov 28, 2026: Icy Veins, Wowhead, warcrafttavern,
-# frostyboost's Forever farm list of Nov 13). Each spot keeps where it came from: "data" (found in the numbers, the
+# robot's sales), then what the guides say, judged against it (Nov 28, 2026: Icy Veins, Wowhead, warcrafttavern.
+# Update 160: a boost seller's farm list dropped - Jay's rule, no sites that sell gold or boosts). Each spot keeps
+# where it came from: "data" (found in the numbers, the
 # guides don't name it), "both" (a guide's spot the numbers back), "guide" (a guide's spot the data can't score -
 # rare elites, dungeons - with its note). Gold an hour is worked out in game at today's prices from what's kept:
 # kills an hour, coin and vendor loot a kill, and each item's expected count a kill (or an hour, for nodes).
@@ -87,10 +88,7 @@ out = ["-- Wolf: the farm spots (v0.63, the farm study v2 - tools/study/spots.py
        "local FT = WolfData -- (Wolf takes these tables as it loads: Wolf's Data/Sources.lua)", "FT.SPOTS = {"]
 def lstr(s):
     return '"' + (s or "").replace("\\", "\\\\").replace('"', '\\"') + '"'
-for name, zone, members, src, needs, note in MOBS:
-    ms = [mobs[m] for m in members if m in mobs]
-    if not ms:
-        print("missing", name); continue
+def mob_line(name, zone, ms, src, needs, note, extra=""):
     lo = min(int(m["level"].split("-")[0]) for m in ms); hi = max(int(m["level"].split("-")[-1]) for m in ms)
     # kills an hour: what the spawns allow (farms.py), at most ~70 (a kill, its loot and the walk to the next take
     # most players ~50s) - 20 for elites
@@ -104,9 +102,83 @@ for name, zone, members, src, needs, note in MOBS:
             items[int(i)] = items.get(int(i), 0) + e / n * 10000
         for i, e in m.get("skin", {}).items():
             skin[int(i)] = skin.get(int(i), 0) + e / n * 10000
-    out.append("    { n = %s, zone = %s, lv = \"%d-%d\", kind = \"mobs\", needs = %s, kph = %d, coin = %d, vend = %d, items = \"%s\", skin = \"%s\", src = \"%s\", note = %s, elite = %s%s }," % (
+    return "    { n = %s, zone = %s, lv = \"%d-%d\", kind = \"mobs\", needs = %s, kph = %d, coin = %d, vend = %d, items = \"%s\", skin = \"%s\", src = \"%s\", note = %s, elite = %s%s%s }," % (
         lstr(name), lstr(zone), lo, hi, lstr(needs) if needs else "nil", kph, round(coin), round(vend), enc(items), enc(skin), src, lstr(note), "true" if any(m["elite"] for m in ms) else "false",
-        ", rough = true" if any(m.get("forever") for m in ms) else ""))
+        ", rough = true" if any(m.get("forever") for m in ms) else "", extra)
+
+curated = set()
+for name, zone, members, src, needs, note in MOBS:
+    ms = [mobs[m] for m in members if m in mobs]
+    if not ms:
+        print("missing", name); continue
+    curated.update(members)
+    out.append(mob_line(name, zone, ms, src, needs, note))
+
+# ---- (Update 160, Jay: "come up with the alpha on a lot of different lucrative farms") the farm scout: every mob of
+# the study at today's prices, picked by the numbers - no guide names them. What it takes:
+#   gold: 15g an hour or more at 70 kills an hour (non-elite, 6+ spawns in one zone - farms.py)
+#   a pattern farm: its best drop a recipe, 8g an hour or more from it
+#   and its best drop really sells (the robot saw sales, not only a listing) - a farm whose money is a listing nobody
+#   buys is no farm. Mobs of one zone that share a name (Arkkoran Oracle, Arkkoran Pincer) are one spot. The 15 best.
+SCOUT_MAX, SCOUT_GOLD, SCOUT_PATTERN = 15, 150000, 80000
+TOWNS = {"Undercity", "Stormwind City", "Darnassus", "Orgrimmar", "Ironforge", "Thunder Bluff", "Moonglade", "Arathi Basin", "Shen'dralas"}
+def per_hour(m):
+    kph = min(m["kph"], 70)
+    return (m["steady_h"] + m["rare_h"]) / max(m["kph"], 1) * kph
+def one_in(e):
+    return "most kills" if e >= 0.5 else "about 1 in %d" % round(1 / max(e, 0.0001))
+groups = {}
+for m in study["mobs"]:
+    if m["name"] in curated or m["elite"] or m["zone"] in TOWNS or not m.get("keys"):
+        continue
+    key = m["keys"][0]
+    if key[2] < 0.5:  # (its best drop sold under one every two days: a listing, not a market)
+        continue
+    ph = per_hour(m)
+    # (a pattern farm: the recipe itself pays 8g an hour, and drops 1 in 1,000 kills or more often - a world drop
+    # such as Greater Arcane Elixir's 1 in 5,000 is luck, not a farm)
+    key_h = m["notable"][0][1] * min(m["kph"], 70) / max(m["kph"], 1) if m["notable"] else 0
+    pattern = key[3] == 9 and key[1] >= 0.001 and key_h >= SCOUT_PATTERN
+    if key[3] == 9 and not pattern and key[1] < 0.001:
+        # (its money is the rest: judged as a gold farm, named by what pays)
+        pass
+    if ph < SCOUT_GOLD and not pattern:
+        continue
+    g = groups.setdefault((m["zone"], m["name"].split(" ")[0]), [])
+    g.append(m)
+scouted = []
+for (zone, word), ms in groups.items():
+    best = max(ms, key=per_hour)
+    def plural(n):
+        return n[:-1] + "ies" if n.endswith("y") and not n.endswith(("ay", "ey", "oy")) else (n + "es" if n.endswith(("s", "x", "sh", "ch")) else n + "s")
+    title = plural(best["name"]) + (" and kin" if len(ms) > 1 else "")
+    # (named by the drop that pays: a 1 in 5,000 world drop isn't what a spot is for)
+    order = [k for k in range(len(best["keys"])) if not (best["keys"][k][3] == 9 and best["keys"][k][1] < 0.001)] or [0]
+    key = best["keys"][order[0]]
+    kname = best["notable"][order[0]][0] if best["notable"] else "its drops"
+    # (a spot whose money is a drop of unknown rate - a recipe seen on one kill - is a lead, not a farm: printed for
+    # a person to check, never in Wolf's list)
+    if key[0] in (best.get("unknown") or []):
+        print("lead: %s (%s): %s, drop rate unknown - %d kill%s recorded" % (best["name"], zone, kname, best.get("kills") or 0,
+            "" if best.get("kills") == 1 else "s"))
+        continue
+    key_h = best["notable"][order[0]][1] * min(best["kph"], 70) / max(best["kph"], 1)
+    second = best["notable"][order[1]][0] if len(order) > 1 and best["notable"][order[1]][0] and best["notable"][order[1]][3] != "vendor" else None
+    bits = []
+    if key[3] == 9 and key_h >= per_hour(best) / 2:
+        # (Wolf's Farm card says "a pattern farm" itself when the chase is most of an hour)
+        bits.append("%s, %s" % (kname, one_in(key[1])))
+    else:
+        bits.append("%s, %s" % (kname, one_in(key[1])) + (" and %s" % second if second else ""))
+    if best.get("forever"):
+        k = best.get("kills") or 0
+        bits.append("Forever's own: %s, so a rough number" % ("%d kill%s recorded" % (k, "" if k == 1 else "s") if k else "few kills recorded"))
+    note = "; ".join(bits)
+    scouted.append((per_hour(best), title, zone, ms, note, key[0]))
+scouted.sort(key=lambda x: -x[0])
+for ph, title, zone, ms, note, kid in scouted[:SCOUT_MAX]:
+    out.append(mob_line(title, zone, ms, "data", None, note, ", scout = true, key = %d" % kid))
+    print("scout: %-28s %-22s %5.1fg/h  %s" % (title, zone, ph / 10000, note))
 for name, zone, lv, src, needs, note, items in GUIDE:
     out.append("    { n = %s, zone = %s, lv = \"%s\", kind = \"mobs\", needs = %s, kph = 8, coin = 0, vend = 0, items = \"\", skin = \"%s\", src = \"%s\", note = %s, elite = true }," % (
         lstr(name), lstr(zone), lv, lstr(needs), ",".join("%d:15000" % i for i in items), src, lstr(note)))

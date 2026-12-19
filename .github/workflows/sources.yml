@@ -35,11 +35,19 @@ jobs:
           echo /tmp/rel/Feed.lua > /tmp/feedpath
       - name: Build WolfData/Sources.lua and WolfData/Dungeons.lua
         run: python3 tools/sources/build.py /tmp/forever-db "$(cat /tmp/feedpath)" "/tmp/cdb/$(cat /tmp/cdbpath)"
+      # (Update 160, Jay: "come up with the alpha on a lot of different lucrative farms") the farm scout, daily: every
+      # mob at today's prices (tools/study/farms.py), the curated spots and the scout's finds (tools/study/spots.py);
+      # a find is NEW in Wolf for three days. Leads (a drop of unknown rate) are printed here, never shipped.
+      - name: The farm scout (WolfData/Spots.lua)
+        run: |
+          python3 tools/study/farms.py /tmp/forever-db "$(cat /tmp/feedpath)" "/tmp/cdb/$(cat /tmp/cdbpath)" /tmp/farmstudy.json
+          cp WolfData/Spots.lua /tmp/Spots_before.lua
+          python3 tools/study/spots.py /tmp/farmstudy.json WolfData/Spots.lua $(( $(date +%s) / 86400 )) /tmp/Spots_before.lua
       - name: Commit it when it changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add WolfData/Sources.lua WolfData/Dungeons.lua tools/sources/gaps.txt
+          git add WolfData/Sources.lua WolfData/Dungeons.lua tools/sources/gaps.txt WolfData/Spots.lua
           if git diff --cached --quiet; then echo "no change"; exit 0; fi
           git commit -m "Item sources from ForeverDB"
           git pull --rebase -q && git push

@@ -1215,7 +1215,8 @@ function I.FarmRows()
             if lv and x.hi and x.hi < lv - LOW_LEVELS then skip = true end
             if not missing and hour < floor then skip = true end
         end
-        local isNew = sp.added and FT.SPOTS_REFRESH and sp.added == FT.SPOTS_REFRESH
+        -- (Update 160: the farm scout refreshes daily, FT.SPOTS_REFRESH a UTC day - a find is new for three days)
+        local isNew = sp.added and FT.SPOTS_REFRESH and FT.SPOTS_REFRESH - sp.added >= 0 and FT.SPOTS_REFRESH - sp.added <= 3
         if isNew then newN = newN + 1 end
         if not skip then
             local kind = FarmKind(x, hour)
@@ -1548,6 +1549,9 @@ local function FillFarmCard(card, r)
     card.note:SetPoint("RIGHT", card, "RIGHT", 0, 0)
     local note = L[sp.note] or sp.note or ""
     if r.kind == "PATTERN" then note = L["A pattern farm: most of its gold is the chase, so an hour here is streaky."] .. " " .. note end
+    -- (Update 160) its best drop falling since it was found: others are farming it too
+    local crowd = FT.Spots.Crowded and FT.Spots.Crowded(r)
+    if crowd then note = FT.C("orange", crowd) .. " " .. note end
     card.note:SetText(note)
     local on = FT.db and FT.db.session and not FT.db.session.auto
     card.session:SetLabel(on and L["Stop the session"] or L["Start a session here"])

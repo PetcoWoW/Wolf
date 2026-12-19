@@ -89,6 +89,22 @@ local function Row(sp)
         parts = parts, skinParts = skinParts, coin = sp.kind == "mobs" and sp.coin * sp.kph or 0 }
 end
 
+-- (Update 160, Jay: "against a mega server, chances are other people will already figure it out") a spot getting
+-- crowded: its best drop (the scout's key, else what pays most) still falling to a new price, or settled 15%+ under
+-- where it was - the robot's new normal (Sources/Feed.lua). Pattern: Stormshroud Armor went 20g to 8g in the five
+-- days after Wolf found the Arkkoran nagas. nil: not crowded (or no word on it)
+function S.Crowded(x)
+    local sp = x and x.spot
+    if not sp then return nil end
+    local id = sp.key or (x.rareParts and x.rareParts[1] and x.rareParts[1].id) or (x.parts and x.parts[1] and x.parts[1].id)
+    local n = id and FT.Feed and FT.Feed.NewNormal and FT.Feed.NewNormal(id)
+    if not (n and n.old and n.now and n.now < n.old * 0.85) then return nil end
+    local day = date("!%b %d", n.since):gsub(" 0", " ")
+    local pct = math.floor((1 - n.now / n.old) * 100 + 0.5)
+    return string.format(n.state == "moving" and L["%s is falling: down %d%% since %s. Others are likely farming it."]
+        or L["%s settled %d%% lower since %s: others farm it too."], FT.Name(id) or L["Its best drop"], pct, day)
+end
+
 local cache, cacheFor, cacheLv
 function S.List()
     local rows, lv = FT.Market.Rows(), FT.Me.FarmLevel()

@@ -5997,6 +5997,70 @@ step("new normal", function()
   if not ok then error(err, 0) end
 end)
 
+-- (Update 160, Jay: "come up with the alpha on a lot of different lucrative farms") the farm scout's finds: NEW for
+-- three days (the refresh is a UTC day now), and a spot whose best drop is falling since says others farm it too
+step("farm scout", function()
+  local I, S, F = FT.Invest, FT.Spots, FT.Feed
+  -- (WOLF_SCOUT=1 with a real feed: each scouted spot as the game prices it - an hour, the crowding line - and checks
+  -- nothing else)
+  if os.getenv("WOLF_SCOUT") then
+    for _, x in ipairs(S.All()) do
+      if x.spot.scout or x.spot.src == "data" then
+        local hour = S.Hour(x)
+        print(("SCOUT %-26s %-20s %6.1fg/h rare %6.1fg/h | %s | %s"):format(x.spot.n, x.spot.zone, hour / 10000, (x.rare or 0) / 10000,
+          tostring(S.Crowded(x)), x.spot.note or ""))
+      end
+    end
+    return
+  end
+  local today = math.floor(time() / 86400)
+  local keepSpots, keepRefresh = FT.SPOTS, FT.SPOTS_REFRESH
+  local h = F.House()
+  local keepRaw, keepText = h and h.nnRaw, h and h.text.nn
+  local ok, err = pcall(function()
+    local found = { n = "Test Warlocks", zone = "Deadwind Pass", lv = "1-60", kind = "mobs", needs = nil, kph = 60, coin = 100, vend = 0,
+      items = "2770:900", skin = "", src = "data", note = "Ore, about 1 in 11", elite = false, scout = true, key = 2770, added = today }
+    local old = { n = "Old Warlocks", zone = "Deadwind Pass", lv = "1-60", kind = "mobs", needs = nil, kph = 60, coin = 100, vend = 0,
+      items = "2770:900", skin = "", src = "data", note = "", elite = false, scout = true, key = 2770, added = today - 5 }
+    local curated = { n = "Curated", zone = "Westfall", lv = "1-60", kind = "mobs", needs = nil, kph = 60, coin = 100, vend = 0,
+      items = "2770:900", skin = "", src = "both", note = "", elite = false, added = 135 }
+    FT.SPOTS, FT.SPOTS_REFRESH = { found, old, curated }, today
+    FT.Fire("FT_PRICES_CHANGED")
+    I.farmAll = true
+    local rows = I.FarmRows()
+    local new = {}
+    for _, r in ipairs(rows) do new[r.sp.n] = r.new end
+    I.farmAll = nil
+    assert(new["Test Warlocks"] == true, "a find today is NEW")
+    assert(not new["Old Warlocks"], "five days on it isn't")
+    assert(not new["Curated"], "an Update 135 spot isn't, the refresh a day now")
+    -- crowded: its key drop still falling to a new price, or settled lower
+    local x
+    for _, r in ipairs(S.All()) do if r.spot == found then x = r end end
+    assert(x, "the spot's row")
+    if h then
+      local function b36(n)
+        local d, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+        repeat local r = n % 36; out = d:sub(r + 1, r + 1) .. out; n = math.floor(n / 36) until n == 0
+        return out
+      end
+      h.text.nn = ""
+      h.nnRaw = { [2770] = table.concat({ "m", b36(today - 3), b36(2000), b36(800), b36(50), b36(70), "" }, ",") }
+      local c = S.Crowded(x)
+      assert(c and c:find("falling: down 60%%") and c:find("farming it"), "crowded, falling: " .. tostring(c))
+      h.nnRaw = { [2770] = table.concat({ "s", b36(today - 6), b36(2000), b36(1500), b36(50), b36(70), "c" }, ",") }
+      c = S.Crowded(x)
+      assert(c and c:find("settled 25%% lower"), "crowded, settled lower: " .. tostring(c))
+      h.nnRaw = { [2770] = table.concat({ "s", b36(today - 6), b36(2000), b36(2400), b36(50), b36(70), "c" }, ",") }
+      assert(S.Crowded(x) == nil, "a drop that rose: not crowded")
+    end
+  end)
+  FT.SPOTS, FT.SPOTS_REFRESH = keepSpots, keepRefresh
+  if h then h.nnRaw, h.text.nn = keepRaw, keepText end
+  FT.Fire("FT_PRICES_CHANGED")
+  if not ok then error(err, 0) end
+end)
+
 step("event engine", function()
   local E = FT.EventPicks
   -- (a replay on a real feed with its event record: WOLF_REAL=<unix time> prints the cards and picks then, and checks
