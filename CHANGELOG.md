@@ -1,5 +1,14 @@
 # Wolf
 
+## Update 157 - Invest's card fits, Reputation opens on its home
+
+- **Invest's call card never runs under its buttons** (Jay's screenshot: the track record overflowed). What doesn't fit
+  above the buttons goes, from the bottom: the track record first, then Wolf watches it; the call and why always
+  show. A new test checks every window size with the longest words Wolf writes.
+- **Reputation opens on its home page the first time** (Jay: "Reputation doesn't land us on our main reputation page
+  instantly"). On the tab's first click of a session the page wasn't built yet, and asking for its home fell back to
+  Recipes; now home is kept for it to open on. Craft was fine; both are tested on their first opening.
+
 ## Update 156 - A fix for the calendar in dungeons
 
 - **"Extra/Logic12.lua:281: attempt to compare field 'sequenceType' (a secret string value...)"** (Jay's error, in

@@ -1292,8 +1292,10 @@ end
 local SECTIONS = { home = true, recipes = true, path = true, crates = true, factions = true }
 function T.SetSection(v)
     state.section = SECTIONS[v] and v or "recipes"
-    if not homeBox and (state.section == "home" or state.section == "factions") then state.section = "recipes" end
+    -- (Update 157, Jay: "Reputation doesn't land us on our main reputation page instantly") before the page is built
+    -- (the tab's first click this session) home is kept for it to open on - it fell back to Recipes here
     if not page then return end
+    if not homeBox and (state.section == "home" or state.section == "factions") then state.section = "recipes" end
     T.seg:SetValue(state.section)
     local home = state.section == "home"
     if homeBox then homeBox:SetShown(home) end

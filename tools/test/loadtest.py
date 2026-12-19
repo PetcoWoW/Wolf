@@ -224,7 +224,14 @@ end)
 step("slash", function() SlashCmdList["WOLFOFBOOTYBAY"]("") end)
 mock.run(1)
 for _, tab in ipairs({ "today", "market", "make", "you", "signals", "radar", "pvp", "calc", "portfolio", "sessions", "sell", "settings", "craft", "reps" }) do
-  step("tab " .. tab, function() FT.Show(tab) end)
+  step("tab " .. tab, function()
+    -- (Update 157, Jay: "Reputation doesn't land us on our main reputation page instantly") the tab row's order: home
+    -- asked for, then the tab - on its very first opening, before the page is built
+    if (tab == "craft" or tab == "reps") and FT.Tabs[tab].Home then FT.Tabs[tab].Home() end
+    FT.Show(tab)
+    if tab == "reps" then assert(FT.Tabs.reps.Section() == "home", "Reputation's first opening: its home, not " .. tostring(FT.Tabs.reps.Section())) end
+    if tab == "craft" then assert(FT.Tabs.craft.View() == "home", "Craft's first opening: its home") end
+  end)
   mock.run(1)
 end
 -- (Update 109, one Wolf) no Full version tab anywhere; the Support page: who to mail if you like, and CurseForge
@@ -5958,7 +5965,31 @@ step("homes click through", function()
     -- (153, K1) the lanes: a line over each, the rows under it in that lane
     local lane
     for _, p in ipairs(home.picks.list.items) do if p.divider then lane = true else assert(lane, "a lane's line before its rows") end end
-    assert(home.card.watchLab:IsShown() and home.card.watching:GetText() ~= "", "Wolf watches it")
+    -- (157: shown when it fits - the smallest window has room for the call and why only; the check below)
+    assert(home.card.watching:GetText() ~= "", "Wolf watches it")
+    -- (Update 157, Jay's screenshot: the track record ran under the buttons) at every window size and on every pick -
+    -- the longest words Wolf writes (a 3-digit rise, a long event name) - nothing runs under the buttons
+    do
+      local card, keepSize = home.card, FT.S.windowSize
+      local longest = { id = picks[1].id, tag = "BUY", ev = picks[1].ev, now = picks[1].now, usual = picks[1].usual, perDay = picks[1].perDay,
+        held = 0, x = { id = picks[1].id, role = "item" }, lift = 102, lane = "hold", sellText = FT.L["sell in 1-3 weeks"], card = picks[1].card }
+      for _, size in ipairs({ "min", "std", "max" }) do
+        FT.SetWindowSize(size)
+        for _, p in ipairs({ longest, picks[1], picks[#picks] }) do
+          card:Show1(p)
+          mock.layout.Settle(card)
+          local top = card.buy:IsShown() and card.buy:GetTop() or card.watch:GetTop()
+          for _, t in ipairs({ card.call, card.why, card.watching, card.rec }) do
+            if t:IsShown() and t:GetText() ~= "" then
+              assert(t:GetBottom() >= top + 2, ("%s window: the card's text runs under its buttons (%s)"):format(size, t:GetText():sub(1, 40)))
+            end
+          end
+          assert(card.call:IsShown() and card.why:IsShown(), size .. " window: the call and why always show")
+        end
+      end
+      FT.SetWindowSize(keepSize)
+      card:Show1(picks[1])
+    end
     -- pick a BUY: + buy list and watch
     local buy
     for _, p in ipairs(picks) do if p.tag == "BUY" then buy = p break end end

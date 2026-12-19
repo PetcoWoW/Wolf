@@ -101,8 +101,29 @@ local function BuildCard(f)
         self.recLab:ClearAllPoints()
         self.recLab:SetPoint("TOPLEFT", self.watching, "BOTTOMLEFT", 0, -12)
     end
+    -- (Update 157, Jay's screenshot: the track record ran under the buttons) what doesn't fit above the buttons goes,
+    -- from the bottom: the track record first, then Wolf watches it - never text under the buttons
+    function c:Fit()
+        local h0 = self:GetHeight() or 0
+        if h0 <= 0 then return end -- (not laid out yet: OnSizeChanged fits it)
+        local room = h0 - 110 - (14 + 26 + 10)
+        local function H_(lab, t) return (lab:GetStringHeight() or 12) + 5 + (t:GetStringHeight() or 0) + 12 end
+        local parts = { { self.callLab, self.call }, { self.whyLab, self.why }, { self.watchLab, self.watching }, { self.recLab, self.rec } }
+        local used = 0
+        for i, part in ipairs(parts) do
+            local h = H_(part[1], part[2])
+            local fits = used + h <= room or i <= 2
+            part[1]:SetShown(fits); part[2]:SetShown(fits)
+            if fits then used = used + h else
+                for k = i + 1, #parts do parts[k][1]:Hide(); parts[k][2]:Hide() end
+                break
+            end
+        end
+    end
+    c:HookScript("OnSizeChanged", function(self) if self.shown1 then self:Fit() end end)
     function c:Show1(p)
         local has = p ~= nil
+        self.shown1 = p
         for _, w in ipairs({ self.tag, self.name, self.price, self.chart, self.callLab, self.call, self.whyLab, self.why, self.watchLab, self.watching, self.recLab, self.rec, self.buy, self.watch, self.hold }) do w:SetShown(has) end
         self.empty:SetShown(not has)
         if not p then return end
@@ -120,6 +141,7 @@ local function BuildCard(f)
         self.watching:SetText(H.WatchText(p))
         self.rec:SetText(FT.EventPicks.Record(p))
         self:Flow()
+        self:Fit()
         self.buy.x, self.watch.x = p, p
         self.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(p.id) and L["On the Buy list"] or L["Add to buy list"])
         self.buy:SetShown(p.tag == "BUY")
