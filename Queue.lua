@@ -133,6 +133,45 @@ function Q.MatsFor(row)
     return ToBuy(mats)
 end
 
+-- (Update 159, Jay: "Why is it showing Mooncloth at 79 silver each") what to put on the auction house's Buy list for
+-- materials (MatsFor's or Plan's): a material that's cheaper made (its source "craft") isn't bought at its craft cost
+-- (no one lists it that low: nothing would ever buy) - what it's made from is, for the crafts still short (two
+-- levels down, as it's priced); a vendor's goods come from the vendor (89.10). Each item once, what you hold of the
+-- ones made from counted off. { { id, qty, max (unit x slack) } }
+function Q.ShopItems(mats, slack)
+    slack = slack or 1.1
+    local out, index = {}, {}
+    -- need: how many of it all the crafts take (a made material: only the crafts of it still short)
+    local function Add(id, need, unit, source, via, depth)
+        if not (id and need and need > 0) then return end
+        if source == "craft" and via and depth < 2 then
+            local e = FT.Craft and FT.Craft.Eval and FT.Craft.Eval(via)
+            if e and e.parts then
+                local short = depth == 0 and math.max(0, need - Have(id)) or need
+                local crafts = math.ceil(short / math.max(via.outputQty or 1, 1))
+                for _, p in ipairs(e.parts) do Add(p.itemID, crafts * (p.qty or 1), p.unit, p.source, p.via, depth + 1) end
+                return
+            end
+        end
+        if source ~= "ah" or (FT.VendorOnly and FT.VendorOnly(id)) then return end
+        local x = index[id]
+        if not x then
+            x = { id = id, need = 0, unit = unit }
+            index[id] = x
+            out[#out + 1] = x
+        end
+        x.need = x.need + need
+        x.unit = x.unit or unit
+    end
+    for _, m in ipairs(mats or {}) do Add(m.id, m.need or 0, m.unit, m.source, m.via, 0) end
+    local list = {}
+    for _, x in ipairs(out) do
+        local qty = x.need - Have(x.id)
+        if qty > 0 then list[#list + 1] = { id = x.id, qty = qty, max = x.unit and math.floor(x.unit * slack) or nil } end
+    end
+    return list
+end
+
 -- (Update 80.2) the gold to buy `n` of a material: up the listings at the auction house, else at its unit price
 local function CostOf(part, n)
     if n <= 0 then return 0 end

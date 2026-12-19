@@ -128,6 +128,10 @@ if FEED and os.path.exists(FEED):
                 if first:
                     build_price[i].append(int(first, 36))
 build_price = {i: sorted(v)[len(v) // 2] for i, v in build_price.items()}
+# (Update 159) a feed with no prices in it (on Dec 19 the workflow passed Wolf's code file Sources/Feed.lua) left
+# nothing "traded", and the file lost 5,000 items' sources: a feed was given, so it must have prices - else stop
+if FEED and len(ah) < 1000:
+    sys.exit("build.py: the feed %s has %d traded items: not the prices (nothing written)" % (FEED, len(ah)))
 
 # (v0.56) cMaNGOS: farm values, world drops, spawns and respawns, dungeon wings
 cm = None

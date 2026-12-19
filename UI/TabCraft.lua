@@ -407,8 +407,35 @@ local function TakeLine(parent)
     f.line = UI.HLine(f, "line", 0.5)
     f.line:SetPoint("BOTTOMLEFT", 0, 0)
     f.line:SetPoint("BOTTOMRIGHT", 0, 0)
+    -- (Update 159) a material priced as made says how; any other shows the item
+    f:EnableMouse(true)
+    UI.Hover(f, function(self)
+        if self.tip then UI.TipText(self, self.tip[1], self.tip[2]) elseif self.id then UI.TipItem(self, self.id) end
+    end)
     return f
 end
+T.TakeLine = TakeLine
+
+-- (Update 159, Jay: "Why is it showing Mooncloth at 79 silver each") how a material's price was got, after its
+-- price: "each" at the auction house, "made" when it's cheaper made (with what it's made from on hover), "vendor"
+local function HowWord(m)
+    if m.source == "craft" then return L["made"] end
+    if m.source == "vendor" or m.source == "vendor~" then return L["vendor"] end
+    return L["each"]
+end
+local function MadeTip(m)
+    local r = m.source == "craft" and m.via
+    if not r then return nil end
+    local e = FT.Craft.Eval(r)
+    local from = {}
+    for _, p in ipairs(e and e.parts or {}) do from[#from + 1] = FT.Num(p.qty or 1) .. " " .. (FT.Name(p.itemID) or "?") end
+    local ah = FT.Price(m.id)
+    local q = math.max(r.outputQty or 1, 1)
+    return { L["Cheaper made than bought"], string.format(L["Made from %s%s, by %s. On the auction house: %s each. Shop buys what it's made from."],
+        table.concat(from, ", "), q > 1 and string.format(L[" (makes %s)"], FT.Num(q)) or "", FT.Craft.KnownByText(r),
+        ah and FT.Money(ah, "short") or L["none listed"]) }
+end
+T.HowWord = HowWord
 
 local function BuildPick(box)
     local d = CreateFrame("Frame", nil, box)
@@ -525,10 +552,8 @@ local function BuildPick(box)
     d.add:HookScript("OnEnter", function(self) if d.hold and FT.UseOver then FT.UseOver(self, d.hold) end end)
     d.shop = UI.Button(card, L["Shop ›"], 70, 30, "default", function(self)
         if not d.x then return end
-        local items = {}
-        for _, m in ipairs(FT.Queue.MatsFor({ r = d.x.r, e = d.x.e, crafts = d.n or 1 }) or {}) do
-            if (m.buy or 0) > 0 then items[#items + 1] = { id = m.id, qty = m.buy, max = m.unit and math.floor(m.unit * 1.05) or nil } end
-        end
+        -- (Update 159) what's cheaper made goes on as what it's made from; vendor goods stay off
+        local items = FT.Queue.ShopItems(FT.Queue.MatsFor({ r = d.x.r, e = d.x.e, crafts = d.n or 1 }), 1.05)
         FT.Shop.Click(self, FT.Name(d.x.r.output) or d.x.r.name or L["Wolf"], items)
     end)
     d.howLabel:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 48)
@@ -628,7 +653,8 @@ function T.ShowPick()
             l:SetPoint("RIGHT", d.card, "RIGHT", 0, 0)
             l.n:SetText(FT.Num(m.need))
             l.name:SetText(FT.ItemText(m.id, 26))
-            l.each:SetText(m.unit and (Money(m.unit) .. FT.C("dim", " " .. L["each"])) or "")
+            l.each:SetText(m.unit and (Money(m.unit) .. FT.C("dim", " " .. HowWord(m))) or "")
+            l.id, l.tip = m.id, MadeTip(m)
             l.need:SetText((m.buy or 0) > 0 and FT.C("orange", string.format(L["need %s"], FT.Num(m.buy))) or FT.C("up", L["have it"]))
             y = y - 32
         end
@@ -1159,10 +1185,8 @@ local function BuildCart(p)
     d.next:SetPoint("BOTTOMLEFT", 18, 14)
     d.shop = UI.Button(d, "", 344, 26, "primary", function()
         local _, mats = FT.Queue.Plan()
-        local list = {}
-        for _, m in ipairs(mats) do
-            if (m.buy or 0) > 0 and m.source == "ah" then list[#list + 1] = { id = m.id, qty = m.buy, max = m.unit and m.unit * 1.1 } end
-        end
+        -- (Update 159) a material that's cheaper made: what it's made from (before, it was left off)
+        local list = FT.Queue.ShopItems(mats, 1.1)
         FT.Shop.Click(d.shop, L["Wolf: Mass craft"], list)
     end)
     d.shop:SetPoint("BOTTOMLEFT", d.next, "TOPLEFT", 0, 8)

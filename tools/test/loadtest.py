@@ -5864,6 +5864,46 @@ step("zone change", function()
   end
 end)
 
+-- (Update 159, Jay: "check if there's any other errors like this") a price audit on a real feed: WOLF_AUDIT=1 with a
+-- real Feed.lua as the feed prices every recipe of the game as if one of yours knew them all, and prints each material
+-- that isn't bought on the auction house, and the crafts that pay most. Checks nothing; off without WOLF_AUDIT.
+step("price audit", function()
+  if not os.getenv("WOLF_AUDIT") then return end
+  local C = FT.Craft
+  local all = C.AllRecipes()
+  local book = {}
+  for _, r in ipairs(all) do
+    book[r.prof] = book[r.prof] or { list = {} }
+    table.insert(book[r.prof].list, { name = r.name, output = r.output, outputQty = r.outputQty, reagents = r.reagents })
+  end
+  FT.db.chars["Audit-1"] = { name = "Audit", side = FT.db.chars[FT.charKey] and FT.db.chars[FT.charKey].side or UnitFactionGroup("player") }
+  FT.db.recipes["Audit-1"] = book
+  FT.Fire("FT_RECIPES_CHANGED")
+  FT.Fire("FT_PRICES_CHANGED")
+  print("AUDIT house", FT.houseKey, "recipes", #all)
+  local seen = {}
+  for _, r in ipairs(all) do
+    local e = C.Eval(r)
+    for _, p in ipairs(e.parts or {}) do
+      if p.source ~= "ah" and not seen[p.itemID] then
+        seen[p.itemID] = true
+        local ah = FT.Price(p.itemID)
+        print(("MAT %s | %s | %s | ah %s | via %s"):format(FT.Name(p.itemID) or p.itemID, tostring(p.source), tostring(p.unit),
+          tostring(ah), tostring(p.via and p.via.name)))
+      end
+    end
+  end
+  local list
+  for _ = 1, 400 do list = C.ProfitCrafts(); if list then break end; mock.run(1) end
+  table.sort(list or {}, function(a, b) return (a.profit or 0) * math.min(a.perDayCrafts or 0, 20) > (b.profit or 0) * math.min(b.perDayCrafts or 0, 20) end)
+  for i = 1, math.min(40, #(list or {})) do
+    local c = list[i]
+    local e = c.eval
+    print(("TOP %s | %s | profit %d cost %d revenue %s | perDay %s crafts %s"):format(c.recipe.name, c.mode, math.floor(c.profit),
+      math.floor(e.cost or 0), tostring(e.revenue and math.floor(e.revenue)), tostring(c.perDay), tostring(c.perDayCrafts)))
+  end
+end)
+
 step("event engine", function()
   local E = FT.EventPicks
   -- (a replay on a real feed with its event record: WOLF_REAL=<unix time> prints the cards and picks then, and checks
@@ -8461,6 +8501,41 @@ step("what recipes cost", function()
     W("not crafting: 9107 " .. table.concat({ N((C.UnitCost(9107))) }, ""))
     FT.S.cheapestWay = true
     FT.Fire("FT_PRICES_CHANGED")
+    -- (Update 159, Jay: "Why is it showing Mooncloth at 79 silver each") a cooldown craft is never the cheapest way
+    -- to get a material: 9101, whose cheapest way is its craft (56 against the house), with a cooldown is bought
+    do
+      local keepCd = C.CooldownDays
+      local _, before = C.UnitCost(9101)
+      assert(before == "craft", "9101 is made, without a cooldown")
+      C.CooldownDays = function(r) return (r and r.output == 9101) and 4 or keepCd(r) end
+      FT.Fire("FT_PRICES_CHANGED")
+      local _, how = C.UnitCost(9101)
+      assert(how ~= "craft", "a cooldown craft priced a material: " .. tostring(how))
+      C.CooldownDays = keepCd
+      FT.Fire("FT_PRICES_CHANGED")
+    end
+    -- (Update 159) Shop: a made material goes on the Buy list as what it's made from (Silk Sash's 9101, made by Potion
+    -- A2), never at its craft cost; a vendor's goods (9108) stay off; the card's row says "made" and why
+    do
+      local sash, a2 = C.Find("9107:Silk Sash"), C.Find("9101:Potion A2")
+      local e = C.Eval(sash)
+      local mats = FT.Queue.MatsFor({ r = sash, e = e, crafts = 3 })
+      local items = FT.Queue.ShopItems(mats, 1.1)
+      local got = {}
+      for _, it in ipairs(items) do got[it.id] = it end
+      assert(not got[9101], "a made material isn't bought at its craft cost")
+      assert(not got[9108], "vendor goods stay off the auction house list")
+      for _, p in ipairs(C.Eval(a2).parts) do
+        local want = 3 * (p.qty or 1) - FT.Queue.Have(p.itemID)
+        if p.source == "ah" and want > 0 then
+          assert(got[p.itemID] and got[p.itemID].qty == want, "what it's made from, for 3: " .. p.itemID .. " " .. tostring(got[p.itemID] and got[p.itemID].qty))
+          assert(got[p.itemID].max == math.floor(p.unit * 1.1), "at most a tenth over")
+        end
+      end
+      local made, vend
+      for _, m in ipairs(mats) do if m.id == 9101 then made = m elseif m.id == 9108 then vend = m end end
+      assert(FT.Tabs.craft.HowWord(made) == "made" and FT.Tabs.craft.HowWord(vend) == "vendor", "the row says how")
+    end
     W("-- each recipe")
     local WORDS = { "liquidity", "signal", "strength", "reason", "sell", "sellStrength", "sellReason" }
     for _, r in ipairs(list) do

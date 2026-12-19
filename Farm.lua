@@ -434,6 +434,9 @@ function F.Way(id)
             if each < price * 0.85 then
                 c = { kind = "CRAFT", text = string.format(L["Craft it: %s makes it for %s (%s under buying)"], FT.Craft.KnownByText(r),
                     FT.Money(math.floor(each), "short"), FT.Money(math.floor(price - each), "short")) }
+                -- (Update 159) a cooldown craft: one at a time, not a way to get many
+                local cd = FT.Craft.CooldownDays and FT.Craft.CooldownDays(r)
+                if cd then c.text = c.text .. string.format(L[", one every %d hours"], math.floor(cd * 24 + 0.5)) end
             end
         end
     end

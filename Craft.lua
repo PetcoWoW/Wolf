@@ -157,7 +157,10 @@ local function Cheapest(itemID, depth, visiting, qty)
     Offer(FT.PriceCap and FT.PriceCap(itemID), "vendor")
     if FT.S.cheapestWay and depth < 2 then
         for _, r in ipairs(makers[itemID] or {}) do
-            if not visiting[r.key] then
+            -- (Update 159, Jay: "Why is it showing Mooncloth at 79 silver each") a craft with a cooldown is no way to
+            -- get a material: Mooncloth "made" from 2 Felcloth came to 80s against its 38g on the auction house, and
+            -- a tailor makes one every four days - so Gloves of Spell Mastery's 8 looked like +315g a craft
+            if not visiting[r.key] and not C.CooldownDays(r) then
                 visiting[r.key] = true
                 local total, whole = Materials(r, depth + 1, visiting)
                 visiting[r.key] = nil
