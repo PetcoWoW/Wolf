@@ -255,7 +255,7 @@ F.Decode = Decode
 -- Reading a house's feed: one pass over its text keeps each item's part (h.raw). That pass is ~15 ms for 7,000+
 -- items - done in the background a little each frame right after login (Warm), so nothing waits for it in one
 -- frame; whatever asks before it's done finishes the rest at once.
-local FIELDS = { "data", "sold", "hourly", "month", "press", "at", "rd", "nn" } -- (159) nn: the new normals
+local FIELDS = { "data", "sold", "hourly", "month", "press", "at", "rd", "nn", "fr" } -- (159) nn: the new normals; (160) fr: new on the AH
 -- (95.14, Jay: "on login Wolf takes up too much memory") each item's part is kept as where it starts in the feed's
 -- own text, not as a copy of it: the copies were ~5 MB a house on top of the text (the hourly lines alone ~3 MB).
 -- An item's part: F.Piece(text, where) (a string there - put in by hand, the tests - is the part itself)
@@ -265,7 +265,7 @@ local function Piece(text, at)
 end
 F.Piece = Piece
 local function NewRead(h)
-    return { h = h, field = 1, pos = 1, n = 0, raw = {}, sold = {}, hourly = {}, month = {}, press = {}, at = {}, rd = {}, nn = {} }
+    return { h = h, field = 1, pos = 1, n = 0, raw = {}, sold = {}, hourly = {}, month = {}, press = {}, at = {}, rd = {}, nn = {}, fr = {} }
 end
 
 -- read on until done (true) or the clock passes stopAt (false)
@@ -315,9 +315,9 @@ local function Finish(st)
     -- when asked for (F.SoldDays, F.Hourly)
     -- text: the feed's own texts the parts are read from (raw: id -> where its part starts in text.data)
     return { t = h.t, firstDay = h.firstDay, items = items, raw = raw, count = st.n, seen = seen, est = h.est, own = h.own,
-        text = { data = h.data, sold = h.sold, hourly = h.hourly, month = h.month, at = h.at, rd = h.rd, nn = h.nn },
+        text = { data = h.data, sold = h.sold, hourly = h.hourly, month = h.month, at = h.at, rd = h.rd, nn = h.nn, fr = h.fr },
         soldRaw = st.sold, soldFirst = h.soldFirst, hourRaw = st.hourly, hourFirst = h.hourFirst, monthRaw = st.month, pressRaw = st.press, atRaw = st.at, rdRaw = st.rd,
-        nnRaw = st.nn }
+        nnRaw = st.nn, frRaw = st.fr }
 end
 
 local function Parse(h, st)
@@ -534,6 +534,51 @@ function F.NewNormalWords(itemID, perDay)
     -- (after "sells N a day": "(was 279)" follows with a space, a word alone after a dot)
     w.sells = #bits > 0 and ((w.word and #bits == 1) and FT.C("dim", " ·  ") or "") .. table.concat(bits, FT.C("dim", "  ·  ")) or nil
     return w, n
+end
+
+-- (Update 160, Jay: "dig around... you might be surprised") new on the auction house: first listed in the last 7
+-- days on a house the robot has watched for three weeks (tools/feed/normal.mjs) - Forever hides 40% of its items until
+-- someone finds one, so a new listing is often a new drop. { since (unix time, its first day), sold, avg } or nil
+function F.Fresh(itemID, house)
+    local h = F.House(house)
+    local at = h and h.frRaw and h.frRaw[itemID]
+    if not at then return nil end
+    local since, sold, avg = (Piece(h.text.fr, at) or ""):match("^(%w+),(%w+),(%w+)$")
+    if not (Dec(since) and Dec(sold) and Dec(avg)) then return nil end
+    return { since = Dec(since) * 86400, sold = Dec(sold), avg = Dec(avg) }
+end
+-- every one, the most gold sold first: { { id, since, sold, avg } }
+function F.FreshList(house)
+    local h = F.House(house)
+    local out = {}
+    for id in pairs(h and h.frRaw or {}) do
+        local x = F.Fresh(id, house)
+        if x then x.id = id; out[#out + 1] = x end
+    end
+    table.sort(out, function(a, b) return a.sold * a.avg > b.sold * b.avg end)
+    return out
+end
+-- in words: "new on the auction house since Dec 17", and who drops it (its best drop in Wolf's sources, with
+-- "1 kill recorded" for a Forever mob seen a few times) - nil when it isn't new
+function F.FreshWords(itemID)
+    local x = F.Fresh(itemID)
+    if not x then return nil end
+    local day = date("!%b %d", x.since):gsub(" 0", " ")
+    local text = string.format(L["New on the auction house since %s"], day)
+    local g = FT.Where and FT.Where.Get and FT.Where.Get(itemID)
+    local best
+    for _, d in ipairs(g and g.drops or {}) do
+        if d.who and d.who.name and (not best or (d.chance or 0) > (best.chance or 0)) then best = d end
+    end
+    if best then text = text .. ": " .. F.DropPhrase(best) end
+    return text, best, x
+end
+-- "Ghostfang Alpha drops it (1 kill recorded)"; a record at no rate (one seen among many kills): "Mage Hunter dropped one"
+function F.DropPhrase(d)
+    local kills = FT.SRC_FEW and d.who.id and FT.SRC_FEW[d.who.id]
+    if (d.chance or 0) <= 0 then return string.format(L["%s dropped one"], d.who.name) end
+    return string.format(L["%s drops it"], d.who.name)
+        .. (kills and (" " .. (kills == 1 and L["(1 kill recorded)"] or string.format(L["(%d kills recorded)"], kills))) or "")
 end
 
 function F.Read(itemID, house)

@@ -1259,6 +1259,21 @@ function I.OpenZoneMap(zone)
     return false
 end
 
+-- (Update 160) the newest drop worth a look: first listed this week, a mob drops it (Wolf's sources), sold the most
+-- gold - "NEW: Recipe: Flank au Poivre, about 50g · Ghostfang Alpha drops it (1 kill recorded)"; nil: none
+function I.FreshLead()
+    local F = FT.Feed
+    if not (F and F.FreshList) then return nil end
+    for _, x in ipairs(F.FreshList()) do
+        local _, best = F.FreshWords(x.id)
+        if best then
+            return FT.C("blue", L["NEW"] .. ": ") .. FT.C("text", (FT.Name(x.id) or "?") .. ", " .. string.format(L["about %s"], Gold(x.avg)))
+                .. FT.C("dim", "  ·  " .. F.DropPhrase(best))
+        end
+    end
+    return nil
+end
+
 local function BuildFarm(p)
     local f = CreateFrame("Frame", nil, p)
     f:SetAllPoints()
@@ -1584,6 +1599,10 @@ function I.FillFarm()
     else
         hotText = L["nothing's jumped on real sales today"] .. FT.C("dim", "   " .. L["(what sold, not what's listed)"])
     end
+    -- (Update 160) a new drop: the item first listed this week that sold the most gold and a mob drops - first, ahead
+    -- of what jumped (nothing new: as before)
+    local lead = I.FreshLead and I.FreshLead()
+    if lead then hotText = lead .. (#list > 0 and (FT.C("dim", "   ·   ") .. hotText) or "") end
     f.hot.text:SetText(hotText)
     f.hot.newSpots:SetShown(newN > 0)
     f.hot.newSpots:SetLabel(I.farmNewOnly and L["every spot ›"] or string.format(newN == 1 and L["%d new spot from the refresh"] or L["%d new spots from the refresh"], newN))

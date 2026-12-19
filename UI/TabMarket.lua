@@ -1123,6 +1123,9 @@ local function SectionTexts(key, id, s)
         local propped = FT.An.Propped and FT.An.Propped(s)
         if propped then lines[#lines + 1] = FT.C("down", propped) end
         if s.bait then lines[#lines + 1] = L["The cheapest one looks like bait: don't price off it."] end
+        -- (Update 160) new on the auction house, and who drops it
+        local fresh = FT.Feed and FT.Feed.FreshWords and FT.Feed.FreshWords(id)
+        if fresh then lines[#lines + 1] = FT.C("blue", fresh) end
         -- who else buys it: reputation grinders, Waylaid Crates, a limited recipe
         for _, line in ipairs(FT.DemandLines and FT.DemandLines(id) or {}) do lines[#lines + 1] = FT.C("accent", line) end
         local sum = table.remove(lines, 1) or FT.C("dim", L["No price yet"])

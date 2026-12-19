@@ -6011,6 +6011,10 @@ step("farm scout", function()
           tostring(S.Crowded(x)), x.spot.note or ""))
       end
     end
+    for _, x in ipairs(F.FreshList and F.FreshList() or {}) do
+      print(("FRESH %-40s sold %4d avg %7.1fg | %s"):format(FT.Name(x.id) or x.id, x.sold, x.avg / 10000, tostring((F.FreshWords(x.id)))))
+    end
+    print("LEAD", tostring(I.FreshLead and I.FreshLead()))
     return
   end
   local today = math.floor(time() / 86400)
@@ -6053,6 +6057,36 @@ step("farm scout", function()
       assert(c and c:find("settled 25%% lower"), "crowded, settled lower: " .. tostring(c))
       h.nnRaw = { [2770] = table.concat({ "s", b36(today - 6), b36(2000), b36(2400), b36(50), b36(70), "c" }, ",") }
       assert(S.Crowded(x) == nil, "a drop that rose: not crowded")
+      -- (Update 160) new on the auction house: first listed this week, and who drops it
+      local keepFr, keepFrText, keepGet, keepFew = h.frRaw, h.text.fr, FT.Where.Get, FT.SRC_FEW
+      local id = 990177
+      FT.Where.Get = function(i)
+        local g = keepGet(i)
+        if i == id then g.drops = { { who = { id = 249225, name = "Ghostfang Alpha" }, chance = 10000 } } end
+        return g
+      end
+      FT.SRC_FEW = setmetatable({ [249225] = 1 }, { __index = keepFew })
+      h.text.fr = ""
+      h.frRaw = { [id] = table.concat({ b36(today - 2), b36(43), b36(495000) }, ",") }
+      local ok2, err2 = pcall(function()
+        local plain = function(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "") end
+        local x2 = F.Fresh(id)
+        assert(x2 and x2.sold == 43 and x2.avg == 495000 and x2.since == (today - 2) * 86400, "read")
+        local words = F.FreshWords(id)
+        assert(words and words:find("^New on the auction house since %a+ %d+: Ghostfang Alpha drops it %(1 kill recorded%)$"), "words: " .. tostring(words))
+        local lead = plain(I.FreshLead())
+        assert(lead:find("^NEW: .-, about 50") and lead:find("Ghostfang Alpha drops it %(1 kill recorded%)"), "the Farm strip: " .. lead)
+        assert(F.Fresh(2770) == nil and F.FreshWords(2770) == nil, "not new: nothing")
+        -- a one-off record (no rate): said as one seen
+        FT.Where.Get = function(i)
+          local g = keepGet(i)
+          if i == id then g.drops = { { who = { id = 4681, name = "Mage Hunter" }, chance = 0 } } end
+          return g
+        end
+        assert(F.FreshWords(id):find("Mage Hunter dropped one$"), "a one-off: " .. F.FreshWords(id))
+      end)
+      h.frRaw, h.text.fr, FT.Where.Get, FT.SRC_FEW = keepFr, keepFrText, keepGet, keepFew
+      if not ok2 then error(err2, 0) end
     end
   end)
   FT.SPOTS, FT.SPOTS_REFRESH = keepSpots, keepRefresh
