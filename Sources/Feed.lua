@@ -255,7 +255,7 @@ F.Decode = Decode
 -- Reading a house's feed: one pass over its text keeps each item's part (h.raw). That pass is ~15 ms for 7,000+
 -- items - done in the background a little each frame right after login (Warm), so nothing waits for it in one
 -- frame; whatever asks before it's done finishes the rest at once.
-local FIELDS = { "data", "sold", "hourly", "month", "press", "at", "rd" }
+local FIELDS = { "data", "sold", "hourly", "month", "press", "at", "rd", "nn" } -- (159) nn: the new normals
 -- (95.14, Jay: "on login Wolf takes up too much memory") each item's part is kept as where it starts in the feed's
 -- own text, not as a copy of it: the copies were ~5 MB a house on top of the text (the hourly lines alone ~3 MB).
 -- An item's part: F.Piece(text, where) (a string there - put in by hand, the tests - is the part itself)
@@ -265,7 +265,7 @@ local function Piece(text, at)
 end
 F.Piece = Piece
 local function NewRead(h)
-    return { h = h, field = 1, pos = 1, n = 0, raw = {}, sold = {}, hourly = {}, month = {}, press = {}, at = {}, rd = {} }
+    return { h = h, field = 1, pos = 1, n = 0, raw = {}, sold = {}, hourly = {}, month = {}, press = {}, at = {}, rd = {}, nn = {} }
 end
 
 -- read on until done (true) or the clock passes stopAt (false)
@@ -315,8 +315,9 @@ local function Finish(st)
     -- when asked for (F.SoldDays, F.Hourly)
     -- text: the feed's own texts the parts are read from (raw: id -> where its part starts in text.data)
     return { t = h.t, firstDay = h.firstDay, items = items, raw = raw, count = st.n, seen = seen, est = h.est, own = h.own,
-        text = { data = h.data, sold = h.sold, hourly = h.hourly, month = h.month, at = h.at, rd = h.rd },
-        soldRaw = st.sold, soldFirst = h.soldFirst, hourRaw = st.hourly, hourFirst = h.hourFirst, monthRaw = st.month, pressRaw = st.press, atRaw = st.at, rdRaw = st.rd }
+        text = { data = h.data, sold = h.sold, hourly = h.hourly, month = h.month, at = h.at, rd = h.rd, nn = h.nn },
+        soldRaw = st.sold, soldFirst = h.soldFirst, hourRaw = st.hourly, hourFirst = h.hourFirst, monthRaw = st.month, pressRaw = st.press, atRaw = st.at, rdRaw = st.rd,
+        nnRaw = st.nn }
 end
 
 local function Parse(h, st)
@@ -479,6 +480,61 @@ local function BaseRead(itemID, house)
     return out
 end
 F.BaseRead = BaseRead
+
+-- (Update 159, Jay: "when an item settles at a new price, it's important to know how many sell at that price and
+-- what the volatility is") the robot's new normal for an item (tools/feed/normal.mjs): nil when its price hasn't
+-- moved. { state = "settled" | "moving", since (unix time, the UTC day it began), old, now (prices), before, after
+-- (sales a day, the robot's count), word = "consistent" | "variable" | "volatile" | nil (settled only) }
+local NN_STATE = { s = "settled", m = "moving" }
+local NN_WORD = { c = "consistent", v = "variable", x = "volatile" }
+function F.NewNormal(itemID, house)
+    local h = F.House(house)
+    local at = h and h.nnRaw and h.nnRaw[itemID]
+    if not at then return nil end
+    local part = Piece(h.text.nn, at)
+    local st, since, old, now, before, after, word = (part or ""):match("^(%a),(%w*),(%w*),(%w*),(%w*),(%w*),(%a*)$")
+    if not (NN_STATE[st] and Dec(since) and Dec(old) and Dec(now)) then return nil end
+    return { state = NN_STATE[st], since = Dec(since) * 86400, old = Dec(old), now = Dec(now), before = Dec(before),
+        after = Dec(after), word = NN_WORD[word] }
+end
+
+-- ... in words, for the lines that are already there (no new box: Jay, "enhance what is already on the add-on"):
+--   head  the Market box's first line ("New normal since Dec 10", "Fell 67% since Dec 18": the item's header line
+--         says what it was - the box's first line shares the top with a button), usual (after the card's Usual: "since Dec 10" / "still moving"), tip (the tooltip's line),
+--   sells (after "sells N a day": "(was 300) · consistent"), word (the card's Sells a day: "consistent")
+-- perDay: the sales a day the line shows - "was" is the robot's before against after, on the same count
+local SALES_MOVED = 0.15
+local WORD_COLOR = { consistent = "up", variable = "accent", volatile = "orange" }
+function F.NewNormalWords(itemID, perDay)
+    local n = F.NewNormal(itemID)
+    if not n then return nil end
+    local day = date("!%b %d", n.since):gsub(" 0", " ")
+    local old = FT.Money(math.floor(n.old), "short")
+    local w = {}
+    if n.state == "settled" then
+        w.head = FT.C("accent", string.format(L["New normal since %s"], day))
+        w.usual = string.format(L["since %s"], day)
+        w.tip = string.format(L["new normal since %s, was %s"], day, old)
+    else
+        local fell = n.now < n.old
+        local pct = math.floor(math.abs(n.now / n.old - 1) * 100 + 0.5)
+        w.head = FT.C("orange", string.format(fell and L["Fell %d%% since %s"] or L["Rose %d%% since %s"], pct, day))
+        w.usual = L["still moving"]
+        w.tip = string.format(fell and L["fell %d%% since %s, still finding its price"] or L["rose %d%% since %s, still finding its price"], pct, day)
+    end
+    local bits = {}
+    if perDay and perDay > 0 and n.before and n.after and n.after > 0 and n.before > 0
+        and math.abs(n.after / n.before - 1) >= SALES_MOVED then
+        bits[#bits + 1] = FT.C("dim", string.format(L["(was %s)"], FT.Num(math.floor(perDay * n.before / n.after + 0.5))))
+    end
+    if n.word then
+        w.word = FT.C(WORD_COLOR[n.word], L[n.word])
+        bits[#bits + 1] = w.word
+    end
+    -- (after "sells N a day": "(was 279)" follows with a space, a word alone after a dot)
+    w.sells = #bits > 0 and ((w.word and #bits == 1) and FT.C("dim", " ·  ") or "") .. table.concat(bits, FT.C("dim", "  ·  ")) or nil
+    return w, n
+end
 
 function F.Read(itemID, house)
     local out = BaseRead(itemID, house)

@@ -68,7 +68,14 @@ end
 -- fall since the last check, a flooded market, more sellers than usual)
 function UI.RiskHead(s)
     local head = {}
-    if s.spike then
+    -- (Update 159) a price that moved: settled at a new normal, or still finding its price (the robot's) - "crashing,
+    -- normally 59g" said it of Mooncloth ten days after it settled at 40g
+    local n = s.id and FT.Feed and FT.Feed.NewNormal and FT.Feed.NewNormal(s.id)
+    if n then
+        local was = FT.Money(math.floor(n.old), "short")
+        head[1] = n.state == "settled" and FT.C("accent", string.format(L["at a new normal, was %s"], was))
+            or FT.C("orange", string.format(L["still finding its price, was %s"], was))
+    elseif s.spike then
         head[1] = FT.C("accent", L["price jump (buyout?): fair %s"]:format(FT.Money(s.fair, "short")))
     elseif s.falling then
         head[1] = FT.C("down", L["falling fast: %s, fair %s"]:format(FT.Pct(s.price / s.fair - 1, true), FT.Money(s.fair, "short")))

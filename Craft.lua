@@ -515,6 +515,12 @@ local profitList, profitBusy, profitAt
 -- essence transmutes 23h (Iron to Gold and Mithril to Truesilver: 1h, no real cap)
 local COOLDOWN_ITEMS = { [14342] = 95 / 24, [12360] = 47 / 24, [15409] = 71 / 24 } -- Mooncloth, Arcanite Bar, Refined Deeprock Salt
 local SHORT_TRANSMUTE = { ["transmute: iron to gold"] = true, ["transmute: mithril to truesilver"] = true }
+-- (Update 159) a timer in words, whole days rounded: Mooncloth's 95 hours said "every 3 days", Arcanite's 47 "every 1
+-- days" and a transmute's 23 "every 0 days" (%d cut them)
+function C.EveryText(days)
+    local d = math.floor((days or 1) + 0.5)
+    return d <= 1 and L["once a day"] or string.format(L["every %d days"], d)
+end
 function C.CooldownDays(r)
     if COOLDOWN_ITEMS[r.output] then return COOLDOWN_ITEMS[r.output] end
     if type(r.name) == "string" and r.name:find("^Transmute") and not SHORT_TRANSMUTE[r.name:lower()] then return 23 / 24 end

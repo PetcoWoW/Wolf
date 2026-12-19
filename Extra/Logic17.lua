@@ -479,7 +479,7 @@ function F.craft(me, mins)
     for _, cd in ipairs(FT.Craft and FT.Craft.ReadyCooldowns and FT.Craft.ReadyCooldowns() or {}) do
         out[#out + 1] = { kind = "CRAFT", mins = 3, gold = cd.profit, recipe = cd.recipe, id = cd.recipe and cd.recipe.output,
             title = string.format(L["%s's %s is ready"], cd.who, cd.name),
-            why = string.format(L["+%s a craft, once every %d days: don't leave it waiting."], FT.Money(math.floor(cd.profit), "short"), cd.days),
+            why = string.format(L["+%s a craft, once every %d days: don't leave it waiting."], FT.Money(math.floor(cd.profit), "short"), math.max(1, math.floor(cd.days + 0.5))),
             go = { page = "craft", recipe = cd.recipe } }
     end
     EyeSteps(out)

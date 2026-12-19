@@ -346,6 +346,8 @@ function E.Call(id)
         noise = x.swing or 0, state = x.dip and "dip" or "normal", perDay = rate and rate.perDay or nil } or nil
     -- (Update 134, Jay: "way too many words") short: the one reason a move's line says (the first sign of a trap)
     local verdict, tag, plain, why, short = "HOLD", "fair", L["nothing to do"], {}, nil
+    -- (Update 159) the robot's new normal for it: settled (its usual is the new price already), or still moving
+    local nn = FT.Feed and FT.Feed.NewNormal and FT.Feed.NewNormal(id)
     if not x.usual then
         tag, plain = "thin", L["too few sales to judge"]
     elseif gs and (gs.state == "falling" or gs.state == "watching") then
@@ -354,6 +356,13 @@ function E.Call(id)
     elseif x.cheap then
         verdict, tag = "BUY", "snipe"
         plain = string.format(L["a cheap listing, %d%% under its usual low"], math.floor((1 - x.now / x.usualLow) * 100 + 0.5))
+    elseif x.dip and nn and nn.state == "moving" and nn.now < nn.old then
+        -- (Update 159) still finding its price after a fall: a third kept falling, 1 in 6 came back (Dec 19, all US
+        -- houses) - no buy until it settles
+        verdict, tag = "WAIT", "moving"
+        plain = string.format(L["still finding its price: down %d%% since %s"], math.floor((1 - nn.now / nn.old) * 100 + 0.5),
+            (date("!%b %d", nn.since):gsub(" 0", " ")))
+        short = L["still finding its price"]
     elseif x.dip and Bounced(x) then
         verdict, tag = "HOLD", "bounced"
         plain = L["back near its usual price: the dip is over"]
@@ -377,6 +386,10 @@ function E.Call(id)
         plain = L["selling normally: dips like this usually bounce"]
     end
     if gs and gs.state == "settling" then why[#why + 1] = string.format(L["%s settled: this is its new usual"], gs.name or L["its group"]) end
+    if nn and nn.state == "settled" then
+        why[#why + 1] = string.format(L["a new normal since %s (was %s): this is its usual"], (date("!%b %d", nn.since):gsub(" 0", " ")),
+            FT.Money(math.floor(nn.old), "short"))
+    end
     local where
     if x.dev and x.usual then
         local pc = math.floor(math.abs(x.dev) * 100 + 0.5)

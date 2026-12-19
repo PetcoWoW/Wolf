@@ -5904,6 +5904,99 @@ step("price audit", function()
   end
 end)
 
+-- (Update 159, Jay: "when an item settles at a new price, it's important to know how many sell at that price and
+-- what the volatility is" - "enhance what is already on the add-on") the robot's new normal, in the lines that were
+-- already there: the Market box's first line and its sales line, the item card's Usual and Sells a day, the
+-- tooltip's Shift line; and the brain: no buy while a fallen price is still finding its level.
+-- WOLF_NN=1 with a real feed carrying nn prints them for Mooncloth, Arcanite Bar and Mountain Silversage instead.
+step("new normal", function()
+  local F = FT.Feed
+  local h = F.House()
+  assert(h, "a house")
+  if os.getenv("WOLF_NN") then
+    for _, id in ipairs({ 14342, 12360, 13465, 13463, 14256 }) do
+      local n = F.NewNormal(id)
+      print("NN", id, FT.Name(id), n and n.state, n and n.word)
+      local sum, more = FT.Tabs.market.SectionText("price", id)
+      print("  BOX", sum)
+      for _, l in ipairs(more or {}) do print("  BOX", l) end
+      FT.Show("market")
+      FT.ItemCard.Open("item", id); mock.run(0.2)
+      local f = FT.ItemCard.Frame()
+      for i = 1, 4 do print("  CARD", f.cells[i].k:GetText(), f.cells[i].v:GetText()) end
+      print("  HEAD", table.concat(FT.UI.RiskHead(FT.An.Stats(id)), " "))
+      local c = FT.Engine and FT.Engine.Call(id)
+      print("  CALL", c and c.verdict, c and c.tag, c and c.plain, c and table.concat(c.why or {}, " | "))
+      local tip = FT.TooltipLines and FT.TooltipLines(id, true)
+      for _, l in ipairs(tip or {}) do if type(l) == "table" and l[1] then print("  TIP", l[1], l[2] or "") end end
+    end
+    return
+  end
+  local keepRaw, keepText = h.nnRaw, h.text.nn
+  local today = math.floor(time() / 86400)
+  -- (parts by hand: F.Piece takes a string as the part itself)
+  local item, other = 2770, 2771
+  local function b36(n)
+    local d, out = "0123456789abcdefghijklmnopqrstuvwxyz", ""
+    repeat local r = n % 36; out = d:sub(r + 1, r + 1) .. out; n = math.floor(n / 36) until n == 0
+    return out
+  end
+  h.text.nn = ""
+  h.nnRaw = {
+    [item] = table.concat({ "s", b36(today - 9), b36(600000), b36(404800), b36(314), b36(687), "c" }, ","),
+    [other] = table.concat({ "m", b36(today - 1), b36(1600), b36(535), b36(25000), b36(29000), "" }, ","),
+  }
+  local ok, err = pcall(function()
+    local n = F.NewNormal(item)
+    assert(n and n.state == "settled" and n.old == 600000 and n.now == 404800 and n.word == "consistent", "read: " .. tostring(n and n.state))
+    assert(n.since == (today - 9) * 86400, "since a UTC day")
+    local w = F.NewNormalWords(item, 660)
+    local plain = function(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "") end
+    assert(plain(w.head):find("^New normal since %a+ %d+"), "the first line: " .. plain(w.head))
+    -- (the item's header line says what it was, the box's first line stays short beside its button)
+    local headLine = table.concat(FT.UI.RiskHead({ id = item }), " ")
+    assert(plain(headLine):find("at a new normal, was 60"), "the header: " .. plain(headLine))
+    assert(plain(w.sells):find("%(was 302%)") and plain(w.sells):find("consistent"), "sales: " .. plain(w.sells))
+    local m = F.NewNormalWords(other)
+    assert(plain(m.head):find("^Fell 67%% since"), "moving: " .. plain(m.head))
+    assert(plain(table.concat(FT.UI.RiskHead({ id = other }), " ")):find("still finding its price, was 16"), "the header, moving")
+    assert(FT.Craft.EveryText(95 / 24) == "every 4 days" and FT.Craft.EveryText(47 / 24) == "every 2 days"
+      and FT.Craft.EveryText(23 / 24) == "once a day", "timers in whole days")
+    assert(m.word == nil and m.sells == nil, "no word while it's moving")
+    -- the Market box: its first line is the new normal (not "% under normal"), its sales line says how they changed
+    local sum, more = FT.Tabs.market.SectionText("price", item)
+    assert(plain(sum):find("^New normal since"), "the box's first line: " .. plain(sum))
+    local found
+    for _, l in ipairs(more) do if plain(l):find("^sells .* a day") and plain(l):find("consistent") then found = true end end
+    assert(found or not FT.An.Stats(item).sales, "the sales line says consistent")
+    -- the item card's grid: Usual says since when, Sells a day how even (when the item has sales)
+    FT.Show("market")
+    FT.ItemCard.Open("item", item); mock.run(0.2)
+    local f = FT.ItemCard.Frame()
+    local usualText = plain(f.cells[2].v:GetText() or "")
+    assert(usualText == "—" or usualText:find("since %a+ %d+"), "the card's Usual: " .. usualText)
+    local sellText = plain(f.cells[3].v:GetText() or "")
+    assert(sellText == "—" or sellText:find("consistent"), "the card's Sells a day: " .. sellText)
+    FT.ItemCard.Hide()
+    -- nothing for an item that didn't move
+    assert(F.NewNormal(2772) == nil and F.NewNormalWords(2772) == nil, "no flag, no words")
+    -- the brain: a dip on a price still finding its level waits
+    local E = FT.Engine
+    local keepRead = E.Read
+    E.Read = function(id)
+      local x = keepRead(id)
+      if id == other then x.usual, x.dip, x.flags, x.cheap, x.now, x.vwap, x.dev = 1600, true, {}, nil, 535, 535, -0.67 end
+      return x
+    end
+    if E.Forget then E.Forget(other) end
+    local c = E.Call(other, true)
+    E.Read = keepRead
+    assert(c and c.verdict == "WAIT" and c.tag == "moving", "no buy while it's moving: " .. tostring(c and c.tag))
+  end)
+  h.nnRaw, h.text.nn = keepRaw, keepText
+  if not ok then error(err, 0) end
+end)
+
 step("event engine", function()
   local E = FT.EventPicks
   -- (a replay on a real feed with its event record: WOLF_REAL=<unix time> prints the cards and picks then, and checks
@@ -6145,6 +6238,9 @@ step("layout", function()
     end },
     { "market item: a flask", "market", function() if realCall then FT.An.Call = realCall end; FT.OpenItem(13510) end },
     { "market item: a raw mat", "market", function() FT.OpenItem(4338) end },
+    -- (Update 159) Mooncloth: at a new normal when the feed says so (WOLF_NN's real feed), else as any item
+    { "market item: a new normal", "market", function() FT.OpenItem(14342) end },
+    { "item card: a new normal", "today", function() FT.ItemCard.Open("item", 14342) end },
     { "market: watchlist", "market", function() FT.Tabs.market.ClearSelection(); FT.Tabs.market.SetFilter("fav") end },
     { "market item: a craft of yours", "market", function() FT.OpenItem(18405) end },
     { "market item: details open", "market", function() FT.OpenItem(12363); FT.Tabs.market.SetDetails(true) end },

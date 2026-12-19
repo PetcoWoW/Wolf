@@ -292,7 +292,7 @@ local function FromHoldings(out, p)
     for _, h in ipairs(FT.Port.Rows()) do
         if h.value >= MIN_GOLD then
             local c = Eng.Call(h.id)
-            if c and (c.tag == "trap" or c.tag == "group_falling") then
+            if c and (c.tag == "trap" or c.tag == "group_falling" or c.tag == "moving") then -- (159) moving: still finding its price
                 out[#out + 1] = {
                     id = h.id, kind = "FALLING", label = L["FALLING"], gold = h.value * 0.3, warn = true, sure = "likely",
                     text = string.format(L["Your %s %s: %s"], Thousand(h.qty), Link(h.id), c.plain),

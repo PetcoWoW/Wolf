@@ -1078,7 +1078,16 @@ local function SectionTexts(key, id, s)
         end
         local usual = s.avg or s.fair
         local lines = {}
-        if s.price and usual and usual > 0 then
+        -- (Update 159) a price that moved: settled at a new normal, or still finding its price - its first line says
+        -- so (against a week that mixes the old price in, "% under normal" was wrong), its sales line how they changed
+        local nnRate = s.sales
+        local nn, nnAt = nil, nil
+        if FT.Feed and FT.Feed.NewNormalWords then nn, nnAt = FT.Feed.NewNormalWords(id, nnRate and not nnRate.short and nnRate.perDay) end
+        -- (settled: its normal is the new price - the week's middle still mixes the old one in for a week)
+        if nnAt and nnAt.state == "settled" then usual = nnAt.now end
+        if nn then
+            lines[#lines + 1] = nn.head
+        elseif s.price and usual and usual > 0 then
             local d = s.price / usual - 1
             local pct = math.floor(math.abs(d) * 100 + 0.5)
             lines[#lines + 1] = (math.abs(d) < 0.05 and L["About its normal price"])
@@ -1097,6 +1106,7 @@ local function SectionTexts(key, id, s)
         local rate = s.sales
         local sells = rate and rate.perDay and FT.Sales.SellsText(rate) or FT.C("dim", L["No sales seen yet"])
         local when = FT.An.WhenText and FT.An.WhenText(s)
+        if nn and nn.sells and rate and rate.perDay then sells = sells .. " " .. nn.sells end
         lines[#lines + 1] = sells .. (when and FT.C("dim", "  ·  ") .. when or "")
         if s.listed then
             local perDay = rate and (rate.hours or 0) >= 12 and rate.perDay
@@ -1171,7 +1181,7 @@ local function SectionTexts(key, id, s)
         more[#more + 1] = T.RecipeText(r, known)
         -- a timer bites where it is: on the craft itself, or on a material it needs (Cured Rugged Hide: the salt)
         local days, how = FT.Craft.TimerOf(id)
-        local function Every(n) return n == 1 and L["once a day"] or string.format(L["every %d days"], n) end
+        local Every = FT.Craft.EveryText
         if days then more[#more + 1] = FT.C("accent", L["Timer"] .. ": " .. Every(days)) .. FT.C("dim", how and ("  ·  " .. L[how]) or "") end
         for _, part in ipairs(e.parts or {}) do
             local pd, ph = FT.Craft.TimerOf(part.itemID)

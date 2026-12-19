@@ -592,6 +592,9 @@ local function TipLines(itemID, detail)
         local bits = {}
         if s.sales and s.sales.perDay and not FT.Trust then bits[#bits + 1] = FT.Sales.PerDayText(s.sales) end
         if s.ch7 then bits[#bits + 1] = L["7d"] .. " " .. FT.Pct(s.ch7) end
+        -- (Update 159) a price that moved: its new normal, or still finding its price
+        local nn = FT.Feed and FT.Feed.NewNormalWords and FT.Feed.NewNormalWords(itemID)
+        if nn then bits[#bits + 1] = nn.tip end
         -- (Update 83, plain words) no Hype number: the call and its reasons say what it means
         if #bits > 0 then out[#out + 1] = { FT.C("dim", table.concat(bits, "  ·  ")) } end
         out[#out + 1] = { FT.C("dim", L["Price from"] .. ": " .. FT.PriceFrom(itemID)) }

@@ -958,10 +958,14 @@ function C.Fill(id)
         end
     end
     local usual = (call and call.brain and call.brain.market and call.brain.market.normal) or s.avg
+    -- (Update 159) a price that moved: Usual says since when (or that it's still moving), Sells a day how even
+    local nn = FT.Feed and FT.Feed.NewNormalWords and FT.Feed.NewNormalWords(id, perDay)
     local cells = {
         { L["Now"], s.price and Money(s.price) or FT.C("dim", L["no price yet"]) },
-        { L["Usual"], usual and (Money(usual) .. ((s.price and usual > 0) and FT.C(s.price >= usual and "up" or "down", "  " .. FT.Pct(s.price / usual - 1)) or "")) or FT.C("dim", "—") },
-        { L["Sells a day"], (perDay and perDay > 0) and FT.Num(math.floor(perDay + 0.5)) or FT.C("dim", "—") },
+        { L["Usual"], usual and (Money(usual) .. (nn and FT.C("accent", "  " .. nn.usual)
+            or ((s.price and usual > 0) and FT.C(s.price >= usual and "up" or "down", "  " .. FT.Pct(s.price / usual - 1)) or ""))) or FT.C("dim", "—") },
+        { L["Sells a day"], (perDay and perDay > 0) and (FT.Num(math.floor(perDay + 0.5)) .. (nn and nn.word and (FT.C("dim", "  ·  ") .. nn.word) or ""))
+            or FT.C("dim", "—") },
         { L["Listed"], s.listed and FT.Num(s.listed) or FT.C("dim", "—") },
         { L["You hold"], holdText },
     }

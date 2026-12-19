@@ -796,7 +796,7 @@ function T.RefreshCraft()
                 signal = c.mode == "de" and "DE" or "CRAFT",
                 label = c.mode == "de" and L["CRAFT + DE"] or L["CRAFT IT"], strength = c.known and 3 or 1,
                 reason = how .. FT.C("dim", "  ·  " .. L[c.recipe.prof or "?"])
-                    .. (c.cooldown and FT.C("accent", "  ·  " .. string.format(L["once every %d days (cooldown)"], c.cooldown)) or "")
+                    .. (c.cooldown and FT.C("accent", "  ·  " .. string.format(L["once every %d days (cooldown)"], math.max(1, math.floor(c.cooldown + 0.5)))) or "")
                     .. (c.known and FT.C("up", "  ·  " .. L["you know it"]) or ""),
                 value = FT.C("up", "+" .. FT.Money(math.floor(c.profit), "short")) .. FT.C("dim", " " .. L["each craft"]),
             }

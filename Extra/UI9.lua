@@ -164,7 +164,10 @@ function T.Proof(id, call)
     local price = FT.Price(id)
     if price then
         local line = string.format(L["Price %s"], FT.Money(price, "short"))
-        local normal = s and (s.avg or s.price)
+        -- (Update 159) the call's normal (the robot's: a new normal once a moved price settles) before the week's
+        -- middle - the call said "5% under its normal" and this line "-38%" for Mooncloth at its new normal
+        local mk = call and (call.market or (call.brain and call.brain.market))
+        local normal = (mk and mk.normal) or (s and (s.avg or s.price))
         if normal and normal > 0 and math.abs(price / normal - 1) >= 0.03 then
             line = line .. "  ·  " .. string.format(L["%s against its normal"], P(price / normal - 1))
         end
