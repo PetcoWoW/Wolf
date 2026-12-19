@@ -36,6 +36,28 @@ for s in comp["sources"]:
         except Exception as e:  # (a site down or refusing robots: that page counts as not read, said in the report)
             report.append("fail  %s  %s  (%s)" % (s["name"], url, str(e)[:80]))
 
+# (item by item: a wiki page per item, for the best drops of the 60 best mobs - a page that names the mob that drops
+# it means the source is public)
+study = json.load(open(STUDY))
+def per_hour(m):
+    return (m.get("steady_h", 0) + m.get("rare_h", 0)) / max(m.get("kph", 1), 1) * min(m.get("kph", 1), 70)
+top = sorted(study["mobs"], key=per_hour, reverse=True)[:60]
+item_pages = {}  # item name -> [(source, kind, words)]
+for s in comp["sources"]:
+    tpl = s.get("per_item")
+    if not tpl or not s.get("check") or s.get("seller"):
+        continue
+    for m in top:
+        for nb in (m.get("notable") or [])[:1]:
+            if not nb or not nb[0] or nb[0] in item_pages:
+                continue
+            url = tpl.format(name=nb[0].replace(" ", "_"))
+            try:
+                item_pages.setdefault(nb[0], []).append((s["name"], s.get("kind", "forever"), words(read(url))))
+                report.append("ok    %s  %s" % (s["name"], url))
+            except Exception as e:
+                report.append("fail  %s  %s  (%s)" % (s["name"], url, str(e)[:60]))
+
 def norm(name):
     return " " + re.sub(r"[^a-z0-9']+", " ", (name or "").lower()).strip() + " "
 
@@ -51,10 +73,15 @@ def who(name):
                 out.append((src, kind))
     return out
 
-study = json.load(open(STUDY))
 known = {"mobs": {}, "items": {}, "read": report}
 for m in study["mobs"]:
     k = who(m["name"])
+    # (an item's own wiki page naming this mob: its source is public)
+    for nb in (m.get("notable") or [])[:1]:
+        for src, kind, w in item_pages.get(nb[0] if nb else "", []):
+            n = norm(m["name"])
+            if (n in w or n[:-1] + "s " in w) and src not in [x[0] for x in k]:
+                k.append((src, kind))
     if k:
         known["mobs"][m["name"]] = k
     for nb in m.get("notable") or []:

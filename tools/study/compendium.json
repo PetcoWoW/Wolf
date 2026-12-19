@@ -90,6 +90,73 @@
    "note": "video; Mein-MMO writes up the big ones"
   },
   {
+   "name": "Warcraft Wiki (Forever item pages)",
+   "kind": "forever",
+   "seller": false,
+   "check": true,
+   "per_item": "https://warcraft.wiki.gg/wiki/{name}",
+   "note": "names where Forever-only recipes drop (Clam Linguine: Spitelash Enchantresses) - read item by item for the scout's top finds"
+  },
+  {
+   "name": "Farm Forever (addon) and wow-forever.farm",
+   "kind": "forever",
+   "seller": false,
+   "check": false,
+   "addon": true,
+   "urls": [
+    "https://www.curseforge.com/wow/addons/farm-forever"
+   ],
+   "note": "the closest addon to the scout: gold per kill on ~3,500 mobs, the 5 best for your level on the map; prices from your Auctionator scan or a bundled snapshot; spawns from pfQuest. Its website has the same data"
+  },
+  {
+   "name": "DropFinder (addon)",
+   "kind": "forever",
+   "seller": false,
+   "check": false,
+   "addon": true,
+   "urls": [
+    "https://www.curseforge.com/wow/addons/dropfinder"
+   ],
+   "note": "where any of 17,000+ items drops, best drop %, spawn map"
+  },
+  {
+   "name": "MoneyMaker (addon)",
+   "kind": "forever",
+   "seller": false,
+   "check": false,
+   "addon": true,
+   "urls": [
+    "https://www.curseforge.com/wow/addons/moneymaker"
+   ],
+   "note": "drop rates for 4,200 mobs and 6,500 items; expected vs actual gold an hour"
+  },
+  {
+   "name": "GoldPulse Forever (addon)",
+   "kind": "forever",
+   "seller": false,
+   "check": false,
+   "addon": true,
+   "urls": [
+    "https://www.curseforge.com/wow/addons/goldpulse-forever"
+   ],
+   "note": "learns drop tables from players' kills and shares area summaries between players - no shipped farm list"
+  },
+  {
+   "name": "Plunder Per Hour, FarmShift, CashCrop, Gold Forever, GPH Forever (addons)",
+   "kind": "forever",
+   "seller": false,
+   "check": false,
+   "addon": true,
+   "note": "session trackers; FarmShift ships curated hotspots, CashCrop an item-source lookup"
+  },
+  {
+   "name": "Databases: Wowhead Forever, Warcraft Tavern (Lexicon), MetaForge, MetaBot, wowtbc.gg loot tables, seemeta",
+   "kind": "forever",
+   "seller": false,
+   "check": false,
+   "note": "drop and recipe databases built from players' clients; a find that's only in a database (no guide) is still mostly unknown"
+  },
+  {
    "name": "RankedBoost",
    "kind": "forever",
    "seller": true,
