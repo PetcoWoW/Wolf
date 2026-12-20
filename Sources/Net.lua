@@ -50,6 +50,22 @@ local function IsMe(sender)
     return me and Short(sender) == me
 end
 local function Fighting() return InCombatLockdown and InCombatLockdown() end
+-- (Update 162, Jay's error: "tried to call the protected function" joining the channel) Forever has Blizzard's chat
+-- lockdown: in a fight, a dungeon, a raid or a battleground, joining or leaving a channel is blocked. The channel
+-- waits until you're out (the same as Wolf's messages); a hidden answer counts as locked.
+local function ChatLocked()
+    if Fighting() then return true end
+    local info = C_ChatInfo and C_ChatInfo.InChatMessagingLockdown
+    if info then
+        local ok, locked = pcall(info)
+        if not ok or (FT.Secret and FT.Secret(locked)) or locked then return true end
+    end
+    local inside, kind = false, nil
+    if IsInInstance then inside, kind = IsInInstance() end
+    if FT.Secret and (FT.Secret(inside) or FT.Secret(kind)) then return true end
+    return inside and kind ~= "none" and kind ~= nil
+end
+N.ChatLocked = ChatLocked
 
 ---------------------------------------------------------------------------
 -- (Update 132) The realm's Wolf channel: every Wolf on this server joins one unlisted channel with a password,
@@ -92,6 +108,7 @@ end
 -- RULE R7: the channel is one server and side
 function N.JoinChannel()
     if not RealmOn() or chan.failed or chan.id then return end
+    if ChatLocked() then chan.waiting = true return end
     if not filtered and ChatFrame_AddMessageEventFilter then
         filtered = true
         for _, ev in ipairs({ "CHAT_MSG_CHANNEL_NOTICE", "CHAT_MSG_CHANNEL_NOTICE_USER", "CHAT_MSG_CHANNEL", "CHAT_MSG_CHANNEL_JOIN",
@@ -120,7 +137,8 @@ function N.JoinChannel()
     end)
 end
 function N.LeaveChannel()
-    if chan.name and LeaveChannelByName then pcall(LeaveChannelByName, chan.name) end
+    -- (Update 162) locked: the game forgets an unused channel on its own; Wolf just stops counting on it
+    if chan.name and LeaveChannelByName and not ChatLocked() then pcall(LeaveChannelByName, chan.name) end
     chan.index, chan.name, chan.id, chan.tries, chan.failed = 0, nil, nil, 0, nil
 end
 FT.On("FT_READY", function()
@@ -128,9 +146,19 @@ FT.On("FT_READY", function()
     -- on a later name, or out of it: back to the first now and then
     FT.Ticker(600, function()
         if not RealmOn() then if chan.name then N.LeaveChannel() end return end
+        if ChatLocked() then return end -- (Update 162) not in a fight or an instance: next time
         if not N.ChanID() or chan.index > 1 then N.LeaveChannel(); N.JoinChannel() end
     end)
 end)
+-- (Update 162) a join that waited for a fight or an instance to end: now
+local function Unlocked()
+    if not chan.waiting then return end
+    C_Timer.After(5, function()
+        if chan.waiting and not ChatLocked() then chan.waiting = nil; N.JoinChannel() end
+    end)
+end
+FT.On("PLAYER_REGEN_ENABLED", Unlocked)
+FT.On("PLAYER_ENTERING_WORLD", Unlocked)
 FT.On("FT_SETTINGS_CHANGED", function()
     if RealmOn() and not chan.name then N.JoinChannel() elseif not RealmOn() and chan.name then N.LeaveChannel() end
 end)

@@ -2591,6 +2591,57 @@ step("bank: read before it closes", function()
   mock.fire("BANKFRAME_CLOSED"); mock.run(1, 0.1)
   G.ScanBank = real
 end)
+-- (Update 162, Jay's error "attempt to compare number with string") an item's group is always a number, even when
+-- some group's number is also an item's ID; the group list sorts
+step("market groups never mix", function()
+  local E, F = FT.Engine, FT.Feed
+  local ids, groups, clash = {}, {}, 0
+  for id in pairs(F.ReadIDs()) do ids[#ids + 1] = id end
+  table.sort(ids)
+  -- ask for every item, then for every group's number as if it were an item (the clash Jay's game hit)
+  for _, id in ipairs(ids) do local g = E.Group(id); if g then groups[g] = true end end
+  for g in pairs(groups) do
+    local again = E.Group(g)
+    if again ~= nil then clash = clash + 1; assert(type(again) == "number", "item " .. g .. " grouped under " .. tostring(again)) end
+  end
+  for _, id in ipairs(ids) do
+    local g, name = E.Group(id)
+    assert(g == nil or type(g) == "number", "item " .. id .. " grouped under " .. tostring(g))
+    assert(name == nil or type(name) == "string", "a group's name is a word")
+  end
+  -- the clash itself: an herb (group 709, "Herb"), then item 709
+  local g, name = E.Group(2)
+  assert(g == 709 and name == "Herb", "an herb's group: " .. tostring(g) .. " " .. tostring(name))
+  local g709 = E.Group(709)
+  assert(type(g709) == "number", "item 709 grouped under " .. tostring(g709))
+  local keys = {}
+  for k in pairs(E.RobotGroups()) do keys[#keys + 1] = k end
+  table.sort(keys)
+  print("market groups: " .. #keys .. ", group numbers that are also items: " .. clash)
+end)
+-- (Update 162, Jay's error: "tried to call the protected function" from Net.lua) the channel isn't joined or left
+-- in a fight, an instance or Blizzard's chat lockdown; it joins once you're out
+step("channel waits for chat lockdown", function()
+  if mock.reloaded then return end
+  local N = FT.Net
+  local joins = {}
+  local realJoin, realLock = rawget(_G, "JoinTemporaryChannel"), C_ChatInfo.InChatMessagingLockdown
+  _G.JoinTemporaryChannel = function(name) joins[#joins + 1] = name end
+  N.LeaveChannel()
+  mock.combat = true
+  N.JoinChannel()
+  assert(#joins == 0, "no join in a fight")
+  mock.combat = false
+  C_ChatInfo.InChatMessagingLockdown = function() return true end
+  N.JoinChannel()
+  assert(#joins == 0, "no join in the chat lockdown")
+  C_ChatInfo.InChatMessagingLockdown = function() return false end
+  mock.fire("PLAYER_REGEN_ENABLED")
+  mock.run(6, 0.5)
+  assert(#joins == 1, "joined once out: " .. #joins)
+  _G.JoinTemporaryChannel, C_ChatInfo.InChatMessagingLockdown = realJoin, realLock
+  N.LeaveChannel()
+end)
 step("holdings stay true", function()
   -- (Update 161, Jay: "the holdings has to be very very accurate") every way a count could be wrong
   local P, G, me = FT.Port, FT.Game, FT.charKey

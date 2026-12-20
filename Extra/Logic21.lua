@@ -37,17 +37,21 @@ local LOG_MAX = 400
 ---------------------------------------------------------------------------
 -- 1 Facts
 ---------------------------------------------------------------------------
-local groupOf = {}
+-- (Update 162, Jay's error "attempt to compare number with string") an item's group and a group's name were kept in
+-- one table: a group's number (class x 100 + subclass, 709 herbs) is also some item's ID, so an item could come out
+-- grouped under "Herb" - and the group list, numbers and a word, couldn't be sorted. Two tables now.
+local groupOf, groupName = {}, {}
 local function Group(id)
     local g = groupOf[id]
-    if g ~= nil then return g or nil, g and groupOf[g] end
+    if g ~= nil then return g or nil, g and groupName[g] end
     local info = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
     if not info then return nil end
     local _, _, subName, _, _, cls, sub = info(id)
+    cls, sub = tonumber(cls), tonumber(sub)
     g = cls and sub and (cls * 100 + sub) or false
     groupOf[id] = g
-    if g and subName and not groupOf[g] then groupOf[g] = subName end
-    return g or nil, g and groupOf[g]
+    if g and subName and not groupName[g] then groupName[g] = subName end
+    return g or nil, g and groupName[g]
 end
 E.Group = Group
 
@@ -106,7 +110,7 @@ local function FileGroups()
         end
     end
     for g, a in pairs(acc) do
-        local s = { name = groupOf[g], state = "quiet", sample = a.sample }
+        local s = { name = groupName[g], state = "quiet", sample = a.sample }
         if #a.day >= 3 then s.day = Med(a.day) end
         if #a.p24 >= G_MIN then
             s.p24, s.l24 = Med(a.p24), Med(a.l24)
@@ -135,7 +139,7 @@ local function GroupStates()
         if st then
             local sid = sample and sample ~= "" and tonumber(sample, 36) or nil
             if sid then Group(sid) end
-            groups[g] = { name = groupOf[g], state = STATE_OF[st] or "quiet", sample = sid, p24 = N(p24), l24 = N(l24), day = N(day), p6 = N(p6), fell = N(fell) }
+            groups[g] = { name = groupName[g], state = STATE_OF[st] or "quiet", sample = sid, p24 = N(p24), l24 = N(l24), day = N(day), p6 = N(p6), fell = N(fell) }
         end
     end
     return groups
@@ -202,7 +206,7 @@ local function Merged()
     for g, l in pairs(lv) do
         local s = merged[g]
         local m = {}
-        if s then for k, v in pairs(s) do m[k] = v end else m.name, m.state, m.sample = groupOf[g], "quiet", nil end
+        if s then for k, v in pairs(s) do m[k] = v end else m.name, m.state, m.sample = groupName[g], "quiet", nil end
         m.live = l
         if l.p <= G_FALL and m.state ~= "falling" then m.state, m.p24, m.liveFall = "falling", l.p, true end
         merged[g] = m
@@ -575,7 +579,7 @@ function E.Series(g, range)
     local last, prev
     for i = n, 1, -1 do if values[i] then last = last or { i = i, v = values[i] } end end
     if last then for i = last.i - back, 1, -1 do if values[i] then prev = values[i] break end end end
-    c = { values = values, sold = sold, times = times, n = n, turn = turn, range = range, state = s and s.state, name = s and s.name or groupOf[g],
+    c = { values = values, sold = sold, times = times, n = n, turn = turn, range = range, state = s and s.state, name = s and s.name or groupName[g],
         day = (last and prev and prev > 0) and (last.v / prev - 1) or nil, level = last and (last.v - 1) or nil }
     series[key] = c
     seriesN = seriesN + 1
