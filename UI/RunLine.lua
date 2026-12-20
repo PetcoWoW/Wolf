@@ -159,27 +159,29 @@ function K.Box(parent, title, note)
 end
 
 -- a small line chart with the area under it: the item's last two weeks (values oldest first)
+-- (Update 160, Jay: "the lines on the right hand big card are not smoothed out compared to the chart bars") the line
+-- is the sparkline's smooth curve, and the shade under it thin slices of that same curve (was: one flat block a step,
+-- at the step's average - a staircase under a zigzag)
+local FILL_SLICE = 2 -- px a slice
 function K.Chart(parent, w, h)
-    local f = UI.Sparkline(parent, w, h)
+    local f = UI.Sparkline(parent, w, h, true)
     f.fills = {}
     local set = f.SetValues
     function f:SetValues(values, color)
         set(self, values, color)
-        local n = values and #values or 0
-        local W, H = self:GetWidth(), self:GetHeight()
+        local W = self:GetWidth()
         local cols = 0
-        if n >= 2 then
-            local lo, hi = math.min(unpack(values, 1, n)), math.max(unpack(values, 1, n))
-            local step = W / (n - 1)
-            for i = 1, n - 1 do
-                local v = (values[i] + values[i + 1]) / 2
-                local y = hi > lo and (1 + (H - 2) * (v - lo) / (hi - lo)) or H / 2
+        if self.Curve then
+            local slices = math.max(1, math.floor(W / FILL_SLICE))
+            local sw = W / slices
+            for i = 1, slices do
+                local y = self.Curve((i - 0.5) * sw)
                 cols = cols + 1
                 local t = self.fills[cols] or self:CreateTexture(nil, "BACKGROUND")
                 self.fills[cols] = t
                 t:ClearAllPoints()
-                t:SetPoint("BOTTOMLEFT", (i - 1) * step, 0)
-                t:SetSize(math.max(step, 1), math.max(y, 1))
+                t:SetPoint("BOTTOMLEFT", (i - 1) * sw, 0)
+                t:SetSize(sw + 0.5, math.max(y, 1))
                 UI.SetTexColor(t, color or "muted", 0.12)
                 t:Show()
             end

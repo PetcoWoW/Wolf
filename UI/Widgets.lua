@@ -1582,17 +1582,72 @@ function UI.Badge(parent, w, h)
     return f
 end
 
-function UI.Sparkline(parent, w, h)
+-- (Update 160, Jay: "the lines on the right hand big card are not smoothed out") smooth: the line through the values
+-- as a curve that never overshoots them (monotone cubic, Fritsch-Carlson), drawn in short strokes; f.Curve(x) is its
+-- height at any x, so a fill under it (K.Chart) follows it exactly. Off: straight strokes point to point, as ever.
+local function Monotone(ys)
+    local n = #ys
+    local d, m = {}, {}
+    for i = 1, n - 1 do d[i] = ys[i + 1] - ys[i] end
+    m[1], m[n] = d[1], d[n - 1]
+    for i = 2, n - 1 do
+        if d[i - 1] * d[i] <= 0 then m[i] = 0 else m[i] = (d[i - 1] + d[i]) / 2 end
+    end
+    for i = 1, n - 1 do
+        if d[i] == 0 then
+            m[i], m[i + 1] = 0, 0
+        else
+            local a, b = m[i] / d[i], m[i + 1] / d[i]
+            local t = a * a + b * b
+            if t > 9 then
+                local k = 3 / math.sqrt(t)
+                m[i], m[i + 1] = k * a * d[i], k * b * d[i]
+            end
+        end
+    end
+    -- at u in [1, n] (u - 1 = how far along, in steps): the curve's value
+    return function(u)
+        local i = math.max(1, math.min(n - 1, math.floor(u)))
+        local t = u - i
+        local t2, t3 = t * t, t * t * t
+        return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * m[i + 1]
+    end
+end
+UI.Monotone = Monotone
+local SMOOTH_STEP = 3 -- px a stroke
+
+function UI.Sparkline(parent, w, h, smooth)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(w, h)
+    f.smooth = smooth and true or false
     local function NewStroke(owner) return UI.NewLine(owner, "ARTWORK") end
     f.pool = UI.Pool(f, NewStroke)
     -- a line through the values, lowest at the bottom, highest at the top (flat in the middle)
     function f:SetValues(values, color)
         local pool = self.pool
         pool:Reset()
+        self.Curve = false -- (false, not nil: a frame answers any missing key in the tests)
         local n = values and #values or 0
-        if n >= 2 then
+        if n >= 2 and self.smooth then
+            local lo = math.min(unpack(values, 1, n))
+            local hi = math.max(unpack(values, 1, n))
+            local width, height = self:GetWidth(), self:GetHeight()
+            local ys = {}
+            for i = 1, n do ys[i] = hi > lo and (2 + (height - 4) * (values[i] - lo) / (hi - lo)) or height / 2 end
+            local at = Monotone(ys)
+            -- its height at x (0..width), kept inside the frame
+            self.Curve = function(x)
+                return math.max(1, math.min(height - 1, at(1 + (n - 1) * x / math.max(width, 1))))
+            end
+            local steps = math.max(n - 1, math.floor(width / SMOOTH_STEP))
+            local fromX, fromY = 0, self.Curve(0)
+            for k = 1, steps do
+                local toX = width * k / steps
+                local toY = self.Curve(toX)
+                UI.PlaceLine(pool:Get(), fromX, fromY, toX, toY, 1.6, color or "muted", 0.95)
+                fromX, fromY = toX, toY
+            end
+        elseif n >= 2 then
             local lo = math.min(unpack(values, 1, n))
             local hi = math.max(unpack(values, 1, n))
             local width, height = self:GetWidth(), self:GetHeight()

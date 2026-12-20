@@ -1077,7 +1077,7 @@ step("session", function()
     hud:GetScript("OnMouseWheel")(hud, -5)
     local row = hud.rows[1]
     if row and row.item then row:GetScript("OnEnter")(row) end
-    print("panel rows:", hud.total, "offset:", hud.offset, "just looted:", hud.just:GetText() or "")
+    print("panel rows:", hud.total, "offset:", hud.offset, "top line:", hud.title:GetText() or "")
   end
   -- (Update 141) a finished trade: 25g a portal in, 0 out; one you pay into: 2g out; one cancelled: nothing
   local before = FT.Session.Summary().worth
@@ -1142,6 +1142,123 @@ step("session", function()
   FT.Session.Stop()
   print("saved sessions:", #FT.Session.List(), FT.Session.List()[1].name)
   FT.Tabs.portfolio.SetView("sessions")
+end)
+-- (Update 160, Jay: "rogues doing pick pocket runs, or chain opening junkboxes, or people running dungeons to vendor
+-- greens/blues"; "send a chat message when a session ends only") pockets counted with what one brought; a box worth
+-- what it holds until opened, then its contents instead; opening them in town goes back into the run; a dungeon's
+-- runs; gear at the vendor's price unless a sale was seen; one line in chat at the end
+step("session pockets and boxes", function()
+  if mock.reloaded then return end -- (the reload's pass: the first load's handlers count every loot twice)
+  if FT.Session.Current() then FT.Session.Stop() end
+  local keep = { tell = FT.Tell, src = GetLootSourceInfo, count = FT.ItemCount, rest = IsResting, inst = IsInInstance,
+    zone = GetRealZoneText, instant = FT.GetItemInfoInstant, vsell = FT.VendorSell, panel = FT.S.sessionPanel, ui = FT.db.ui and FT.db.ui.hudSize }
+  local told = {}
+  local ok, err = pcall(function()
+    FT.Tell = function(m) told[#told + 1] = m end
+    FT.S.sessionPanel = true
+    local box = "|cffffffff|Hitem:16885::::::::60:::::|h[Heavy Junkbox]|h|r"
+    local cloth = "|cffffffff|Hitem:14047::::::::60:::::|h[Runecloth]|h|r"
+    -- 1. pockets
+    FT.Session.Start()
+    local s = FT.Session.Current()
+    for i = 1, 4 do
+      mock.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. i, 921)
+      mock.fire("CHAT_MSG_MONEY", "You loot 1 Gold")
+      mock.fire("CHAT_MSG_LOOT", "You receive loot: " .. box .. ".")
+      mock.run(10, 1)
+    end
+    assert(s.pockets == 4 and s.pocketGold == 40000, "4 pockets, 4g from them: " .. tostring(s.pockets) .. " " .. tostring(s.pocketGold))
+    assert(s.items[16885] == 4, "4 junkboxes found")
+    mock.fire("CHAT_MSG_MONEY", "You loot 2 Silver") -- (a corpse, long after a pocket: not the pocket's)
+    assert(s.pocketGold == 40000, "loot long after a pocket isn't the pocket's")
+    local sum = FT.Session.Summary()
+    assert(sum.pockets == 4 and sum.pocketEach >= 10000, "a pocket: 1g and its box")
+    if FT.SRC_BOX then
+      local v, via = FT.Session.UnitValue(16885)
+      assert(via == "box" and v and v > 0, "a junkbox: worth what it holds " .. tostring(v) .. " " .. tostring(via))
+    end
+    -- 2. a box opened: its coin and contents count, the box comes off the list
+    local held = 4
+    FT.ItemCount = function(id) if id == 16885 then return held end return 0 end
+    GetLootSourceInfo = function() return "Item-1-0-4000000000ABCDEF", 1 end
+    mock.fire("LOOT_OPENED")
+    mock.fire("CHAT_MSG_MONEY", "You loot 50 Silver")
+    mock.fire("CHAT_MSG_LOOT", "You receive loot: " .. cloth .. "x2.")
+    held = 3
+    mock.fire("LOOT_CLOSED")
+    mock.run(2, 0.2)
+    assert(s.opened and s.opened[16885] == 1 and s.items[16885] == 3, "the box opened: off the list " .. tostring(s.items[16885]))
+    assert(s.boxGold == 5000 and (s.pocketGold or 0) == 40000, "its coin: the box's")
+    sum = FT.Session.Summary()
+    assert(sum.boxesOpened == 1 and sum.boxesLeft == 3, "1 of 4 opened")
+    assert(FT.HudKindLine(sum):find("1 of 4", 1, true), "the panel says so: " .. FT.HudKindLine(sum))
+    -- the panel in Full, for the picture
+    FT.SetHudSize("full")
+    local h = WolfOfBootyBaySession
+    local paint = os.getenv("WOLF_PAINT")
+    if paint and paint ~= "" and h then
+      mock.layout.Settle(h)
+      local fh = io.open(paint .. "/tracker_full_boxes.paint", "w")
+      if fh then fh:write(table.concat(mock.layout.Paint(h), "\n")); fh:close() end
+    end
+    -- 3. the run ends; its boxes opened in town go back into it
+    mock.run(400, 10)
+    FT.Session.Stop()
+    assert(#told >= 1 and told[#told]:find("Session over", 1, true) and told[#told]:find("made", 1, true), "one line in chat: " .. tostring(told[#told]))
+    local saved = FT.Session.List()[1]
+    assert(saved == s, "the run saved")
+    IsResting = function() return true end
+    held = 3
+    mock.fire("LOOT_OPENED")
+    assert(FT.Session.Current() == s and s.opening, "a box opened in town: the run is back")
+    assert(FT.Session.List()[1] ~= s, "off the saved list while it's back")
+    mock.fire("CHAT_MSG_MONEY", "You loot 40 Silver")
+    held = 2
+    mock.fire("LOOT_CLOSED")
+    mock.run(2, 0.2)
+    assert(s.opened[16885] == 2 and s.boxGold == 9000, "its second box counted into it")
+    FT.Session.AutoTick(time() + 60)
+    assert(FT.Session.Current() == s, "opening boxes in town: it doesn't end")
+    local n = #told
+    FT.Session.Stop()
+    assert(#told == n + 1, "and its line again when done")
+    IsResting = keep.rest
+    -- 4. a dungeon's runs
+    IsInInstance = function() return true, "party" end
+    GetRealZoneText = function() return "Scholomance" end
+    FT.Session.Start()
+    s = FT.Session.Current()
+    assert(s.runZone == "Scholomance", "a dungeon session knows its dungeon")
+    mock.fire("CHAT_MSG_MONEY", "You loot 3 Gold")
+    mock.run(600, 10)
+    IsInInstance = function() return false end
+    GetRealZoneText = function() return "Western Plaguelands" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    IsInInstance = function() return true, "party" end
+    GetRealZoneText = function() return "Scholomance" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    sum = FT.Session.Summary()
+    assert(sum.runs == 1 and sum.runWorth == 30000, "back in: one run, 3g: " .. tostring(sum.runs) .. " " .. tostring(sum.runWorth))
+    assert(FT.HudKindLine(sum):find("1 run", 1, true), "the panel says so")
+    -- 5. gear: the vendor's price unless the auction house was seen selling it
+    FT.GetItemInfoInstant = function(id) if id == 99999902 then return id, nil, nil, nil, nil, 4, 1 end return keep.instant(id) end
+    FT.VendorSell = function(id) if id == 99999902 then return 4300 end return keep.vsell(id) end
+    local v, via = FT.Session.UnitValue(99999902)
+    assert(v == 4300 and via == "vendor", "gear with no sale seen: the vendor's price " .. tostring(v) .. " " .. tostring(via))
+    FT.Session.Stop()
+    -- 6. the line can be switched off
+    FT.S.sessionChat = false
+    FT.Session.Start(); mock.run(30); mock.fire("CHAT_MSG_MONEY", "You loot 1 Gold")
+    n = #told
+    FT.Session.Stop()
+    assert(#told == n, "switched off: no line")
+    FT.S.sessionChat = nil
+  end)
+  FT.Tell, GetLootSourceInfo, FT.ItemCount, IsResting, IsInInstance, GetRealZoneText = keep.tell, keep.src, keep.count, keep.rest, keep.inst, keep.zone
+  FT.GetItemInfoInstant, FT.VendorSell, FT.S.sessionPanel = keep.instant, keep.vsell, keep.panel
+  if FT.db.ui then FT.db.ui.hudSize = keep.ui end
+  if FT.Session.Current() then FT.Session.Stop() end
+  assert(ok, err)
 end)
 -- a saved session opened: what was found, then and now
 step("session details", function()
@@ -6321,6 +6438,48 @@ step("event engine", function()
     for _, c in ipairs(cards) do if c.kind == "faire" then assert(c.foot:find(FT.L["%d to sell now"]:gsub("%%d", ""), 1, true), "the card says sell now: " .. c.foot) end end
   end)
 end)
+-- (Update 160, Jay: "the lines on the right hand big card are not smoothed out compared to the chart bars") the
+-- smooth curve: through every point, never past them (no bump above a peak or below a dip), and the shade under the
+-- card's line the same curve
+step("smooth charts", function()
+  local at = FT.UI.Monotone({ 2, 10, 10, 4, 4, 8 })
+  for u = 1, 6, 0.05 do
+    local y = at(u)
+    assert(y >= 2 - 1e-6 and y <= 10 + 1e-6, "inside its points at " .. u .. ": " .. y)
+  end
+  for i, v in ipairs({ 2, 10, 10, 4, 4, 8 }) do assert(math.abs(at(i) - v) < 1e-6, "through its point " .. i) end
+  for u = 2, 3, 0.1 do assert(math.abs(at(u) - 10) < 1e-6, "flat between two equal points") end
+  local sp = FT.UI.Sparkline(UIParent, 120, 40, true)
+  sp:SetValues({ 1, 5, 3, 9, 2 }, "up")
+  assert(sp.Curve and math.abs(sp.Curve(0) - 2) < 1e-6 and math.abs(sp.Curve(120) - 6.5) < 0.01, "the line from the first point to the last")
+  local plain = FT.UI.Sparkline(UIParent, 60, 20)
+  plain:SetValues({ 1, 2, 3 }, "up")
+  assert(not plain.Curve, "a sparkline elsewhere: straight strokes, as ever")
+  sp:SetValues({ 5 }, "up")
+  assert(not sp.Curve, "one point: no line")
+  -- a picture: the Picks card's chart and a row's, on a real-looking run (WOLF_PAINT)
+  local paint = os.getenv("WOLF_PAINT")
+  if paint and paint ~= "" then
+    local box = CreateFrame("Frame", "WolfTestCharts", UIParent)
+    box:SetSize(420, 140)
+    box:SetPoint("CENTER")
+    FT.UI.Skin(box, "popup", "bg1", 1)
+    local card = FT.HomeKit.Chart(box, 380, 54)
+    card:SetPoint("TOPLEFT", 20, -16)
+    local run = { 100, 112, 108, 131, 120, 126, 129, 135, 104, 103, 104, 102, 103, 101 }
+    card:SetValues(run, "up")
+    local row = FT.UI.Sparkline(box, 56, 18, true)
+    row:SetPoint("TOPLEFT", 20, -96)
+    row:SetValues(run, "accent")
+    local old = FT.UI.Sparkline(box, 56, 18)
+    old:SetPoint("TOPLEFT", 120, -96)
+    old:SetValues(run, "accent")
+    mock.layout.Settle(box)
+    local fh = io.open(paint .. "/charts.paint", "w")
+    if fh then fh:write(table.concat(mock.layout.Paint(box), "\n")); fh:close() end
+    box:Hide()
+  end
+end)
 -- (Update 151) the homes: every tile goes where it says, the cards and chips filter, the buttons act
 step("homes click through", function()
   OnDay(1797465600, function() -- Dec 17, 2026: Warsong Gulch's week ahead, the Faire after it, Winter Veil on
@@ -6335,6 +6494,18 @@ step("homes click through", function()
     local picks = FT.EventPicks.Picks()
     assert(#picks > 0, "picks on a December day")
     assert(home.picks.list.items[1] and home.card.tag:IsShown(), "the first pick's card")
+    -- (Update 160) the rows' charts clear their price and "sell in...", the card's chart one smooth curve
+    mock.layout.Settle(WolfOfBootyBayFrame)
+    local paint = os.getenv("WOLF_PAINT")
+    if paint and paint ~= "" then
+      local shown = WolfOfBootyBayFrame:IsShown()
+      WolfOfBootyBayFrame:Show()
+      if FT.Invest.pages.home.Refresh then FT.Invest.pages.home:Refresh() end
+      mock.layout.Settle(WolfOfBootyBayFrame)
+      if not shown then C_Timer.After(0, function() end) end
+      local fh = io.open(paint .. "/invest_home_picks.paint", "w")
+      if fh then fh:write(table.concat(mock.layout.Paint(WolfOfBootyBayFrame), "\n")); fh:close() end
+    end
     -- a filter chip
     for _, chip in ipairs(home.picks.chips) do if chip.key == "SELL" then chip:GetScript("OnClick")(chip) end end
     for _, p in ipairs(home.picks.list.items) do assert(p.divider or p.tag == "SELL", "Sell shows sells only") end
@@ -10350,27 +10521,47 @@ step("v0.51", function()
     d:Hide()
   end
 
-  -- the folded session tracker: no "Session", pause and stop on it, narrower
+  -- (Update 160, Jay's H1/T2) the tracker's three sizes: one switch on each, the strip narrow, Top 3 its best three,
+  -- Full the rest; the mouse wheel over the top steps the size; pause and stop on every size
   FT.S.sessionPanel = true
   FT.Session.Start()
   FT.db.ui = FT.db.ui or {}
-  FT.db.ui.hudFolded = true
+  FT.db.ui.hudSize, FT.db.ui.hudFolded = nil, true
   FT.UpdateHUD()
   local h = WolfOfBootyBaySession
   assert(h and h:IsShown(), "the tracker shows")
-  assert(not (h.title.__text or ""):find("Session", 1, true), "no Session in it: " .. tostring(h.title.__text))
-  assert(h.miniPause:IsShown() and h.miniStop:IsShown(), "pause and stop when folded")
-  assert(h:GetWidth() <= 180, "folded, it's narrow: " .. h:GetWidth())
-  assert(h.miniPause:GetWidth() >= 20, "a pause button you can hit")
-  assert(h.miniPause:GetWidth() == h.miniStop:GetWidth() and h.miniStop:GetWidth() == h.fold:GetWidth()
-    and h.miniPause:GetHeight() == h.fold:GetHeight(), "fold, pause and stop: one size")
-  print("folded tracker: " .. h:GetWidth() .. " x " .. h:GetHeight())
-  h.miniPause:GetScript("OnClick")(h.miniPause)
-  assert(FT.Session.Current().paused, "pause from the folded tracker")
-  h.miniPause:GetScript("OnClick")(h.miniPause)
-  FT.db.ui.hudFolded = nil
-  FT.UpdateHUD()
-  assert(not h.miniPause:IsShown() and h:GetWidth() == 260, "unfolded: as before")
+  assert(FT.HudSize() == "strip", "folded before 160: the strip")
+  assert(h.pause:IsShown() and h.stop:IsShown() and h.size:IsShown(), "pause, stop and the size switch on the strip")
+  assert(h:GetWidth() <= 300 and h:GetHeight() <= 32, "the strip: one line " .. h:GetWidth() .. "x" .. h:GetHeight())
+  assert(not (h.title:IsShown()), "no top line on the strip")
+  h.pause:GetScript("OnClick")(h.pause)
+  assert(FT.Session.Current().paused, "pause from the strip")
+  h.pause:GetScript("OnClick")(h.pause)
+  for _, id in ipairs({ 10620, 12363, 12808, 7076 }) do
+    mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r.")
+  end
+  h.size.b[2]:GetScript("OnClick")(h.size.b[2])
+  assert(FT.HudSize() == "top3", "the switch: Top 3")
+  local n3 = 0
+  for _, r in ipairs(h.rows) do if r:IsShown() then n3 = n3 + 1 end end
+  assert(n3 == 3, "Top 3: three rows " .. n3)
+  h.size.b[3]:GetScript("OnClick")(h.size.b[3])
+  assert(FT.HudSize() == "full" and h:GetWidth() == 270 and h.title:IsShown() and h.more:IsShown(), "Full: the panel")
+  h:GetScript("OnMouseWheel")(h, -1)
+  assert(FT.HudSize() == "full", "the wheel down at Full: stays")
+  h:GetScript("OnMouseWheel")(h, 1)
+  assert(FT.HudSize() == "top3", "the wheel up over the top: a size smaller")
+  h:GetScript("OnMouseWheel")(h, 1)
+  assert(FT.HudSize() == "strip", "and again: the strip")
+  -- the strip's peek: the top 3 under it while the mouse is over it
+  h:GetScript("OnEnter")(h)
+  local np = 0
+  for _, r in ipairs(h.rows) do if r:IsShown() then np = np + 1 end end
+  assert(np == 3 and h.peek, "hover the strip: the top 3 drop under it")
+  h.peek = false
+  FT.SetHudSize("full")
+  print("tracker: strip/top3/full ok, full " .. h:GetWidth() .. " x " .. h:GetHeight())
+  FT.db.ui.hudSize, FT.db.ui.hudFolded = nil, nil
   FT.Session.Stop()
 
   -- Make gold (Update 72): Flip: Dips, Leveling mats · Farm: Spots, Drops, Dungeons, Gathering · Raids, PvP

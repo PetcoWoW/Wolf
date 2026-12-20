@@ -913,8 +913,52 @@ function FT.PaidText(itemID)
     return txt
 end
 
+-- (Update 160, Jay: "rogues doing pick pocket runs, or chain opening junkboxes, or people running dungeons to vendor
+-- greens/blues") a session counts what you'll really walk away with:
+--   a junkbox or lockbox: what it holds on average (Wolf Data's FT.SRC_BOX: its coin and each item's expected count at
+--     what each is worth) - opened, the box comes off and what came out of it counts instead (Ses.OpenedBox);
+--   gear (weapons, armor, green and up): what a vendor pays, unless the auction house was seen selling it.
+local boxMemo = {}
+FT.On("FT_PRICES_CHANGED", function() wipe(boxMemo) end)
+function Ses.IsBox(itemID) return itemID ~= nil and FT.SRC_BOX ~= nil and FT.SRC_BOX[itemID] ~= nil end
+function Ses.BoxValue(itemID)
+    local row = FT.SRC_BOX and FT.SRC_BOX[itemID]
+    if not row then return nil end
+    local memo = boxMemo[itemID]
+    if memo ~= nil then return memo or nil end
+    local coin, items = row:match("^(%d*)|(.*)$")
+    local v = tonumber(coin) or 0
+    for id, n in (items or ""):gmatch("(%d+)%*(%d+)") do
+        local w = FT.Worth(tonumber(id))
+        if w then v = v + w * tonumber(n) / 10000 end
+    end
+    boxMemo[itemID] = v > 0 and v or false
+    return v > 0 and v or nil
+end
+function Ses.IsGear(itemID)
+    if not itemID or FT.IsGray(itemID) then return false end
+    local cls = select(6, FT.GetItemInfoInstant(itemID))
+    return cls == 2 or cls == 4
+end
+-- an item's worth in a session: value, and how ("ah", "vendor", "box")
 function Ses.UnitValue(itemID)
-    return FT.Worth(itemID)
+    if Ses.IsBox(itemID) then
+        local v = Ses.BoxValue(itemID)
+        if v then return v, "box" end
+    end
+    local v, via, info = FT.Worth(itemID)
+    if Ses.IsGear(itemID) and not (info and info.sold) then
+        local vendor = FT.VendorSell(itemID)
+        if vendor and vendor > 0 then return vendor, "vendor" end
+    end
+    return v, via
+end
+-- (Update 160) what a piece of gear brings each way, for the tracker's hover: vendor, the auction house's sale (nil:
+-- none seen), disenchanting
+function Ses.GearWays(itemID)
+    local _, _, info = FT.Worth(itemID)
+    local de = FT.Enchant and FT.Enchant.Value and FT.Enchant.Value(itemID)
+    return FT.VendorSell(itemID), info and info.sold, de
 end
 
 function Ses.Current() return FT.db.session end
@@ -953,10 +997,32 @@ function Ses.Summary(s)
     -- valuable find too (one rare drop shouldn't set your rate)
     local best = items[1] and items[1].value or 0
     local ok = secs >= RATE_AFTER
-    return { worth = worth, perHour = ok and worth / secs * 3600 or nil,
+    local out = { worth = worth, perHour = ok and worth / secs * 3600 or nil,
         perHourNoBest = ok and #items > 1 and (worth - best) / secs * 3600 or nil, bestItem = items[1],
         items = items, money = s.money or 0, trade = s.trade or 0, trades = s.trades or 0, secs = secs, unpriced = unpriced,
         rateIn = math.max(0, RATE_AFTER - secs) }
+    -- (Update 160) pockets picked: how many and what one brought
+    if (s.pockets or 0) > 0 then
+        out.pockets = s.pockets
+        out.pocketEach = ((s.pocketGold or 0) + (s.pocketValue or 0)) / s.pockets
+    end
+    -- boxes: opened, still to open (in the session), what one opened brought
+    local opened, left = 0, 0
+    for _, n in pairs(s.opened or {}) do opened = opened + n end
+    for id, qty in pairs(s.items or {}) do if Ses.IsBox(id) then left = left + qty end end
+    if opened > 0 then
+        out.boxesOpened, out.boxesLeft = opened, left
+        out.boxEach = ((s.boxGold or 0) + (s.boxValue or 0)) / opened
+    end
+    -- runs of a dungeon: the ones done, and this one so far
+    if type(s.runs) == "table" and #s.runs > 0 then
+        local rs, rw = 0, 0
+        for _, r in ipairs(s.runs) do rs, rw = rs + (r.secs or 0), rw + (r.worth or 0) end
+        out.runs = #s.runs
+        out.runSecs, out.runWorth = rs / #s.runs, rw / #s.runs
+        out.thisRun = worth - (s.runFromWorth or 0)
+    end
+    return out
 end
 
 function Ses.Start(auto)
@@ -967,7 +1033,8 @@ function Ses.Start(auto)
     local inside, ikind = false, nil
     if IsInInstance then inside, ikind = IsInInstance() end
     FT.db.session = { start = time(), since = time(), secs = 0, items = {}, money = 0, zone = Zone(), auto = auto or nil,
-        lastAt = time(), loots = 0, instance = inside and ikind or nil }
+        lastAt = time(), loots = 0, instance = inside and ikind or nil,
+        runZone = inside and (ikind == "party" or ikind == "raid") and Zone() or nil } -- (Update 160: its runs)
     if not auto then
         FT.Print(L["Session started: everything you loot and the gold you trade counts. Stop it with a right-click on the minimap button."])
     end
@@ -991,6 +1058,12 @@ end
 local AUTO_KIND = { herb = "herbs", ore = "mining", leather = "skinning", cloth = "cloth" }
 local function KindOf(s)
     if s.trading then return "trading" end -- (Update 142) a session that trades started
+    if (s.pockets or 0) >= 5 then return "pickpockets" end -- (Update 160)
+    if s.opening and (s.loots or 0) > 0 and not next(s.runs or {}) then
+        local opened = 0
+        for _, n in pairs(s.opened or {}) do opened = opened + n end
+        if opened >= (s.loots or 0) / 3 then return "opening boxes" end
+    end
     local by = {}
     for id, qty in pairs(s.items or {}) do
         local k = FT.Farm and FT.Farm.KindOf(id)
@@ -1006,6 +1079,10 @@ Ses.KindOf = KindOf
 local function AutoName(s)
     if s.trading then
         return string.format("%s · %s, %d min", s.zone or "?", L["trading"], math.floor((s.secs or 0) / 60 + 0.5))
+    end
+    local special = KindOf(s)
+    if special == "pickpockets" or special == "opening boxes" then
+        return string.format("%s · %s, %d min", s.zone or "?", L[special], math.floor((s.secs or 0) / 60 + 0.5))
     end
     local by, total = {}, 0
     for id, qty in pairs(s.items or {}) do
@@ -1084,14 +1161,15 @@ function Ses.Stop()
     table.insert(FT.db.sessions, 1, s)
     for i = #FT.db.sessions, MAX_SAVED + 1, -1 do FT.db.sessions[i] = nil end
     FT.db.session = nil
-    if s.auto then
-        FT.Print(string.format(L["Farming session saved: %s, %s an hour (You > Sessions)."], s.name,
-            sum.perHour and FT.Money(math.floor(sum.perHour), "short") or FT.Money(s.worth, "short")) .. best)
-    else
-        FT.Print(string.format(L["Session done: %s in %s, %s an hour."], FT.Money(s.worth, "short"),
-            FT.Duration and FT.Duration(s.secs) or (math.floor(s.secs / 60) .. " min"),
-            sum.perHour and FT.Money(math.floor(sum.perHour), "short") or "?") .. best)
-    end
+    -- (Update 160, Jay: "send a chat message when a session ends only, short line with how much they made + gp/hour")
+    -- one line in chat (Settings > Alerts: Session summary in chat); the quiet log keeps it either way
+    local where = (s.auto and s.name and s.name:gsub(", %d+ min$", "")) or s.zone or "?"
+    local line = string.format(L["Session over · %s, %s · made %s"], where,
+        FT.Duration and FT.Duration(s.secs) or (math.floor(s.secs / 60) .. " min"), FT.Money(s.worth, "short"))
+    if sum.perHour then line = line .. " · " .. string.format(L["%s an hour"], FT.Money(math.floor(sum.perHour), "short")) end
+    line = line .. best
+    if FT.S.sessionChat ~= false then FT.Tell(line) else FT.Print(line) end
+    Ses.lastEnded = { at = time(), line = line }
     FT.Fire("FT_SESSION_CHANGED")
 end
 
@@ -1176,6 +1254,9 @@ end
 --  * after a pause one stray loot doesn't wake it (a mob on your way somewhere): two within 3 minutes do
 ---------------------------------------------------------------------------
 local AUTO_END, OUT_END, REST_END = 900, 600, 120
+-- (Update 160) a pocket's loot comes within 4 seconds; a box's up to 2 after its loot window closes; boxes opened go
+-- back into their run when it ended in the last 3 hours; opening boxes in town holds off its end 2 minutes
+local POCKET_WINDOW, BOX_WINDOW, RESUME_WITHIN, OPENING_REST = 4, 2, 3 * 3600, 120
 local TRADE_IDLE = 900 -- (Update 142) a trading session: quiet this long, paused
 local IDLE_MIN, IDLE_MAX, IDLE_GAPS, IDLE_FIRST = 180, 600, 4, 300
 local WAKE_WITHIN = 180
@@ -1247,7 +1328,7 @@ function Ses.AutoTick(now)
         end
         return
     end
-    if IsResting and IsResting() then
+    if IsResting and IsResting() and not (s.openingAt and now - s.openingAt < OPENING_REST) then
         s.restAt = s.restAt or now
         if now - s.restAt >= REST_END then return AutoEnd("resting") end
     else
@@ -1264,16 +1345,142 @@ function Ses.AutoTick(now)
 end
 FT.Ticker(30, function() if FT.db then pcall(Ses.AutoTick) end end)
 
--- your hearthstone: done here
-FT.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
-    if unit == "player" and HEARTH[spellID] then AutoEnd("hearth") end
+---------------------------------------------------------------------------
+-- (Update 160) Pockets, boxes and runs
+--   Pick Pocket: each one cast counts; the coin and items looted in the next few seconds came from the pocket.
+--   A box opened (the loot window's source is an item, not a creature or a node): what comes out counts as the box's,
+--   and the box you opened comes off the session's list (it was counted at what it holds). Opening them in town
+--   counts too: into the run they came from when it ended in the last 3 hours (it's back on screen while you open
+--   them), else into a session of its own.
+--   A dungeon: each time you come back into it after leaving (a reset, a corpse run), the run before is closed -
+--   time and gold a run.
+---------------------------------------------------------------------------
+local PICK_POCKET = { [921] = true }
+local pocketAt, pendingPocket = 0, false
+local boxOpen, boxCounts, boxClosedAt = false, nil, 0
+Ses.PICK_POCKET = PICK_POCKET
+
+local function BoxCounts()
+    local out = {}
+    for id in pairs(FT.SRC_BOX or {}) do out[id] = FT.ItemCount and FT.ItemCount(id) or 0 end
+    return out
+end
+-- the loot coming in now: from a pocket, from a box, or neither
+local function LootFrom(now)
+    if boxOpen or now - boxClosedAt <= BOX_WINDOW then return "box" end
+    if now - pocketAt <= POCKET_WINDOW then return "pocket" end
+    return nil
+end
+Ses.LootFrom = function() return LootFrom(time()) end
+-- coin or an item's worth from a pocket or a box, into the session's count of it
+local function Attribute(s, copper, now)
+    local from = LootFrom(now)
+    if from == "pocket" then
+        if pendingPocket then s.pockets, pendingPocket = (s.pockets or 0) + 1, false end
+        s.pocketValue = (s.pocketValue or 0) + copper
+    elseif from == "box" then
+        s.boxValue = (s.boxValue or 0) + copper
+        s.openingAt = now
+    end
+end
+Ses.Attribute = Attribute
+
+-- boxes opened: off the list (their worth went with them), counted as opened
+function Ses.OpenedBox(id, n)
+    local s = FT.db.session
+    if not (s and id and n and n > 0) then return end
+    s.opened = s.opened or {}
+    s.opened[id] = (s.opened[id] or 0) + n
+    local had = s.items[id]
+    if had and had > 0 then
+        local left = math.max(0, had - n)
+        if s.found and s.found[id] then s.found[id] = math.floor(s.found[id] * left / had) end
+        s.items[id] = left > 0 and left or nil
+        if s.found and left == 0 then s.found[id] = nil end
+    end
+    FT.Fire("FT_SESSION_LOOT")
+end
+
+-- a box opened with no session running: back into the run it came from (ended in the last 3 hours, boxes left in
+-- it), else a session of its own - in town too
+function Ses.ForBoxes()
+    if FT.db.session then return FT.db.session end
+    local last = FT.db.sessions and FT.db.sessions[1]
+    if last and (last.stop or 0) >= time() - RESUME_WITHIN then
+        local boxes = false
+        for id in pairs(last.items or {}) do if Ses.IsBox(id) then boxes = true end end
+        if boxes then
+            table.remove(FT.db.sessions, 1)
+            last.stop, last.worth, last.paused, last.idle, last.pausedAt = nil, nil, nil, nil, nil
+            last.since, last.lastAt, last.opening = time(), time(), true
+            FT.db.session = last
+            FT.Fire("FT_SESSION_CHANGED")
+            return last
+        end
+    end
+    if FT.S.autoSession == false then return nil end
+    Ses.Start(true)
+    local s = FT.db.session
+    if s then s.opening = true end
+    return s
+end
+
+FT.On("LOOT_OPENED", function()
+    local guid = GetLootSourceInfo and select(1, GetLootSourceInfo(1))
+    if type(guid) ~= "string" or not guid:find("^Item%-") then return end
+    boxOpen, boxCounts = true, BoxCounts()
+    local s = Ses.ForBoxes()
+    if s then
+        s.opening, s.openingAt = true, time()
+        if s.paused and s.idle then s.since, s.paused, s.idle, s.pausedAt = time(), nil, nil, nil end
+    end
 end)
--- a dungeon or a battleground: done out there (one inside starts on its own)
+FT.On("LOOT_CLOSED", function()
+    if not boxOpen then return end
+    boxOpen, boxClosedAt = false, time()
+    local before = boxCounts
+    boxCounts = nil
+    -- the bags update a moment later: which box went
+    C_Timer.After(0.6, function()
+        local after = BoxCounts()
+        local any = false
+        for id, n in pairs(before or {}) do
+            local d = n - (after[id] or 0)
+            if d > 0 then Ses.OpenedBox(id, d); any = true end
+        end
+        if not any and FT.db.session then FT.Fire("FT_SESSION_LOOT") end
+    end)
+end)
+
+-- your hearthstone: done here; Pick Pocket: a pocket
+FT.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
+    if unit ~= "player" then return end
+    if HEARTH[spellID] then AutoEnd("hearth") end
+    if PICK_POCKET[spellID] then
+        pocketAt = time()
+        local s = FT.db and FT.db.session
+        if s and not s.paused then s.pockets, pendingPocket = (s.pockets or 0) + 1, false else pendingPocket = true end
+    end
+end)
+-- a dungeon or a battleground: done out there (one inside starts on its own); back into the dungeon after leaving it:
+-- the run before is closed
 FT.On("PLAYER_ENTERING_WORLD", function()
     local s = FT.db and FT.db.session
-    if not (s and s.auto and IsInInstance) then return end
-    local inside = IsInInstance()
-    if inside and s.zone ~= Zone() then AutoEnd("instance") end
+    if not (s and IsInInstance) then return end
+    local inside, kind = IsInInstance()
+    if s.auto and inside and s.zone ~= Zone() and not s.runZone then return AutoEnd("instance") end
+    if inside and (kind == "party" or kind == "raid") then
+        s.runZone = s.runZone or Zone()
+        if Zone() == s.runZone and s.leftRun then
+            local sum = Ses.Summary(s)
+            s.runs = type(s.runs) == "table" and s.runs or {}
+            s.runs[#s.runs + 1] = { secs = math.floor(sum.secs - (s.runFromSecs or 0)), worth = math.floor(sum.worth - (s.runFromWorth or 0)) }
+            s.runFromSecs, s.runFromWorth, s.leftRun = math.floor(sum.secs), math.floor(sum.worth), nil
+            FT.Fire("FT_SESSION_CHANGED")
+        end
+    elseif s.runZone and not inside then
+        s.leftRun = true
+    end
 end)
 
 -- what a loot is, for a session's kind: herbs, mining, skinning, cloth, or mobs
@@ -1338,6 +1545,7 @@ FT.On("CHAT_MSG_LOOT", function(msg)
         s.found[id] = (s.found[id] or 0) + math.floor((Ses.UnitValue(id) or 0) * n)
         s.lastLoot, s.lastN, s.lastT = id, n, now
         s.lastAt, s.loots = now, (s.loots or 0) + 1
+        Attribute(s, math.floor((Ses.UnitValue(id) or 0) * n), now) -- (Update 160) a pocket's or a box's
         FT.Fire("FT_SESSION_LOOT", id, n)
     end
 end)
@@ -1362,6 +1570,10 @@ FT.On("CHAT_MSG_MONEY", function(msg)
         if s.auto then NoteGap(s, now) end
         s.money = (s.money or 0) + c
         s.lastAt, s.loots = now, (s.loots or 0) + 1
+        local from = LootFrom(now)
+        if from == "pocket" then s.pocketGold = (s.pocketGold or 0) + c; s.pocketValue = (s.pocketValue or 0) - c end
+        if from == "box" then s.boxGold = (s.boxGold or 0) + c; s.boxValue = (s.boxValue or 0) - c end
+        Attribute(s, c, now) -- (Update 160) (gold kept apart from the items' worth: "57g from pockets")
         FT.Fire("FT_SESSION_LOOT")
     end
 end)

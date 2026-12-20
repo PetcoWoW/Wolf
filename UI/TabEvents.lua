@@ -178,8 +178,10 @@ local function BuildPicks(f, state)
             row.price:SetPoint("TOPRIGHT", -8, -8)
             row.sell = UI.Text(row, 10, "up", "RIGHT")
             row.sell:SetPoint("TOPRIGHT", row.price, "BOTTOMRIGHT", 0, -4)
-            row.spark = UI.Sparkline(row, 60, 20)
-            row.spark:SetPoint("RIGHT", -96, 0)
+            -- (Update 160, Jay: "the lines are crowding the text") smooth, and kept clear of the price and its
+            -- "sell in 1-3 weeks" (anchored to the left of whichever is wider, in Refresh)
+            row.spark = UI.Sparkline(row, 56, 18, true)
+            row.spark:SetPoint("RIGHT", -110, 0)
             row.name = UI.Text(row, 13, "text")
             row.name:SetPoint("TOPLEFT", row.tag, "TOPRIGHT", 12, 4)
             row.name:SetPoint("RIGHT", row.spark, "LEFT", -12, 0)
@@ -202,6 +204,10 @@ local function BuildPicks(f, state)
             row.price:SetText(Money(p.now))
             row.sell:SetText(p.tag == "SKIP" and L["no window"] or p.sellText)
             UI.SetTextColor(row.sell, p.tag == "SKIP" and "dim" or (p.tag == "SELL" and "blue" or (p.lane == "hold" and "muted" or "up")))
+            -- the chart left of the wider of the price and its "sell in..." (both right-aligned), 12 px clear
+            local wide = math.max(row.price:GetStringWidth() or 0, row.sell:GetStringWidth() or 0)
+            row.spark:ClearAllPoints()
+            row.spark:SetPoint("RIGHT", row, "RIGHT", -(8 + math.ceil(wide) + 12), 0)
             row.spark:SetValues(FT.EventPicks.Spark(p.id), "accent")
         end,
         isSelected = function(p) return state.picked == p.id end,

@@ -1822,23 +1822,45 @@ end
 ---------------------------------------------------------------------------
 -- The session panel: small, movable, on screen only while a session runs
 ---------------------------------------------------------------------------
+-- (Update 160, Jay's picks: H1 - S1 open, S2's strip folded - with T2's sizes and one size switch) Three sizes, the
+-- same three-bar switch in the same corner on each:
+--   Strip  one line: the time, what it's made, gold an hour, pause, stop (hover it: the top 3 drop under it)
+--   Top 3  the strip and your three best finds under it
+--   Full   where and how long, what it's made large with gold an hour beside it, the kind of run in a line (pockets,
+--          boxes opened, dungeon runs), the finds with their icons (the newest lit for a moment), N more · Details
+-- The mouse wheel over the top steps the size (over the list in Full it scrolls); the bottom corner of Full drags
+-- more or fewer rows. Size, place and rows are kept after /reload.
 local hud
--- The session panel: worth, gold an hour, what you just looted, and everything found - scroll it with the mouse
--- wheel, drag its bottom-right corner for more or fewer rows (remembered), hover a row for then and now.
-local HUD_MIN, HUD_MAX, HUD_DEFAULT, ROW_H = 3, 14, 6, 16
-local JUST_LOOTED = 6 -- seconds the "+3 Thorium Ore" line stays
+local HUD_MIN, HUD_MAX, HUD_DEFAULT, ROW_H = 3, 14, 6, 18
+local JUST_LOOTED = 6 -- seconds the newest find stays lit
+local FULL_W = 270
+local SIZES = { "strip", "top3", "full" }
+local SIZE_TIP = { strip = "Strip", top3 = "Top 3", full = "Full" }
+local SIZE_BAR = { strip = 3, top3 = 6, full = 9 } -- the switch's bar heights
 
 local function HudRows()
     local n = FT.db.ui and FT.db.ui.hudRows
     return math.max(HUD_MIN, math.min(HUD_MAX, tonumber(n) or HUD_DEFAULT))
 end
-
--- folded (v0.42): the title line and the gold with gold an hour, nothing else
-local HUD_FOLDED_H = 68
-local function HudFolded() return FT.db and FT.db.ui and FT.db.ui.hudFolded and true or false end
-local function HudHeight(rows)
-    if HudFolded() then return HUD_FOLDED_H end
-    return 92 + rows * ROW_H
+-- the size: Strip, Top 3 or Full (folded before Update 160: the strip)
+local function HudSize()
+    local ui = FT.db and FT.db.ui
+    local s = ui and ui.hudSize
+    if s == "strip" or s == "top3" or s == "full" then return s end
+    return (ui and ui.hudFolded) and "strip" or "full"
+end
+FT.HudSize = HudSize
+function FT.SetHudSize(size)
+    FT.db.ui = FT.db.ui or {}
+    FT.db.ui.hudSize, FT.db.ui.hudFolded = size, nil
+    if hud then hud.offset, hud.peek = 0, false end
+    FT.UpdateHUD()
+end
+local function StepSize(d)
+    local cur = HudSize()
+    for i, s in ipairs(SIZES) do
+        if s == cur then return FT.SetHudSize(SIZES[math.max(1, math.min(#SIZES, i + (d < 0 and 1 or -1)))]) end
+    end
 end
 
 local function HudRowTip(self)
@@ -1848,7 +1870,17 @@ local function HudRowTip(self)
     if GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) end
     GameTooltip:AddLine(" ")
     GameTooltip:AddDoubleLine(L["Found"], "x" .. FT.Num(it.qty), 0.8, 0.82, 0.86, 1, 1, 1)
-    if it.thenUnit then
+    if it.via == "box" then
+        GameTooltip:AddLine(L["Counted at what one holds on average: its coin and what's inside, at their prices. Open it and what comes out counts instead."], 0.6, 0.64, 0.7, true)
+    elseif FT.Session.IsGear(it.id) then
+        -- (Update 160) gear: each way it pays
+        local vendor, sold, de = FT.Session.GearWays(it.id)
+        if vendor then GameTooltip:AddDoubleLine(L["A vendor pays"], FT.Money(vendor, "short"), 0.8, 0.82, 0.86, 1, 1, 1) end
+        GameTooltip:AddDoubleLine(L["The auction house sold one for"], sold and FT.Money(math.floor(sold), "short") or L["no sale seen"], 0.8, 0.82, 0.86, 1, 1, 1)
+        if de then GameTooltip:AddDoubleLine(L["Disenchanted"], FT.Money(math.floor(de), "short"), 0.8, 0.82, 0.86, 1, 1, 1) end
+        GameTooltip:AddLine(L["Counted at the vendor's price unless the auction house was seen selling it."], 0.6, 0.64, 0.7, true)
+    end
+    if it.thenUnit and it.via ~= "box" then
         GameTooltip:AddDoubleLine(L["Worth each when found"], FT.Money(math.floor(it.thenUnit), "short"), 0.8, 0.82, 0.86, 1, 1, 1)
     end
     if it.unit then
@@ -1856,14 +1888,76 @@ local function HudRowTip(self)
         GameTooltip:AddDoubleLine(L["Worth each now"], FT.Money(math.floor(it.unit), "short") .. (ch and ("  " .. FT.Pct(ch)) or ""), 0.8, 0.82, 0.86, 1, 1, 1)
         GameTooltip:AddDoubleLine(L["All of them"], FT.Money(math.floor(it.value), "short"), 0.8, 0.82, 0.86, 1, 1, 1)
     end
-    GameTooltip:AddLine(L["Price from"] .. ": " .. FT.PriceFrom(it.id), 0.6, 0.64, 0.7, true)
+    if it.via ~= "box" then GameTooltip:AddLine(L["Price from"] .. ": " .. FT.PriceFrom(it.id), 0.6, 0.64, 0.7, true) end
     GameTooltip:Show()
+end
+
+-- a text's size, changed with the panel's (one font: the theme's)
+local function HudFont(fs, n)
+    if fs.hudSize ~= n then fs.hudSize = n; fs:SetFont(UI.FONT, UI.Size(n), "") end
+end
+
+local function ItemIcon(id)
+    if C_Item and C_Item.GetItemIconByID then
+        local ok, icon = pcall(C_Item.GetItemIconByID, id)
+        if ok and icon then return icon end
+    end
+    return GetItemIcon and GetItemIcon(id) or nil
+end
+
+-- a small glyph button (pause, stop): no frame, just the glyph, brighter on hover
+local function Glyph(parent, glyph, tip, onClick)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(20, 20)
+    b.tex = b:CreateTexture(nil, "OVERLAY")
+    b.tex:SetSize(11, 11)
+    b.tex:SetPoint("CENTER")
+    b.tex:SetTexture(FT.MEDIA .. glyph)
+    b.tex:SetVertexColor(UI.RGB("muted"))
+    b.tip = tip
+    b:SetScript("OnClick", function() onClick() end)
+    b:SetScript("OnEnter", function(self) self.tex:SetVertexColor(UI.RGB("text")); UI.TipText(self, self.tip) end)
+    b:SetScript("OnLeave", function(self) self.tex:SetVertexColor(UI.RGB("muted")); GameTooltip:Hide() end)
+    function b:SetGlyph(g, t) self.tex:SetTexture(FT.MEDIA .. g); self.tip = t end
+    return b
+end
+
+-- the size switch: three small bars, the one in use gold
+local function SizeSwitch(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(3 * 18 + 4, 18)
+    f.bg = UI.RoundTex(f, "BACKGROUND", "bg0", 0.9, nil, nil, 3)
+    f.bg:SetAllPoints()
+    f.b = {}
+    for i, size in ipairs(SIZES) do
+        local b = CreateFrame("Button", nil, f)
+        b:SetSize(18, 16)
+        b:SetPoint("LEFT", 1 + (i - 1) * 19, 0)
+        b.on = UI.RoundTex(b, "BACKGROUND", "bg2", 1, nil, nil, 2)
+        b.on:SetAllPoints()
+        b.bar = UI.Tex(b, "ARTWORK", "muted", 1)
+        b.bar:SetSize(8, SIZE_BAR[size])
+        b.bar:SetPoint("BOTTOM", 0, 3)
+        b.size = size
+        b:SetScript("OnClick", function() FT.SetHudSize(size) end)
+        b:SetScript("OnEnter", function(self) UI.TipText(self, L[SIZE_TIP[size]], L["Strip, Top 3 or Full: the mouse wheel over the top steps through them too."]) end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        f.b[i] = b
+    end
+    function f:Set(active)
+        for _, b in ipairs(self.b) do
+            local on = b.size == active
+            b.on:SetShown(on)
+            UI.SetTexColor(b.bar, on and "accent" or "muted", 1)
+        end
+    end
+    return f
 end
 
 local function BuildHUD()
     UI.ResolveFont()
     local h = CreateFrame("Frame", "WolfOfBootyBaySession", UIParent)
-    h:SetSize(260, HudHeight(HudRows()))
+    h:SetSize(FULL_W, 120)
     h:SetFrameStrata("MEDIUM")
     h:SetClampedToScreen(true)
     h:EnableMouse(true)
@@ -1879,44 +1973,20 @@ local function BuildHUD()
     local pos = FT.db.ui and FT.db.ui.hud
     if pos then h:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else h:SetPoint("RIGHT", UIParent, "RIGHT", -60, 80) end
     UI.Skin(h, "popup", "bg1", 0.92)
-    local bar = UI.RoundTex(h, "ARTWORK", "up", 1, nil, "top", UI.RADIUS - 1)
-    bar:SetHeight(2)
-    bar:SetPoint("TOPLEFT", 1, -1)
-    bar:SetPoint("TOPRIGHT", -1, -1)
-    h.bar = bar
-    h.title = UI.Text(h, 11, "accent")
-    h.title:SetPoint("TOPLEFT", 10, -8)
-    -- the fold: - leaves the gold and gold an hour, + brings the items back (kept after /reload)
-    -- (v0.54) the fold, pause and stop: one size, one look (the game's button in the classic look), our glyphs
-    local function Square(glyph, onClick)
-        local b = UI.Button(h, "", 20, 20, "default", onClick)
-        b.tex = b:CreateTexture(nil, "OVERLAY")
-        b.tex:SetSize(11, 11)
-        b.tex:SetPoint("CENTER", 0, b.game and 1 or 0)
-        b.tex:SetTexture(FT.MEDIA .. glyph)
-        b.tex:SetVertexColor(UI.RGB(b.game and "accent" or "text"))
-        return b
-    end
-    h.fold = UI.Button(h, "-", 20, 20, "default", function()
-        FT.db.ui = FT.db.ui or {}
-        FT.db.ui.hudFolded = not FT.db.ui.hudFolded or nil
-        FT.UpdateHUD()
-    end)
-    h.fold:SetPoint("TOPRIGHT", -6, -4)
-    -- folded: pause and stop on it
-    h.miniStop = Square("stop", function() FT.Session.Stop() end)
-    h.miniStop:SetTip(L["Stop the session"])
-    h.miniStop:SetPoint("BOTTOMRIGHT", -6, 5)
-    h.miniPause = Square("pause", function() FT.Session.Pause() end)
-    h.miniPause:SetTip(L["Pause"])
-    h.miniPause:SetPoint("RIGHT", h.miniStop, "LEFT", -4, 0)
-    h.time = UI.Text(h, 11, "muted", "RIGHT")
-    h.time:SetPoint("TOPRIGHT", -30, -8)
-    h.worth = UI.Text(h, 13, "text") -- (v0.66) a size over the rest, not three
-    h.worth:SetPoint("TOPLEFT", 10, -24)
-    h.rate = UI.Text(h, 12, "up", "RIGHT")
-    h.rate:SetPoint("TOPRIGHT", -10, -27)
-    -- its hover: the rate without your best find, and why it waits 10 minutes
+    h.dot = UI.Dot(h, 7, "up", 1, "OVERLAY")
+    -- Full's top line: where and how long (the newest find for a moment instead)
+    h.title = UI.Text(h, 11, "muted")
+    h.size = SizeSwitch(h)
+    h.size:SetPoint("TOPRIGHT", -7, -7)
+    h.stop = Glyph(h, "stop", L["Stop the session"], function() FT.Session.Stop() end)
+    h.stop:SetPoint("RIGHT", h.size, "LEFT", -4, 0)
+    h.pause = Glyph(h, "pause", L["Pause"], function() FT.Session.Pause() end)
+    h.pause:SetPoint("RIGHT", h.stop, "LEFT", 0, 0)
+    -- the strip's time
+    h.time = UI.Text(h, 11, "dim")
+    -- what it's made, and gold an hour beside it (T2: a size apart, both read at a glance)
+    h.worth = UI.Text(h, 25, "text")
+    h.rate = UI.Text(h, 17, "up")
     h.rateHit = CreateFrame("Frame", nil, h)
     h.rateHit:SetAllPoints(h.rate)
     h.rateHit:EnableMouse(true)
@@ -1935,53 +2005,66 @@ local function BuildHUD()
         GameTooltip:Show()
     end)
     h.rateHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- what you just looted (a few seconds), or how many have no price yet
-    h.just = UI.Text(h, 11, "up")
-    h.just:SetPoint("TOPLEFT", 10, -44)
-    h.just:SetPoint("RIGHT", h, "RIGHT", -10, 0)
-    -- the rows: a frame each, so a hover shows the item, then and now
+    -- Full: the kind of run in a line
+    h.kind = UI.Text(h, 11, "muted")
+    h.kindBg = UI.RoundTex(h, "BACKGROUND", "bg2", 0.9, nil, nil, 4)
+    h.kindBg:SetPoint("TOPLEFT", h.kind, "TOPLEFT", -6, 4)
+    h.kindBg:SetPoint("BOTTOMRIGHT", h.kind, "BOTTOMRIGHT", 6, -4)
+    h.rule = UI.Tex(h, "ARTWORK", "line", 0.9)
+    h.rule:SetHeight(1)
+    -- the finds: a frame each, so a hover shows the item, then and now
     h.rows = {}
     for i = 1, HUD_MAX do
         local r = CreateFrame("Button", nil, h)
         r:SetHeight(ROW_H)
-        r:SetPoint("TOPLEFT", 6, -60 - (i - 1) * ROW_H)
-        r:SetPoint("RIGHT", h, "RIGHT", -12, 0)
-        r.hl = UI.Tex(r, "BACKGROUND", "text", 0.06)
+        r.hl = UI.Tex(r, "BACKGROUND", "up", 0.12)
         r.hl:SetAllPoints()
         r.hl:Hide()
-        r.l = UI.Text(r, 11, "muted")
-        r.l:SetPoint("LEFT", 4, 0)
-        r.l:SetPoint("RIGHT", r, "RIGHT", -64, 0)
+        r.hover = UI.Tex(r, "BACKGROUND", "text", 0.06)
+        r.hover:SetAllPoints()
+        r.hover:Hide()
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(13, 13)
+        r.icon:SetPoint("LEFT", 4, 0)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.l = UI.Text(r, 11, "text")
+        r.l:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+        r.l:SetPoint("RIGHT", r, "RIGHT", -58, 0)
         r.r = UI.Text(r, 11, "text", "RIGHT")
-        r.r:SetPoint("RIGHT", -2, 0)
-        r:SetScript("OnEnter", function(self) self.hl:Show(); HudRowTip(self) end)
-        r:SetScript("OnLeave", function(self) self.hl:Hide(); GameTooltip:Hide() end)
+        r.r:SetPoint("RIGHT", -3, 0)
+        r:SetScript("OnEnter", function(self) self.hover:Show(); HudRowTip(self) end)
+        r:SetScript("OnLeave", function(self) self.hover:Hide(); GameTooltip:Hide() end)
         r:SetScript("OnClick", function(self) if self.item and not UI.ItemClick(self.item.id) then FT.OpenItem(self.item.id) end end)
-        r:SetScript("OnMouseWheel", function(_, d) h:GetScript("OnMouseWheel")(h, d) end)
+        r:EnableMouseWheel(true)
+        r:SetScript("OnMouseWheel", function(_, d)
+            if HudSize() ~= "full" then return StepSize(d) end
+            h.offset = math.max(0, math.min((h.total or 0) - HudRows(), (h.offset or 0) - d))
+            FT.UpdateHUD()
+        end)
         h.rows[i] = r
     end
     -- the scrollbar: a thin track and a thumb, only when there is more than fits
     h.track = UI.Tex(h, "ARTWORK", "line", 0.8)
     h.track:SetWidth(2)
-    h.track:SetPoint("TOPRIGHT", -5, -60)
     h.thumb = UI.Tex(h, "OVERLAY", "muted", 0.9)
     h.thumb:SetWidth(2)
     h.offset = 0
+    -- N more · Details
+    h.more = CreateFrame("Button", nil, h)
+    h.more:SetHeight(16)
+    h.more.t = UI.Text(h.more, 11, "accent")
+    h.more.t:SetPoint("LEFT", 0, 0)
+    h.more:SetScript("OnClick", function() FT.Show("sessions") end)
+    h.more:SetScript("OnEnter", function(self) UI.TipText(self, L["Details"], L["Everything this session found, then and now, in You > Sessions."]) end)
+    h.more:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- the mouse wheel over the top: the size
     h:EnableMouseWheel(true)
-    h:SetScript("OnMouseWheel", function(self, d)
-        self.offset = math.max(0, math.min((self.total or 0) - HudRows(), self.offset - d))
-        FT.UpdateHUD()
+    h:SetScript("OnMouseWheel", function(_, d) StepSize(d) end)
+    -- the strip: the top 3 drop under it while the mouse is over it
+    h:SetScript("OnEnter", function(self)
+        if HudSize() == "strip" and not self.peek then self.peek = true; FT.UpdateHUD() end
     end)
-    h.pause = UI.Button(h, L["Pause"], 10, 20, "default", function() FT.Session.Pause() end)
-    h.pause:FitText(16)
-    h.pause:SetPoint("BOTTOMLEFT", 8, 6)
-    h.stop = UI.Button(h, L["Stop"], 10, 20, "down", function() FT.Session.Stop() end)
-    h.stop:FitText(16)
-    h.stop:SetPoint("LEFT", h.pause, "RIGHT", 6, 0)
-    h.open = UI.Button(h, L["Details"], 10, 20, "default", function() FT.Show("sessions") end)
-    h.open:FitText(16)
-    h.open:SetPoint("BOTTOMRIGHT", -18, 6)
-    -- the corner to drag: more or fewer rows
+    -- the corner to drag: more or fewer rows (Full)
     h.grip = CreateFrame("Button", nil, h)
     h.grip:SetSize(12, 12)
     h.grip:SetPoint("BOTTOMRIGHT", -2, 2)
@@ -2003,7 +2086,6 @@ local function BuildHUD()
         if rows ~= HudRows() then
             FT.db.ui = FT.db.ui or {}
             FT.db.ui.hudRows = rows
-            h:SetHeight(HudHeight(rows))
             FT.UpdateHUD()
         end
     end)) -- (Update 85.4: FT.Safe - an error stops it instead of repeating every frame)
@@ -2012,11 +2094,59 @@ local function BuildHUD()
         self.elapsed = self.elapsed + e
         if self.elapsed >= 1 then
             self.elapsed = 0
+            -- the peek tucks away once the mouse has left
+            if self.peek and not (self:IsMouseOver() and HudSize() == "strip") then self.peek = false end
             FT.UpdateHUD()
         end
-    end)) -- (Update 85.4: FT.Safe - an error stops it instead of repeating every frame)
+    end))
     hud = h
     return h
+end
+
+-- the kind of run, in a line (Full): a dungeon's runs, boxes opened, pockets picked (nil: an ordinary session)
+local function KindLine(sum)
+    if sum.boxesOpened then
+        return string.format(L["Boxes opened: %d of %d"], sum.boxesOpened, sum.boxesOpened + (sum.boxesLeft or 0))
+            .. FT.C("dim", "  ·  ") .. string.format(L["each one %s"], FT.C("up", FT.Money(math.floor(sum.boxEach), "short")))
+    end
+    if sum.runs then
+        return string.format(sum.runs == 1 and L["%d run"] or L["%d runs"], sum.runs) .. FT.C("dim", "  ·  ")
+            .. string.format(L["%d min a run"], math.floor(sum.runSecs / 60 + 0.5)) .. FT.C("dim", "  ·  ")
+            .. FT.C("up", string.format(L["%s a run"], FT.Money(math.floor(sum.runWorth), "short")))
+            .. FT.C("dim", "  ·  " .. string.format(L["this one %s"], FT.Money(math.floor(math.max(0, sum.thisRun or 0)), "short")))
+    end
+    if sum.pockets and sum.pockets >= 3 then
+        return string.format(L["%d pockets"], sum.pockets) .. FT.C("dim", "  ·  ")
+            .. string.format(L["%s a pocket"], FT.C("up", FT.Money(math.floor(sum.pocketEach), "short")))
+    end
+    return nil
+end
+FT.HudKindLine = KindLine
+
+-- the finds as rows: gold first when it's among them (looted, traded, from pockets and boxes, one row), then items
+local function HudLines(s, sum)
+    local lines = {}
+    local gold = (sum.money or 0) + (sum.trade or 0)
+    if gold ~= 0 then
+        local parts = {}
+        if (s.pocketGold or 0) > 0 then parts[#parts + 1] = string.format(L["pockets %s"], FT.Money(s.pocketGold, "short")) end
+        if (s.boxGold or 0) > 0 then parts[#parts + 1] = string.format(L["boxes %s"], FT.Money(s.boxGold, "short")) end
+        local rest = (sum.money or 0) - (s.pocketGold or 0) - (s.boxGold or 0)
+        if rest > 0 and #parts > 0 then parts[#parts + 1] = string.format(L["looted %s"], FT.Money(rest, "short")) end
+        if #parts == 0 and (sum.money or 0) > 0 then parts[#parts + 1] = string.format(L["looted %s"], FT.Money(sum.money, "short")) end
+        if (sum.trade or 0) ~= 0 then parts[#parts + 1] = string.format(L["traded %s"], ((sum.trade < 0) and "-" or "") .. FT.Money(math.abs(sum.trade), "short")) end
+        lines[#lines + 1] = { gold = true, value = gold, text = L["Gold"] .. "  " .. FT.C("dim", table.concat(parts, " · ")) }
+    end
+    for _, it in ipairs(sum.items) do
+        local tag = it.via == "box" and FT.C("dim", "  " .. L["box"]) or (it.via == "vendor" and FT.Session.IsGear(it.id) and FT.C("dim", "  " .. L["vendor"]) or "")
+        lines[#lines + 1] = { item = it, value = it.value, text = FT.ItemText(it.id, 22) .. FT.C("dim", " " .. FT.Num(it.qty)) .. tag }
+    end
+    -- by worth: the gold row where its worth puts it
+    table.sort(lines, function(a, b)
+        if (a.value or 0) ~= (b.value or 0) then return (a.value or 0) > (b.value or 0) end
+        return (a.item and a.item.id or 0) < (b.item and b.item.id or 0)
+    end)
+    return lines
 end
 
 function FT.UpdateHUD()
@@ -2031,90 +2161,132 @@ function FT.UpdateHUD()
     local h = hud or BuildHUD()
     h:Show()
     local sum = S.Summary(s)
-    -- (v0.51) no "Session": the zone, or that it's paused
-    h.title:SetText(s.paused and FT.C("accent", s.afk and L["paused (AFK)"] or L["paused"]) or (s.zone or ""))
-    UI.SetTexColor(h.bar, s.paused and "accent" or "up", 1)
-    local secs = math.floor(sum.secs)
-    h.time:SetText(string.format("%d:%02d:%02d", math.floor(secs / 3600), math.floor(secs % 3600 / 60), secs % 60))
-    h.worth:SetText(FT.Money(math.floor(sum.worth), "short"))
-    h.rate:SetText(sum.perHour and (FT.Money(math.floor(sum.perHour), "short") .. FT.C("dim", " " .. L["/ hour"]))
-        or FT.C("dim", string.format(L["/ hour in %d min"], math.ceil((sum.rateIn or 0) / 60))))
     h.sum = sum
-    if s.lastT and time() - s.lastT <= JUST_LOOTED and s.lastLoot then
-        h.just:SetText("+" .. FT.Num(s.lastN or 1) .. " " .. FT.ItemText(s.lastLoot, 26))
-    elseif (sum.unpriced or 0) > 0 then
-        h.just:SetText(FT.C("dim", string.format(sum.unpriced == 1 and L["%d item has no price yet"] or L["%d items have no price yet"], sum.unpriced)))
+    local size = HudSize()
+    local strip = size ~= "full"
+    local rowsShown = size == "full" and HudRows() or ((size == "top3" or h.peek) and 3 or 0)
+    h.size:Set(size)
+    UI.SetTexColor(h.dot, s.paused and "accent" or "up", 1)
+    h.pause:SetGlyph(s.paused and "play" or "pause", s.paused and L["Resume"] or L["Pause"])
+    local secs = math.floor(sum.secs)
+    local clock = secs >= 3600 and string.format("%d:%02d", math.floor(secs / 3600), math.floor(secs % 3600 / 60))
+        or string.format("%d:%02d", math.floor(secs / 60), secs % 60)
+    local rateText = sum.perHour and (FT.Money(math.floor(sum.perHour), "short") .. FT.C("dim", L["/h"]))
+        or FT.C("dim", string.format(L["/h in %dm"], math.ceil((sum.rateIn or 0) / 60)))
+    h.worth:SetText(FT.Money(math.floor(sum.worth), "short"))
+    h.rate:SetText(rateText)
+    -- the newest find, lit for a moment
+    local fresh = s.lastT and time() - s.lastT <= JUST_LOOTED and s.lastLoot or nil
+    -- layout
+    for _, x in ipairs({ h.dot, h.title, h.time, h.worth, h.rate, h.kind, h.kindBg, h.rule, h.more, h.grip, h.track, h.thumb }) do x:ClearAllPoints() end
+    local y
+    if strip then
+        HudFont(h.worth, 16)
+        HudFont(h.rate, 13)
+        h.dot:SetPoint("LEFT", h, "TOPLEFT", 11, -15)
+        h.time:SetPoint("LEFT", h.dot, "RIGHT", 7, 0)
+        h.time:SetText(s.paused and FT.C("accent", L["paused"]) or clock)
+        h.worth:SetPoint("LEFT", h.time, "RIGHT", 9, 0)
+        h.rate:SetPoint("LEFT", h.worth, "RIGHT", 8, 0)
+        h.title:Hide(); h.time:Show()
+        h.kind:Hide(); h.kindBg:Hide(); h.rule:SetShown(rowsShown > 0)
+        if rowsShown > 0 then
+            h.rule:SetPoint("TOPLEFT", 8, -30); h.rule:SetPoint("TOPRIGHT", -8, -30)
+        end
+        y = -34
     else
-        h.just:SetText("")
+        HudFont(h.worth, 25)
+        HudFont(h.rate, 17)
+        h.dot:SetPoint("LEFT", h, "TOPLEFT", 11, -16)
+        h.title:SetPoint("LEFT", h.dot, "RIGHT", 7, 0)
+        h.title:SetPoint("RIGHT", h.pause, "LEFT", -4, 0)
+        if fresh then
+            h.title:SetText(FT.C("up", "+" .. FT.Num(s.lastN or 1) .. " " .. FT.ItemText(fresh, 20)))
+        else
+            h.title:SetText((s.paused and FT.C("accent", s.afk and L["paused (AFK)"] or L["paused"]) or (S.Label(s) or s.zone or ""))
+                .. FT.C("dim", " · " .. clock))
+        end
+        h.title:Show(); h.time:Hide()
+        h.worth:SetPoint("TOPLEFT", 10, -32)
+        h.rate:SetPoint("BOTTOMLEFT", h.worth, "BOTTOMRIGHT", 9, 2)
+        y = -66
+        local kind = KindLine(sum)
+        h.kind:SetShown(kind ~= nil); h.kindBg:SetShown(kind ~= nil)
+        if kind then
+            h.kind:SetPoint("TOPLEFT", 16, y - 4)
+            h.kind:SetPoint("RIGHT", h, "RIGHT", -16, 0)
+            h.kind:SetText(kind)
+            y = y - 26
+        end
+        h.rule:Show()
+        h.rule:SetPoint("TOPLEFT", 8, y); h.rule:SetPoint("TOPRIGHT", -8, y)
+        y = y - 5
     end
-    local lines = {}
-    if (sum.money or 0) > 0 then lines[#lines + 1] = { text = L["Gold looted"], value = FT.Money(sum.money, "short") } end
-    if (sum.trade or 0) ~= 0 then
-        lines[#lines + 1] = { text = L["Gold traded"] .. FT.C("dim", " x" .. FT.Num(sum.trades or 0)), value = ((sum.trade) < 0 and "-" or "") .. FT.Money(math.abs(sum.trade), "short") }
-    end
-    for _, it in ipairs(sum.items) do
-        lines[#lines + 1] = { item = it, text = FT.ItemText(it.id, 22) .. FT.C("dim", " x" .. FT.Num(it.qty)),
-            value = it.unit and FT.Money(math.floor(it.value), "short") or FT.C("dim", L["no price"]) }
-    end
-    if #lines == 0 then lines[1] = { text = FT.C("dim", L["Loot something: it shows here."]), value = "" } end
-    local rows = HudRows()
-    if math.floor(h:GetHeight() + 0.5) ~= HudHeight(rows) then h:SetHeight(HudHeight(rows)) end
-    local folded = HudFolded()
-    h.fold:SetLabel(folded and "+" or "-")
-    h.fold:SetTip(folded and L["Show the items"] or L["Fold it"], folded and L["Brings back what you've found."] or L["Just the gold and gold an hour: takes less room."])
-    for _, x in ipairs({ h.just, h.pause, h.stop, h.open, h.grip }) do x:SetShown(not folded) end
-    h.miniPause:SetShown(folded)
-    h.miniStop:SetShown(folded)
-    h.time:ClearAllPoints()
-    h.rate:ClearAllPoints()
-    if folded then
-        -- (v0.51) three short rows, narrow: the zone and the fold; the gold and the timer; gold an hour, pause, stop
-        h.miniPause.tex:SetTexture(FT.MEDIA .. (s.paused and "play" or "pause"))
-        h.miniPause:SetTip(s.paused and L["Resume"] or L["Pause"])
-        h.time:SetPoint("TOPRIGHT", -10, -28)
-        h.rate:SetPoint("BOTTOMLEFT", 10, 9)
-        h.rate:SetJustifyH("LEFT")
-        h.rate:SetText(sum.perHour and (FT.Money(math.floor(sum.perHour), "gold") .. FT.C("dim", " " .. L["/ hour"]))
-            or FT.C("dim", string.format(L["/ hour in %dm"], math.ceil((sum.rateIn or 0) / 60))))
-        for _, r in ipairs(h.rows) do r:Hide() end
-        h.track:Hide()
-        h.thumb:Hide()
-        -- as wide as what's in it
-        local row1 = (h.title:GetStringWidth() or 0) + 8 + 20
-        local row2 = (h.worth:GetStringWidth() or 0) + 12 + (h.time:GetStringWidth() or 0)
-        local row3 = (h.rate:GetStringWidth() or 0) + 10 + 50
-        local w = math.floor(math.max(140, 16 + math.max(row1, row2, row3)) + 0.5)
-        if math.abs((h:GetWidth() or 0) - w) > 1 then h:SetWidth(w) end
-        return
-    end
-    h.time:SetPoint("TOPRIGHT", -30, -8)
-    h.rate:SetPoint("TOPRIGHT", -10, -27)
-    h.rate:SetJustifyH("RIGHT")
-    if math.abs((h:GetWidth() or 0) - 260) > 1 then h:SetWidth(260) end
+    -- the rows
+    local lines = HudLines(s, sum)
+    if #lines == 0 and size == "full" then lines[1] = { text = FT.C("dim", L["Loot something: it shows here."]) } end
     h.total = #lines
-    h.offset = math.max(0, math.min(h.offset or 0, #lines - rows))
+    h.offset = size == "full" and math.max(0, math.min(h.offset or 0, #lines - rowsShown)) or 0
+    local shown = 0
     for i, r in ipairs(h.rows) do
-        local x = i <= rows and lines[i + h.offset] or nil
-        r:SetShown(i <= rows)
+        local x = i <= rowsShown and lines[i + h.offset] or nil
+        r:SetShown(x ~= nil)
         r.item = x and x.item or nil
-        -- the newest loot lights up for a few seconds
-        local fresh = x and x.item and x.item.last and s.lastT and time() - s.lastT <= JUST_LOOTED
-        r.l:SetText(x and (fresh and FT.C("up", x.text) or x.text) or "")
-        r.r:SetText(x and x.value or "")
+        if x then
+            shown = shown + 1
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", 6, y - (i - 1) * ROW_H)
+            r:SetPoint("RIGHT", h, "RIGHT", size == "full" and -12 or -8, 0)
+            local icon = x.item and ItemIcon(x.item.id) or (x.gold and "Interface\\Icons\\INV_Misc_Coin_01") or nil
+            r.icon:SetTexture(icon)
+            r.icon:SetShown(icon ~= nil)
+            local isNew = x.item and fresh and x.item.id == fresh
+            r.l:SetText(x.text .. (isNew and FT.C("up", " +" .. FT.Num(s.lastN or 1)) or ""))
+            r.r:SetText(x.item and (x.item.unit and FT.Money(math.floor(x.item.value), "short") or FT.C("dim", L["no price"]))
+                or (x.value and FT.Money(math.floor(x.value), "short") or ""))
+            r.hl:SetShown(isNew and true or false)
+        end
     end
-    local more = #lines > rows
-    h.track:SetShown(more)
-    h.thumb:SetShown(more)
-    if more then
-        local trackH = rows * ROW_H
-        h.track:SetHeight(trackH)
-        local thumbH = math.max(8, trackH * rows / #lines)
+    y = y - shown * ROW_H
+    -- N more · Details (Full)
+    local more = #lines - shown
+    h.more:SetShown(size == "full")
+    h.grip:SetShown(size == "full")
+    h.grip:SetPoint("BOTTOMRIGHT", -2, 2)
+    if size == "full" then
+        local bits = {}
+        if more > 0 then bits[#bits + 1] = string.format(L["%d more"], more) end
+        if (sum.unpriced or 0) > 0 then bits[#bits + 1] = string.format(L["%d without a price"], sum.unpriced) end
+        bits[#bits + 1] = L["Details ›"]
+        h.more.t:SetText(table.concat(bits, "  ·  "))
+        h.more:SetPoint("TOPLEFT", 12, y - 6)
+        h.more:SetWidth(math.max(60, (h.more.t:GetStringWidth() or 100) + 4))
+        y = y - 28
+    end
+    -- the scrollbar (Full, more than fits)
+    local scroll = size == "full" and #lines > rowsShown
+    h.track:SetShown(scroll); h.thumb:SetShown(scroll)
+    if scroll then
+        local top = -66 - ((h.kind:IsShown()) and 26 or 0) - 5
+        local railH = rowsShown * ROW_H
+        h.track:SetPoint("TOPRIGHT", -5, top)
+        h.track:SetHeight(railH)
+        local thumbH = math.max(10, railH * rowsShown / #lines)
         h.thumb:SetHeight(thumbH)
-        h.thumb:ClearAllPoints()
-        h.thumb:SetPoint("TOPRIGHT", -5, -60 - (trackH - thumbH) * (h.offset / math.max(1, #lines - rows)))
+        h.thumb:SetPoint("TOPRIGHT", -5, top - (railH - thumbH) * (h.offset / math.max(1, #lines - rowsShown)))
     end
-    h.pause:SetLabel(s.paused and L["Resume"] or L["Pause"])
-    h.pause:FitText(16)
+    -- the size of the panel: Full a fixed width; the strip as wide as what's in it
+    local height = math.floor(-y + (size == "full" and 0 or (rowsShown > 0 and 6 or -4)) + 0.5)
+    if not strip then height = math.max(height, 110) end
+    if strip then height = math.max(height, 30) end
+    local width = FULL_W
+    if strip and rowsShown == 0 then
+        local w = 11 + 7 + 7 + (h.time:GetStringWidth() or 30) + 9 + (h.worth:GetStringWidth() or 40) + 8
+            + (h.rate:GetStringWidth() or 40) + 12 + 40 + 4 + h.size:GetWidth() + 8
+        width = math.floor(math.max(200, w) + 0.5)
+    end
+    if math.abs((h:GetWidth() or 0) - width) > 1 then h:SetWidth(width) end
+    if math.abs((h:GetHeight() or 0) - height) > 1 then h:SetHeight(height) end
 end
 FT.On("FT_SESSION_CHANGED", function() FT.UpdateHUD() end)
 FT.On("FT_SESSION_LOOT", function() FT.Debounce("hud", 0.3, FT.UpdateHUD) end)

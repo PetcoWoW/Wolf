@@ -172,6 +172,7 @@ local SETTINGS = {
 
     eyeChat = { "check", "The wolf's notes in chat",
         tip = "At login and /reload: your portfolio, what moved in what you hold most and watch since you were last told, and up to three moves (sell, buy, craft, gather). After a scan of yours: what moved. Only what matters; never anything on screen." },
+    sessionChat = { "check", "Session summary in chat", tip = "When a session ends: one line in chat with where, how long, what it made and gold an hour. Nothing while it runs." },
     sessionPanel = { "check", "Session panel", tip = "The small panel on screen while a session runs: time, worth, gold an hour, your best loot.",
         after = function() FT.UpdateHUD() end },
     autoSession = { "check", "Track farming by itself",
@@ -481,7 +482,7 @@ local SECTIONS = {
     { "Scanning", "left", rows = { "autoScan", "undercut", "deepFull", "scanPages" } },
     { "Sources", "left", rows = { "useFeed", "scanWithAuctionator", "useAuctionator", "useAuctionMaster" } },
     { "Prices", "left", rows = { "cheapestWay" } },
-    { "Alerts", "left", basic = true, rows = { "eyeChat", "sessionPanel", "autoSession", "autoLoad",
+    { "Alerts", "left", basic = true, rows = { "eyeChat", "sessionPanel", "sessionChat", "autoSession", "autoLoad",
         { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },
         "sellAlerts", SellPlaceRow, "watchLive", "watchMaterials", "farmTips", "undercutAlert" } },
     { "Signals", "right", rows = { "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends",

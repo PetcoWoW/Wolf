@@ -420,6 +420,7 @@ FT.DEFAULTS = {
     showAdvanced = false,
     realmType = "auto",     -- your realm's ruleset for Blizzard's prices: auto, pvp, normal, roleplay, roleplay-pvp
     sessionPanel = true,    -- the session panel on screen while a session runs
+    sessionChat = true,     -- (Update 160) one line in chat when a session ends: what it made, gold an hour
     autoSession = true,     -- (v0.57) a session starts by itself at your first gather or loot out of town
     autoLoad = false,       -- (v0.57) newer prices waiting: load them by itself when the auction house opens
     eyeChat = true,         -- the wolf's notes in chat: after login and after the auction house, your moves (FT.Eye)

@@ -59,7 +59,12 @@ class CMaNGOS:
                 r = -e["mincountorref"]
                 if skip_world and r in self.world_refs:
                     return
-                sub = self.counts(self.ref[r], depth + 1, ("r", r, skip_world), skip_world)
+                # (Update 160) cMaNGOS rolls a reference on its own chance, and one with a group id rolls only that
+                # group of the template it points at (LootTemplate::Process(..., group)): a Heavy Junkbox's 0.1% roll
+                # of its rare group had been counted as the whole template, 1 in 3 for each epic
+                g = e["groupid"] or 0
+                entries = [x for x in self.ref[r] if x["groupid"] == g] if g else self.ref[r]
+                sub = self.counts(entries, depth + 1, ("r", r, g, skip_world), skip_world)
                 k = p * (e["maxcount"] or 1)
                 for i, v in sub.items():
                     out[i] += v * k
@@ -70,7 +75,7 @@ class CMaNGOS:
         for e in entries:
             if e["chanceorquestchance"] < 0:
                 continue                                    # a quest drop
-            if e["groupid"]:
+            if e["groupid"] and e["mincountorref"] >= 0:    # (a reference rolls on its own: see take)
                 groups[e["groupid"]].append(e)
             else:
                 take(e, (e["chanceorquestchance"] or (100 if e["mincountorref"] < 0 else 0)) / 100.0)
