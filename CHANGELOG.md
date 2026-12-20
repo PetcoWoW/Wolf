@@ -1,5 +1,35 @@
 # Wolf
 
+## Update 160 - A cleaner session tracker, pickpocket and dungeon runs, farm finds nobody names, smarter prices
+
+- **The session tracker, redone** (Jay's pick: S1 open, S2's strip folded, T2's sizes). Three sizes - Strip (one line:
+  time, what it's made, gold an hour, pause, stop), Top 3 and Full - with one three-bar switch in the same corner on
+  each; the mouse wheel over the top steps between them, and hovering the strip drops your top 3 under it. Full shows
+  what it's made large with gold an hour beside it, the finds with their icons, and lights the newest one for a moment.
+- **Pickpocket runs:** each Pick Pocket counts, and what came out of it - "84 pockets · 1g 65s a pocket".
+- **Junkboxes and lockboxes** count at what they hold on average until you open them; then the box comes off and its
+  coin and contents count instead - nothing counted twice. Opening them in town within 3 hours goes back into the run
+  they came from, and the run doesn't end while you open them.
+- **Dungeon runs:** each time you go back in after leaving (not a corpse run), the run before is closed - "3 runs ·
+  17 min a run · 101g a run". Gear counts at what a vendor pays unless the auction house was seen selling it; hover a
+  piece for vendor, auction house and disenchanting side by side.
+- **One line in chat when a session ends:** where, how long, what it made, gold an hour. Settings > Alerts to turn off.
+- **Disenchant odds from every Wolf.** Each Wolf shares what its disenchants gave on the Wolf channel; the odds are
+  Classic's corrected by everyone's - checked, and no one Wolf can count for more than 300 a band.
+- **Farm finds nobody names** (Jay: "coming up with the alpha on a lot of different lucrative farms"). Every day Wolf
+  scores every mob at today's prices and adds up to 15 finds to Farm's spots, NEW for three days - each says whether a
+  farm guide or addon Wolf checks already names it. A spot whose key drop is falling says so ("others are likely
+  farming it"). New on the auction house: an item first listed this week, with who drops it.
+- **Learned from AuctionMaster:** Wolf asks the game which realm type you're on (no more guessing from the name); the
+  Market box says what share of listings sell and turns "days to sell out" orange when two weeks of sales are already
+  listed; your own sell rate shows when it's far from the house's ("priced too high?"); a picked recipe says its profit
+  against what the materials cost, and why not ("hard to sell", "crowded"); a material's listing over 6 hours old
+  counts at its usual price; a deep scan that gets no answer reads the browse list after 30 seconds instead of
+  stopping; with AuctionMaster installed, its prices fill in where they're an hour newer than Wolf's.
+- **Picks charts:** each row's chart stays clear of its price and "sell in...", and the card's chart is one smooth line
+  with its shade under it.
+- For bug reports: /wolf taint on records what Wolf tainted and what the game blocked, for this session only.
+
 ## Update 159 - Real prices for cooldown materials, new normals, item sources back
 
 - **"Why is it showing Mooncloth at 79 silver each"** (Jay, on Gloves of Spell Mastery). With "cheapest way" on, a
