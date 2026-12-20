@@ -1,5 +1,15 @@
 # Wolf
 
+## Update 162 - Two errors fixed
+
+- **"attempt to compare number with string"**, which could show over and over: Wolf's market-crash watch kept an
+  item's group and a group's name in one list, and a group's number (709, herbs) can also be an item's - an item could
+  come out grouped under "Herb", and the list of groups couldn't be sorted. Kept apart now. An error from Wolf's
+  background work now also says which part of Wolf it came from.
+- **"tried to call the protected function"** (the game's "interface action failed"): Forever blocks joining or leaving
+  a chat channel in a fight, a dungeon, a raid or a battleground. Wolf's channel now waits until you're out, as its
+  messages already did.
+
 ## Update 161 - Holdings you can trust: Forever's real bags and bank, mail that expires, Bagnon fills the gaps
 
 - **Your bags and bank, read the way Forever lays them out** (Jay: "it's showing 2 Arcanite Bars I don't have"). Wolf
