@@ -315,7 +315,8 @@ function FT.Job(name, n, step, done, budget)
             local ok, r = pcall(step, i)
             if not ok then
                 errs = errs + 1
-                FT.Error(r)
+                -- (Update 162) said with the job's name: an error from inside the game (a sort) has no file or line
+                FT.Error(tostring(name) .. ": " .. tostring(r))
                 if errs >= 10 then
                     potUsed = potUsed + (clock() - t0)
                     Over()
@@ -339,7 +340,7 @@ function FT.Job(name, n, step, done, budget)
             FT.PerfNote(name, n, spent, frames, worst, GetTime() - began)
             if done then
                 local ok, err = pcall(done)
-                if not ok then FT.Error(err) end
+                if not ok then FT.Error(tostring(name) .. " (done): " .. tostring(err)) end
             end
         end
     end

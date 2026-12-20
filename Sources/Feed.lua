@@ -641,7 +641,8 @@ function F.ReadPayload(cb)
         local E = FT.Engine
         local list = E and E.RobotGroups and E.RobotGroups() or {}
         local keys = {}
-        for g in pairs(list) do keys[#keys + 1] = g end
+        -- (Update 162) group numbers only (a word among them couldn't be sorted - Jay's error)
+        for g in pairs(list) do if type(g) == "number" then keys[#keys + 1] = g end end
         table.sort(keys)
         local function N(v) return v and FT.Hist.Enc(math.floor(v * 1000 + 0.5)) or "" end
         for _, g in ipairs(keys) do
