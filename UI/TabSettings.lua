@@ -163,6 +163,9 @@ local SETTINGS = {
     useAuctionator = { "check", "Auctionator",
         tip = "Its full scans and searches go into Wolf's history, and the days you haven't scanned yourself come from its price database.",
         after = function() FT.Fire("FT_SOURCES_CHANGED") end },
+    useAuctionMaster = { "check", "AuctionMaster",
+        tip = "When AuctionMaster is installed: its lowest prices, where they're an hour newer than what Wolf has.",
+        after = function() FT.Fire("FT_SOURCES_CHANGED") end },
     -- (v0.66) the auction house's cut is always off profits: no switch for it
     cheapestWay = { "check", "Count materials you can craft cheaper at their craft cost",
         tip = "Bars from ore, cloth bolts from cloth...: when one of your characters knows the recipe and it costs less than buying." },
@@ -476,7 +479,7 @@ local SECTIONS = {
         "tickerMove", "minimap", "ahButton", "replaceAH",
         { "tooltip", tip = "Price change, RSI, the signal and the craft profit of the item." }, "questPick", "errands", "enchantCustomers", "enchantTip", "enchantTipAmount", "enchantMsg", "enchantMsgAny", "shareAPI", "versionCheck", "altCard", "shiftCard" } },
     { "Scanning", "left", rows = { "autoScan", "undercut", "deepFull", "scanPages" } },
-    { "Sources", "left", rows = { "useFeed", "scanWithAuctionator", "useAuctionator" } },
+    { "Sources", "left", rows = { "useFeed", "scanWithAuctionator", "useAuctionator", "useAuctionMaster" } },
     { "Prices", "left", rows = { "cheapestWay" } },
     { "Alerts", "left", basic = true, rows = { "eyeChat", "sessionPanel", "autoSession", "autoLoad",
         { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },

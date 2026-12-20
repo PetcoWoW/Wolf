@@ -44,8 +44,15 @@ function Den.RegionOf(feed)
     return nil
 end
 
--- this realm's ruleset when the realm tells it (its name, its id): nil when it doesn't
+-- this realm's ruleset when the game or the realm tells it (game mode, its name, its id): nil when it doesn't
+-- (Update 160) first what the game says: its game mode's record id, as Wolf's Sources/Feed.lua reads it
+local GAME_MODE_RULESET = { [14] = "pvp", [15] = "normal", [16] = "roleplay", [18] = "roleplay-pvp" }
 function Den.RulesetOf()
+    local gr = C_GameRules
+    if gr and gr.GetCurrentGameModeRecordID then
+        local ok, mode = pcall(gr.GetCurrentGameModeRecordID)
+        if ok and GAME_MODE_RULESET[mode or 0] then return GAME_MODE_RULESET[mode] end
+    end
     local _, rs = FromName(GetRealmName and GetRealmName())
     if rs then return rs end
     local id = GetRealmID and GetRealmID()

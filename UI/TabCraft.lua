@@ -514,6 +514,10 @@ local function BuildPick(box)
         col.s:SetText(h[2] ~= "" and L[h[2]] or "")
         d.cols[i] = col
     end
+    -- (Update 160, learned from AuctionMaster) the verdict in a line: profit against what the materials cost, and why
+    -- not (loses, small, hard to sell, crowded)
+    d.why = UI.Text(card, 11, "text")
+    d.why:SetPoint("RIGHT", card, "RIGHT", 0, 0)
     d.takes = UI.Text(card, 10, "dim")
     d.lines = {}
     for i = 1, 8 do d.lines[i] = TakeLine(card) end
@@ -592,6 +596,29 @@ local function ShowBest(d)
     d.bestFoot:Show()
 end
 
+-- (Update 160) a recipe's verdict in one line (nil: no evaluation): "Profit is 180% of what the materials cost. 72%
+-- of listings sell." / "...but hard to sell: only 18% of listings sell" / "Loses 4g a craft: the materials cost more
+-- than it sells for." Profit against the materials, not the sale: what the gold you put in brings back.
+function T.WhyText(e)
+    if not e then return nil end
+    local signal = e.signal
+    if signal == "NODATA" then return FT.C("dim", e.reason) end
+    if signal == "AVOID" then
+        return FT.C("down", string.format(L["Loses %s a craft: the materials cost more than it sells for."], FT.Money(math.floor(-(e.profit or 0)), "short")))
+    end
+    local pct = e.roi and math.floor(e.roi * 100 + 0.5)
+    local head = pct and string.format(signal == "WATCH" and L["Profit is only %d%% of what the materials cost"]
+        or L["Profit is %d%% of what the materials cost"], pct)
+    if not head then return nil end
+    if signal == "RISKY" and e.risks and e.risks[1] then
+        local risk = e.risks[1]:gsub("^%u", string.lower)
+        return FT.C("up", head) .. FT.C("orange", ", " .. L["but"] .. " " .. risk)
+    end
+    local g = FT.Sales.Grade and FT.Sales.Grade(e.stats and e.stats.sales, e.stats and e.stats.listed)
+    local share = g and FT.Sales.ShareText(g)
+    return FT.C(signal == "WATCH" and "accent" or "up", head .. ".") .. (share and ("  " .. share .. ".") or "")
+end
+
 function T.ShowPick()
     local d = T.pick
     if not d then return end
@@ -632,17 +659,24 @@ function T.ShowPick()
     d.cols[2].v:SetText(e and e.cost and Money(e.cost) or FT.C("dim", "—"))
     d.cols[3].v:SetText(ProfitText(x.profit))
     d.cols[3].s:SetText(x.perDay and string.format(L["%s sell a day"], Count(x.perDay)) or L["no sales seen yet"])
+    local why = T.WhyText(e)
+    d.why:SetShown(why ~= nil)
+    d.why:ClearAllPoints()
+    d.why:SetPoint("TOPLEFT", d.card, "TOPLEFT", 0, -112)
+    d.why:SetPoint("RIGHT", d.card, "RIGHT", 0, 0)
+    UI.FitBits(d.why, why or "")
+    local down = why and 20 or 0
     -- what one takes
     local mats = FT.Queue.MatsFor({ r = r, e = e, crafts = 1 }) or {}
     local holdNone = true
     for _, m in ipairs(mats) do if (m.buy or 0) < (m.need or 0) then holdNone = false end end
     d.takes:ClearAllPoints()
-    d.takes:SetPoint("TOPLEFT", d.card, "TOPLEFT", 0, -114)
+    d.takes:SetPoint("TOPLEFT", d.card, "TOPLEFT", 0, -114 - down)
     d.takes:SetText(L["WHAT ONE TAKES"] .. "  ·  " .. (holdNone and L["YOU HOLD NONE"] or L["YOU HOLD SOME"]))
-    local room = math.max(1, math.floor(((d.card:GetHeight() or 400) - 130 - 110) / 32))
+    local room = math.max(1, math.floor(((d.card:GetHeight() or 400) - 130 - down - 110) / 32))
     room = math.min(room, #d.lines)
     local more = #mats > room and (#mats - room + 1) or 0
-    local y = -130
+    local y = -130 - down
     for i, l in ipairs(d.lines) do
         local m = i <= room and mats[i] or nil
         if more > 0 and i == room then m = nil end

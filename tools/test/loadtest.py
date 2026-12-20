@@ -394,7 +394,33 @@ step("every region", function()
     FT.S.realmType = "pvp"
     FT.Fire("FT_SETTINGS_CHANGED")
     assert(F.Ruleset() == "pvp", "Settings still wins")
+    -- 6. (Update 160) the game says it: its game mode's record id, before the realm's name or id or other Wolfs
+    FT.S.realmType = "auto"
+    C_GameRules = { GetCurrentGameModeRecordID = function() return 16 end }
+    FT.Fire("FT_SETTINGS_CHANGED")
+    rs, how = F.Ruleset()
+    assert(rs == "roleplay" and how == "game", "the game's rule set: " .. tostring(rs) .. " " .. tostring(how))
+    C_GameRules.GetCurrentGameModeRecordID = function() return 0 end
+    FT.Fire("FT_SETTINGS_CHANGED")
+    assert(F.Ruleset() == "roleplay" and select(2, F.Ruleset()) == "learned", "0 (not loaded yet): the old clues")
+    C_GameRules.GetCurrentGameModeRecordID = function() return 99 end
+    FT.Fire("FT_SETTINGS_CHANGED")
+    assert(select(2, F.Ruleset()) ~= "game", "an id not known for certain tells nothing")
+    C_GameRules.GetCurrentGameModeRecordID = function() error("not yet") end
+    FT.Fire("FT_SETTINGS_CHANGED")
+    assert(select(2, F.Ruleset()) ~= "game", "an error tells nothing either")
+    C_GameRules.GetCurrentGameModeRecordID = function() return 15 end
+    FT.S.realmType = "pvp"
+    FT.Fire("FT_SETTINGS_CHANGED")
+    assert(F.Ruleset() == "pvp", "Settings still wins over the game")
+    -- the Den: a realm whose name and id say nothing loads its piece by the game's rule set
+    asked = {}
+    WolfDen = { FEED = { built = 9e9, daily = true, regions = { [1] = { pieces = { normal = "WolfDen_US_Normal" }, houses = {} } } } }
+    C_AddOns.LoadAddOn = function(name) asked[#asked + 1] = name return true end
+    assert(loadstring(DEN_LOAD_SRC, "WolfDen/Load.lua"))()
+    assert(#asked == 1 and asked[1] == "WolfDen_US_Normal", "the Den asks the game too: " .. table.concat(asked, ","))
   end)
+  C_GameRules = nil
   FT.FEED, FT.denPrices = keep.feed, keep.den
   GetCurrentRegion, GetCurrentRegionName, GetRealmName, GetRealmID, UnitGUID = keep.region, keep.regionName, keep.realm, keep.realmID, keep.guid
   C_AddOns.LoadAddOn, C_AddOns.IsAddOnLoaded = keep.load, keep.loaded
@@ -5049,6 +5075,134 @@ step("read other addons' scans", function()
   mock.fire("AUCTION_HOUSE_CLOSED"); mock.run(1, 0.1)
 end)
 
+-- (Update 160) the taint log (/wolf taint): off and unhooked until asked; then a field of the game's frames Wolf
+-- tainted is noted once, and a blocked action of Wolf's with the events just before it
+step("taint log", function()
+  local keep = { isv = issecurevariable, mf = MerchantFrame, tell = FT.Tell }
+  local told = {}
+  local ok, err = pcall(function()
+    FT.Tell = function(m) told[#told + 1] = m end
+    assert(not FT.TaintLog.on and not FT.TaintLog.ticker, "off until asked")
+    MerchantFrame = { page = 1, selectedTab = 2 }
+    issecurevariable = function(t, k)
+      if t == MerchantFrame and k == "page" then return false, "WolfOfBootyBay" end
+      if t == MerchantFrame and k == "selectedTab" then return false, "SomeOtherAddon" end
+      return true, nil
+    end
+    FT.Taint("on")
+    FT.Fire("FT_PRICES_CHANGED")
+    mock.run(2, 0.5)
+    local notes = FT.TaintLog.notes
+    assert(#notes == 1 and notes[1]:find("MerchantFrame.page", 1, true), "Wolf's taint noted once: " .. tostring(notes[1]))
+    assert(notes[1]:find("FT_PRICES_CHANGED", 1, true), "with the events just before")
+    mock.fire("ADDON_ACTION_BLOCKED", "WolfOfBootyBay", "UseContainerItem()")
+    mock.fire("ADDON_ACTION_BLOCKED", "SomeOtherAddon", "Cast()")
+    assert(#notes == 2 and notes[2]:find("BLOCKED UseContainerItem", 1, true), "Wolf's blocked action noted, not another addon's")
+    told = {}
+    FT.Taint("")
+    assert(#told == 3, "/wolf taint shows the notes: " .. #told)
+    FT.Taint("off")
+    assert(not FT.TaintLog.on and not FT.TaintLog.ticker, "off again")
+  end)
+  issecurevariable, MerchantFrame, FT.Tell = keep.isv, keep.mf, keep.tell
+  FT.TaintLog.notes, FT.TaintLog.seen = {}, {}
+  if FT.TaintLog.on then FT.Taint("off") end
+  assert(ok, err)
+end)
+
+-- (Update 160) AuctionMaster's prices through its read-only API: an item Wolf has no price for, or only an old one;
+-- never over a fresh one of Wolf's; off in Settings > Sources; an API that errors or says nothing is no price
+step("AuctionMaster's prices", function()
+  local keep = { am = AuctionMaster, on = FT.S.useAuctionMaster }
+  local ok, err = pcall(function()
+    local fresh
+    for id in pairs(FT.Hist.Latest and FT.Hist.Latest() or {}) do fresh = fresh or id end
+    if not fresh then for _, id in ipairs({ 2589, 2592, 4306, 4338, 14047 }) do if not fresh and FT.Price(id) then fresh = id end end end
+    local ourP, ourT = FT.Price(fresh)
+    assert(ourP and ourT, "an item Wolf has a price for")
+    local unknown = 987654
+    assert(FT.Price(unknown) == nil, "an item Wolf knows nothing of")
+    AuctionMaster = { API = {
+      GetLowestPrice = function(id) return id == unknown and 12345 or 1 end,
+      GetDataAge = function(id) return 600 end,
+      GetAvailableQuantity = function(id) return 40 end } }
+    local p, t, source, q = FT.Price(unknown)
+    assert(p == 12345 and source == "auctionmaster" and q == 40 and math.abs((time() - t) - 600) <= 2, "AuctionMaster's: " .. tostring(p) .. " " .. tostring(source))
+    assert(FT.PriceTag("auctionmaster"):find("AuctionMaster", 1, true), "named as AuctionMaster")
+    if time() - ourT < 3600 then assert(select(3, FT.Price(fresh)) ~= "auctionmaster", "never over a fresh one of Wolf's") end
+    FT.S.useAuctionMaster = false
+    assert(FT.Price(unknown) == nil, "switched off: none")
+    FT.S.useAuctionMaster = true
+    AuctionMaster.API.GetLowestPrice = function() error("broken") end
+    assert(FT.Price(unknown) == nil, "an API that errors: none")
+    AuctionMaster.API.GetLowestPrice = function() return nil end
+    assert(FT.Price(unknown) == nil, "an API that doesn't know: none")
+    AuctionMaster = nil
+    assert(FT.Price(unknown) == nil, "not installed: none")
+  end)
+  AuctionMaster, FT.S.useAuctionMaster = keep.am, keep.on
+  assert(ok, err)
+end)
+
+-- (Update 160, learned from AuctionMaster) a deep scan the auction house never answers: the browse list instead
+-- after S.DEEP_FALLBACK seconds (was: two minutes, then stopped), and a late answer is still read - during the browse
+-- it takes over, after it quietly
+step("deep scan falls back", function()
+  local S, AH = FT.Scanner, C_AuctionHouse
+  if S.mode then S.Stop("user", true) end
+  mock.fire("AUCTION_HOUSE_SHOW"); mock.run(1, 0.1)
+  if S.mode then S.Stop("user", true) end
+  local keep = { deep = FT.S.deepFull, last = FT.db.lastReplicate, n = AH.GetNumReplicateItems, info = AH.GetReplicateItemInfo,
+    full = S.SaveFull, sum = S.SaveSummary, fb = S.DEEP_FALLBACK, rep = AH.ReplicateItems }
+  -- (what a finished scan leaves behind, put back after: the price exchange's steps read it)
+  local meta = FT.R().meta
+  local left = { lastFull = meta.lastFull, lastPeer = meta.lastPeer, others = S.lastOthers, browse = S.lastBrowse,
+    count = FT.db.lastFullCount, otherAt = S.otherReplicateAt, tried = S.fullTried, listed = S.listed, listedAt = S.listedAt }
+  local ok, err = pcall(function()
+    local list = { { 2589, 20, 1000 }, { 2589, 5, 900 }, { 4306, 10, 3000 } }
+    AH.ReplicateItems = function() end
+    AH.GetNumReplicateItems = function() return #list end
+    AH.GetReplicateItemInfo = function(i)
+      local x = list[i + 1]
+      return "x", nil, x[2], 1, false, 1, nil, 0, 0, x[3] * x[2], 0, 0, false, "Someone", nil, false, x[1]
+    end
+    local full, summary
+    S.SaveFull = function(acc, t, source, done) full = acc; if done then done(2) end end
+    S.SaveSummary = function(sum, t, source, done) summary = sum; if done then done(1) end end
+    FT.S.deepFull, FT.db.lastReplicate, S.DEEP_FALLBACK = true, 0, 2
+    -- 1. no answer: the browse list
+    S.StartFull(true)
+    assert(S.mode == "full" and S.deep, "asked for the whole house")
+    mock.run(1, 0.1)
+    assert(S.deep and not S.lateDeep, "still waiting before the fallback")
+    mock.run(1.3, 0.1)
+    assert(not S.deep and S.lateDeep, "no answer: the browse list instead")
+    -- 2. the late answer while the browse runs: it takes over
+    assert(S.mode == "full", "the browse list runs")
+    mock.fire("REPLICATE_ITEM_LIST_UPDATE")
+    mock.run(3, 0.1)
+    assert(full and full.auctions == 3, "the late whole house was read: " .. tostring(full and full.auctions))
+    assert(not S.mode, "and the scan is done")
+    -- 3. the late answer after the browse list is done: read quietly, as another addon's
+    full, FT.db.lastReplicate = nil, 0
+    S.StartFull(true)
+    mock.run(2.5, 0.1)
+    assert(S.lateDeep, "fell back again")
+    S.Stop("user", true) -- (the browse list over)
+    mock.fire("REPLICATE_ITEM_LIST_UPDATE")
+    mock.run(3, 0.1)
+    assert(full and full.auctions == 3, "a late answer after it: still read")
+  end)
+  FT.S.deepFull, FT.db.lastReplicate, S.DEEP_FALLBACK = keep.deep, keep.last, keep.fb
+  AH.GetNumReplicateItems, AH.GetReplicateItemInfo, AH.ReplicateItems = keep.n, keep.info, keep.rep
+  S.SaveFull, S.SaveSummary = keep.full, keep.sum
+  if S.mode then S.Stop("user", true) end
+  meta.lastFull, meta.lastPeer, S.lastOthers, S.lastBrowse = left.lastFull, left.lastPeer, left.others, left.browse
+  FT.db.lastFullCount, S.otherReplicateAt, S.fullTried, S.listed, S.listedAt = left.count, left.otherAt, left.tried, left.listed, left.listedAt
+  mock.fire("AUCTION_HOUSE_CLOSED"); mock.run(1, 0.1)
+  assert(ok, err)
+end)
+
 -- (95.13, Blizzard's API terms: 30 days at most for anything from their API) a day only the price feed saw is
 -- marked, and goes after 28 days; a day you scanned too is yours, kept as Settings > Data says
 step("feed days go after 28", function()
@@ -6365,6 +6519,14 @@ step("layout", function()
     -- (Update 152) Craft's Raid gear: the old Raid & PvP tab's Gear
     { "craft: raid gear", "radar", function() FT.SelectTab("craft"); FT.Tabs.craft.SetView("gear") end },
     { "craft", "craft", function() if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("recipes") end end },
+    -- (Update 160) a picked recipe: its verdict's reason under the numbers
+    { "craft: a picked recipe", "craft", function()
+      FT.Tabs.craft.SetView("recipes")
+      local rows = FT.Tabs.craft.MakeRowsAll and FT.Tabs.craft.MakeRowsAll() or {}
+      local pick
+      for _, x in ipairs(rows) do if x.profit and x.profit > 0 and x.perDay then pick = pick or x end end
+      if pick then FT.Tabs.craft.Open(pick.r.key) end
+    end },
     { "craft production", "craft", function() if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("queue") end end },
     -- v0.50
     { "craft: level it up", "craft", function() FT.Tabs.craft.SetView("level") end },
@@ -6920,6 +7082,11 @@ step("price exchange: the wire", function()
   mock.now = math.ceil(mock.now)
   local log, sent = {}, {}
   local function W(s) log[#log + 1] = s end
+  -- (Update 160) the server channel's own life kept off this wire: its hidden "here" (a 50-minute ticker) and its
+  -- joining landed wherever the steps before had moved the clock to - three runs, three different lines
+  local N = FT.Net
+  local netKeep = N and { here = N.SayHere, chan = N.chan }
+  if N then N.SayHere = function() end; N.chan = { failed = true } end
   local house = tostring(FT.houseKey)
   local TIME_AT = { Q = 4, O = 4, N = 6, P = 4, B = 4, C = 4 }
   local keep = {
@@ -7117,6 +7284,7 @@ step("price exchange: the wire", function()
   FT.Side().peers, FT.Share.SendNames, FT.Share.Announce = keep.peers, keep.names, keep.announce
   FT.Share.noAuto, FT.PUBLIC = keep.noAuto, keep.public
   meta.lastFull, meta.lastPeer, meta.lastFeed = keep.metaFull, keep.metaPeer, keep.metaFeed
+  if N and netKeep then N.SayHere, N.chan = netKeep.here, netKeep.chan end
   local peers = FT.Side().peers or {}
   for _, n in ipairs({ "Alice", "Bob", "Carol", "Dan", "Eve", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kim", "Lee", "Mo", "Ned" }) do
     peers[n] = nil

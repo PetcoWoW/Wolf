@@ -1006,6 +1006,25 @@ local function AtrPrice(id)
     return e.m, t, e.a and day and tonumber(e.a[tostring(day)])
 end
 
+-- (Update 160) AuctionMaster's, when it's installed (its read-only API, AuctionMaster/API.md: the lowest buyout per
+-- unit in its latest data, how old that is, how many are listed): price, time, listed. Its own scans, and on Forever
+-- its companion's hourly data. nil: not installed, switched off (Settings > Sources), or it doesn't know the item.
+local function AmPrice(id)
+    if FT.S.useAuctionMaster == false then return nil end
+    local api = type(AuctionMaster) == "table" and type(AuctionMaster.API) == "table" and AuctionMaster.API
+    if not (api and api.GetLowestPrice and api.GetDataAge) then return nil end
+    local okP, p = pcall(api.GetLowestPrice, id)
+    local okA, age = pcall(api.GetDataAge, id)
+    if not (okP and okA and type(p) == "number" and p > 0 and type(age) == "number" and age >= 0) then return nil end
+    local q
+    if api.GetAvailableQuantity then
+        local okQ, n = pcall(api.GetAvailableQuantity, id)
+        q = okQ and type(n) == "number" and n or nil
+    end
+    return p, time() - math.floor(age), q
+end
+FT.AmPrice = AmPrice
+
 -- An item's price now: price, when, source, listed, gone. This session's newest look, else today's close, else the
 -- last day's; Auctionator's instead when ours is half a day old and its day is newer.
 function FT.Price(id)
@@ -1025,7 +1044,12 @@ function FT.Price(id)
     end
     if not (p and t) or time() - t >= ATR_STALE then
         local ap, at, aq = AtrPrice(id)
-        if ap and (not p or (at and t and at > t + 3600)) then return ap, at, "auctionator", aq end
+        if ap and (not p or (at and t and at > t + 3600)) then p, t, source, q, gone = ap, at, "auctionator", aq, nil end
+    end
+    -- (Update 160) AuctionMaster's, when it's an hour newer than everything else Wolf has
+    if not (p and t) or time() - t >= 3600 then
+        local mp, mt, mq = AmPrice(id)
+        if mp and (not p or (mt and t and mt > t + 3600)) then return mp, mt, "auctionmaster", mq end
     end
     if not p then return nil end
     -- a saved price from the moment of Blizzard's snapshot is the feed's (read back after a /reload)

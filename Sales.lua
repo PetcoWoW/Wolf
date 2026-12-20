@@ -308,6 +308,62 @@ function Sa.SellsText(rate)
     return FT.L["sells %s a day"]:format(PerDayNumber(rate.perDay))
 end
 
+-- (Update 160, learned from AuctionMaster: how an item sells, in terms that mean the same on any house) of a rate
+-- (Sa.Rate) and how many are listed now: { share = of the listings that ended this week, how many sold (0..1; nil:
+-- too few ended to tell), days = how long what's listed takes to sell at this rate, crowded = more listed than two
+-- weeks of sales, hard = under 30% of listings sell (house 110, Dec 2026: the bottom quarter of 7,120 items is 31%),
+-- fast = 55% or more sell (the top quarter: 56%) }. nil: no rate.
+local SHARE_MIN_ENDED, SHARE_HARD, SHARE_FAST, CROWDED_DAYS, CROWDED_MIN = 35, 0.30, 0.55, 14, 10
+Sa.SHARE_HARD, Sa.CROWDED_DAYS = SHARE_HARD, CROWDED_DAYS
+function Sa.Grade(rate, listed)
+    if not rate then return nil end
+    local g = {}
+    local sold, expired = rate.sold or 0, rate.expired or 0
+    if not rate.short and sold + expired >= SHARE_MIN_ENDED then
+        g.share = sold / (sold + expired)
+        g.hard, g.fast = g.share < SHARE_HARD, g.share >= SHARE_FAST
+    end
+    local perDay = (rate.hours or 24) >= 12 and rate.perDay
+    if listed and perDay and perDay > 0 then
+        g.days = listed / perDay
+        g.crowded = listed >= CROWDED_MIN and g.days > CROWDED_DAYS
+    end
+    return g
+end
+-- "72% of listings sell", colored: green when most sell, orange when most don't (nil: too few ended to tell)
+function Sa.ShareText(g)
+    if not (g and g.share) then return nil end
+    local text = string.format(FT.L["%d%% of listings sell"], math.floor(g.share * 100 + 0.5))
+    if g.hard then return FT.C("orange", text) end
+    if g.fast then return FT.C("up", text) end
+    return text
+end
+
+-- (Update 160) your own listings of an item here (the deals journal: sold and came back expired, all your characters,
+-- 90 days) against the house's: { mine (0..1), sold, ended, house (0..1) } when yours are far from the house's (20
+-- points or more) and enough of yours ended to tell (5); nil otherwise. A low one usually means priced too high.
+local MINE_MIN_ENDED, MINE_GAP = 5, 0.20
+function Sa.MyShare(itemID, g)
+    if not (itemID and g and g.share and FT.Journal and FT.Journal.Events) then return nil end
+    local sold, ended = 0, 0
+    for _, e in ipairs(FT.Journal.Events()) do
+        if e.id == itemID then
+            if e.k == "S" then sold, ended = sold + 1, ended + 1 elseif e.k == "X" then ended = ended + 1 end
+        end
+    end
+    if ended < MINE_MIN_ENDED then return nil end
+    local mine = sold / ended
+    if math.abs(mine - g.share) < MINE_GAP then return nil end
+    return { mine = mine, sold = sold, ended = ended, house = g.share }
+end
+function Sa.MyShareText(m)
+    if not m then return nil end
+    local text = string.format(FT.L["Yours: %d of %d listings sold (%d%%) · the house: %d%%"], m.sold, m.ended,
+        math.floor(m.mine * 100 + 0.5), math.floor(m.house * 100 + 0.5))
+    if m.mine < m.house then return FT.C("orange", text) .. FT.C("dim", "  ·  " .. FT.L["priced too high?"]) end
+    return FT.C("up", text)
+end
+
 FT.On("FT_DATA_CLEARED", function()
     wipe(last)
     wipe(cache)

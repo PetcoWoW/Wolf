@@ -121,7 +121,7 @@ local function KindIn(text)
 end
 
 -- this realm's ruleset: "pvp", "normal", "roleplay" or "roleplay-pvp" (nil: not told), and how it was told.
--- In order: your choice (Settings > Basics > Realm type), the realm's name, its id, Auctionator's name for its
+-- In order: your choice (Settings > Basics > Realm type), the game's own rule set (Update 160), the realm's name, its id, Auctionator's name for its
 -- price list ("PvP Alliance"), and last: the one ruleset the feed carries a house of your side for.
 -- (Update 119, the lag) asked ~90,000 times in the first minute (every feed read asks which house): worked out once,
 -- again when the settings change or a new character loads
@@ -132,7 +132,7 @@ local Ruleset
 -- (Update 150) a realm type the realm itself doesn't tell (Settings, another Wolf, Auctionator) is written where Wolf's
 -- Den reads it at the next login (WolfDenDB, its saved data), so the Den loads this realm's prices before Wolf loads
 local function TellDen(rs, how)
-    if not rs or how == "name" or how == "id" or how == "only" or type(WolfDen) ~= "table" then return end
+    if not rs or how == "name" or how == "id" or how == "game" or how == "only" or type(WolfDen) ~= "table" then return end
     local realm = GetRealmName and GetRealmName()
     if type(realm) ~= "string" or realm == "" then return end
     if type(WolfDenDB) ~= "table" then WolfDenDB = {} end
@@ -172,9 +172,21 @@ function F.Learn(rs)
     FT.Fire("FT_SOURCES_CHANGED")
     return true
 end
+-- (Update 160) the game itself says which ruleset this realm plays by: its game mode's record id. Only the ids known
+-- for certain; another id (or 0 before the world loads) tells nothing and the old clues follow.
+local GAME_MODE_RULESET = { [14] = "pvp", [15] = "normal", [16] = "roleplay", [18] = "roleplay-pvp" }
+F.GAME_MODE_RULESET = GAME_MODE_RULESET
+function F.GameModeRuleset()
+    local gr = C_GameRules
+    local ok, id = false, nil
+    if gr and gr.GetCurrentGameModeRecordID then ok, id = pcall(gr.GetCurrentGameModeRecordID) end
+    return ok and GAME_MODE_RULESET[id or 0] or nil
+end
 Ruleset = function()
     local pick = FT.S and FT.S.realmType
     if pick and pick ~= "auto" and HOUSE_IDS[pick] then return pick, "setting" end
+    local mode = F.GameModeRuleset()
+    if mode then return mode, "game" end
     local name = FT.RealmName and FT.RealmName() or (GetRealmName and GetRealmName()) or ""
     local server = FT.ServerOf(name)
     local kind = server and server:match("^%a%a%-(.+)$")

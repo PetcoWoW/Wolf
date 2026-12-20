@@ -744,6 +744,11 @@ function An.Risks(s, liquidity)
     end
     if liquidity == "low" then Say("Rarely listed: it may not sell") end
     if s.ch7 and s.ch7 <= -0.10 then Say("Price falling: %s in 7 days", FT.Pct(s.ch7, true)) end
+    -- (Update 160, learned from AuctionMaster) most listings come back unsold, or more is listed than two weeks of
+    -- sales take (where neither Hardly bought nor Flooded said it already)
+    local g = s.sales and FT.Sales.Grade and FT.Sales.Grade(s.sales, s.listed)
+    if g and g.hard and not s.slow then Say("Hard to sell: only %d%% of listings sell", math.floor(g.share * 100 + 0.5)) end
+    if g and g.crowded and not s.flood then Say("Crowded: %s days of sales already listed", FT.Num(math.floor(g.days + 0.5))) end
     return out
 end
 

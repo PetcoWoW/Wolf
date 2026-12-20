@@ -1108,15 +1108,25 @@ local function SectionTexts(key, id, s)
         local when = FT.An.WhenText and FT.An.WhenText(s)
         if nn and nn.sells and rate and rate.perDay then sells = sells .. " " .. nn.sells end
         lines[#lines + 1] = sells .. (when and FT.C("dim", "  ·  ") .. when or "")
+        -- (Update 160) the share of listings that sell, and more listed than two weeks of sales (orange)
+        local grade = rate and FT.Sales.Grade and FT.Sales.Grade(rate, s.listed)
+        local share = grade and FT.Sales.ShareText(grade)
         if s.listed then
             local perDay = rate and (rate.hours or 0) >= 12 and rate.perDay
             local line = string.format(L["%s listed now"], FT.Num(s.listed))
             if perDay and perDay > 0 then
                 local clear = s.listed / perDay
-                line = line .. FT.C("dim", "  ·  " .. (clear < 1 and L["gone in a day"] or string.format(L["%s days to sell out"], FT.Num(math.floor(clear + 0.5)))))
+                local days = clear < 1 and L["gone in a day"] or string.format(L["%s days to sell out"], FT.Num(math.floor(clear + 0.5)))
+                line = line .. FT.C("dim", "  ·  ") .. FT.C(grade and grade.crowded and "orange" or "dim", days)
             end
+            if share then line = line .. FT.C("dim", "  ·  ") .. share end
             lines[#lines + 1] = line
+        elseif share then
+            lines[#lines + 1] = share
         end
+        -- (Update 160) yours against the house's, when far apart
+        local mine = FT.Sales.MyShare and FT.Sales.MyShareText(FT.Sales.MyShare(id, grade))
+        if mine then lines[#lines + 1] = mine end
         -- the warnings: a vendor sells it for less, the price looks propped up, the cheapest is bait
         local floor = FT.VendorFloor(id, s.price)
         if floor then lines[#lines + 1] = FT.C("accent", string.format(L["A vendor sells it for %s: never pay over that"], FT.Money(floor, "short"))) end

@@ -35,8 +35,6 @@ old format: took 150, sum 137256520, first 7513,304407,4,660
 print: The exchange: the compact data came changed on the way. From now on the old format is asked for - press Exchange again.
 old format asked for now: true
 -- we ask
-send WOLFNET1 GUILD: H | 1 | v0.9
-send WOLFNET1 PARTY: H | 1 | v0.9
 tell: Asking Wolf users in your guild and group for fresher prices...
 send WOLFBBD GUILD: Q | 1 | <house> | @7602 | m | 3
 send WOLFBBD GUILD: P | 1 | Fay-Doomhowl | @33 | 3 | 2

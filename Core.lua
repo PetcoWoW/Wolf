@@ -144,9 +144,14 @@ function FT.Secret(v)
     local isSecret = issecretvalue
     return isSecret ~= nil and isSecret(v) and true or false
 end
+local taintSteps -- (Update 160) the last events Wolf handled, while the taint log is on (FT.Taint)
 function FT.Fire(event, ...)
     local list = handlers[event]
     if not list then return end
+    if taintSteps then
+        taintSteps[#taintSteps + 1] = event
+        if #taintSteps > 12 then table.remove(taintSteps, 1) end
+    end
     local isSecret = issecretvalue
     -- (Update 156: errors in dungeons, Jay: "why are we suddenly popping with all these errors?") every game event's
     -- secret values reach Wolf as nil, not only chat's: inside a dungeon the client hides more (a spell, a loot
@@ -369,6 +374,7 @@ FT.DEFAULTS = {
     showCraft = false,      -- the Craft tab (after a reload)
     chartStyle = "simple",  -- simple (one line, green/red) / pro (candles, averages, the second chart)
     useAuctionator = true,  -- its scans and searches go into our history; days we don't have come from it
+    useAuctionMaster = true, -- (Update 160) AuctionMaster's lowest prices, when an hour newer than Wolf's (its API)
     liveRefresh = true,     -- the item you have open is searched again every few seconds at the auction house
     shareAuto = false,      -- prices older than an hour: ask guild and group for fresher ones (off: the hourly API covers it)
     shareSend = true,       -- give our fresh scan to guild and group members who ask
@@ -658,14 +664,14 @@ local GOLD, SILVER, COPPER = FT.COIN.gold, FT.COIN.silver, FT.COIN.copper
 -- where a price came from, for people
 function FT.SourceName(source)
     local names = { full = L["your AH scan"], mine = L["My items"], auctionator = L["Auctionator scan"], feed = L["Blizzard API"],
-        history = L["saved prices"], live = L["live search"], peer = L["exchange"] }
+        history = L["saved prices"], live = L["live search"], peer = L["exchange"], auctionmaster = L["AuctionMaster"] }
     return names[source] or L["scan"]
 end
 
 -- the same, short, for a tooltip's price: "API 1h", "your scan 12m", "Auctionator 2d" (so ours can't be taken
 -- for Auctionator's own line under it)
 local SHORT_SOURCE = { feed = "API", full = "your scan", mine = "your scan", live = "your scan", auctionator = "Auctionator",
-    history = "saved", peer = "shared" }
+    history = "saved", peer = "shared", auctionmaster = "AuctionMaster" }
 function FT.PriceTag(source, t)
     local name = L[SHORT_SOURCE[source] or "scan"]
     if not t then return name end
@@ -1242,10 +1248,68 @@ FT.On("ADDON_LOADED", function(name)
     FT.Fire("FT_DB_READY")
 end)
 
+---------------------------------------------------------------------------
+-- (Update 160, learned from AuctionMaster's taint probe) The taint log, for bug reports only: off, and nothing hooked
+-- or walked, until /wolf taint on. While on, the fields of the game's frames that blocked actions came through before
+-- (bags, bank, auction house, mail, merchant, professions, popups) are checked once a second and at every blocked
+-- action; a field Wolf tainted is noted once, with the time and the events Wolf handled just before. /wolf taint
+-- shows the notes in chat, /wolf taint off stops. Reading a field taints nothing. Kept for this session only (a taint
+-- lasts until /reload).
+---------------------------------------------------------------------------
+local TAINT_FRAMES = { "ContainerFrame1", "ContainerFrame2", "ContainerFrame3", "ContainerFrame4", "ContainerFrame5",
+    "ContainerFrameCombinedBags", "BankFrame", "AuctionHouseFrame", "MailFrame", "SendMailFrame", "MerchantFrame",
+    "ProfessionsFrame", "TradeSkillFrame", "StaticPopup1", "StaticPopup2", "StaticPopup3", "StaticPopup4" }
+local TAINT_MOST = 200
+local taint = { on = false, notes = {}, seen = {} }
+FT.TaintLog = taint
+local function TaintNote(text)
+    if #taint.notes >= TAINT_MOST then return end
+    taint.notes[#taint.notes + 1] = date("%H:%M:%S ") .. text
+end
+local function TaintWalk()
+    if not (taint.on and issecurevariable) then return end
+    for _, name in ipairs(TAINT_FRAMES) do
+        local f = _G[name]
+        if type(f) == "table" then
+            for k, v in pairs(f) do
+                if type(k) == "string" then
+                    local ok, secure, by = pcall(issecurevariable, f, k)
+                    local key = name .. "." .. k
+                    if ok and not secure and by == ADDON and not taint.seen[key] then
+                        taint.seen[key] = true
+                        TaintNote(string.format("tainted %s (%s) after %s", key, type(v), table.concat(taintSteps or {}, ", ")))
+                    end
+                end
+            end
+        end
+    end
+end
+function FT.Taint(rest)
+    if rest == "on" then
+        if taint.on then return end
+        taint.on, taintSteps = true, {}
+        taint.ticker = C_Timer.NewTicker(1, TaintWalk)
+        FT.Tell(L["Taint log on, for this session: /wolf taint shows it, /wolf taint off stops it."])
+    elseif rest == "off" then
+        if taint.ticker then taint.ticker:Cancel() end
+        taint.on, taint.ticker, taintSteps = false, nil, nil
+        FT.Tell(L["Taint log off."])
+    elseif #taint.notes == 0 then
+        FT.Tell(taint.on and L["Taint log: nothing tainted yet."] or L["Taint log is off: /wolf taint on starts it."])
+    else
+        FT.Tell(string.format(L["Taint log, %d notes:"], #taint.notes))
+        for _, n in ipairs(taint.notes) do FT.Tell(n) end
+    end
+end
+
 -- the game stopped one of our calls (one only allowed from its own code or right in a click): say which
 local function Blocked(addon, func)
     if addon ~= ADDON then return end
     FT.Debug("blocked:", tostring(func))
+    if taint.on then
+        TaintNote(string.format("BLOCKED %s after %s", tostring(func), table.concat(taintSteps or {}, ", ")))
+        TaintWalk()
+    end
     FT.Fire("FT_BLOCKED", tostring(func))
 end
 FT.On("ADDON_ACTION_BLOCKED", Blocked)
@@ -1521,7 +1585,7 @@ FT.COMMANDS = {
     { "/wolf", "open or close the window" },
 }
 -- (Update 83) the rest still work, unlisted: page names, farm, scan, stop, share, reset, news, and
--- for bug reports only (when Petco asks): errors, debug, perf, usage, build, log, intel, web
+-- for bug reports only (when Petco asks): errors, debug, perf, taint, usage, build, log, intel, web
 
 -- /wolf <page>: that page of the window
 local PAGES = { market = "market", craft = "craft", signals = "signals", radar = "radar", futures = "radar",
@@ -1576,6 +1640,7 @@ Command("share exchange", function(rest)
     FT.Share.Ask(true)
 end)
 Command("perf", function() FT.PerfReport() end)
+Command("taint", function(rest) FT.Taint(rest) end) -- (Update 160) the taint log, for bug reports
 -- (Update 109) the enchanting customers heard lately
 Command("customers customer", function() if FT.Customers then FT.Customers.Report() end end)
 Command("usage", function()

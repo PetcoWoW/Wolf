@@ -123,8 +123,26 @@ local Materials
 
 -- The auction house's price apiece for `qty`: up the order book when the book is as fresh as the price (a few
 -- cheap lots aren't the price of all you need), else the lowest price.
+-- (Update 160, learned from AuctionMaster) a cheapest listing last seen hours ago says little - a cheap one is most
+-- likely bought: then the item's usual price (the middle of its last days' prices), when Wolf has days of it
+local STALE_LISTING = 6 * 3600
+C.STALE_LISTING = STALE_LISTING
+function C.UsualPrice(itemID)
+    local row = FT.Market and FT.Market.Row and FT.Market.Row(itemID)
+    local spark = row and row.spark
+    if not (spark and #spark >= 3) then return nil end
+    local days = {}
+    for i = 1, #spark do if spark[i] and spark[i] > 0 then days[#days + 1] = spark[i] end end
+    if #days < 3 then return nil end
+    table.sort(days)
+    return days[math.ceil(#days / 2)]
+end
 local function AtTheHouse(itemID, qty)
     local price, at = FT.Price(itemID)
+    if price and at and time() - at > STALE_LISTING then
+        local usual = C.UsualPrice(itemID)
+        if usual then return usual end
+    end
     if not price or not (qty and qty > 1) then return price end
     local book = FT.Hist.Book(itemID)
     local fresh = book and book.levels and book.levels[1] and book.source ~= "mastercraft"

@@ -17,6 +17,7 @@ local REPLY_WAIT = 3            -- seconds a "my items" search waits for its ans
 local LIST_FRESH = 2 * 3600     -- a full scan's list of what's listed is used this long
 local DEEP_EVERY = 15 * 60      -- the game allows one whole-house read per account this often
 local PAGE_WAIT = 20            -- the browse list's next page this late: keep what came
+S.DEEP_FALLBACK = 30            -- (Update 160) a deep scan's answer this late: the browse list instead
 local ROBUST_SHARE = 0.05       -- an item's price: where the cheapest 5% of what's listed ends
 local BAIT_NEED, BAIT_GAP, BAIT_MIN, BAIT_UNDER = 0.05, 1.25, 4, 0.8
 
@@ -388,7 +389,7 @@ local function Reset()
     if S.ticker then S.ticker:Cancel() end
     if S.timeoutTimer then S.timeoutTimer:Cancel() end
     for _, f in ipairs({ "ticker", "timeoutTimer", "mode", "phase", "current", "sum" }) do S[f] = nil end
-    for _, f in ipairs({ "waiting", "wantMore", "asked", "deep", "auto" }) do S[f] = false end
+    for _, f in ipairs({ "waiting", "wantMore", "asked", "deep", "auto", "lateDeep" }) do S[f] = false end
     FT.scanning = false
 end
 
@@ -546,11 +547,20 @@ function S.StartFull(quiet)
     S.fullTried = time()
     if FT.S.deepFull and S.DeepWait() == 0 and AskDeep() then
         S.deep = true
-        local function NoAnswer() -- (two minutes and the whole house hasn't come)
+        -- (Update 160, learned from AuctionMaster) the whole house sometimes never comes - mostly the first ask after
+        -- a login - and the lost ask still costs the account's 15 minutes. Waited two minutes and stopped; now after
+        -- DEEP_FALLBACK seconds the browse list is read instead (each item's lowest price and how many), and an answer
+        -- that comes late is still read: during the browse, it takes over (the whole house is the better list);
+        -- after it, quietly, as another addon's would be.
+        local function NoAnswer()
             S.timeoutTimer = nil
-            if S.phase == "wait" and S.mode == "full" then S.Stop("timeout") end
+            if not (S.phase == "wait" and S.mode == "full" and S.deep) then return end
+            if not quiet then FT.Print(L["The auction house hasn't answered the deep scan: reading the browse list instead."]) end
+            S.otherReplicateAt = GetTime()
+            BeginBrowse(nil)
+            S.lateDeep = true
         end
-        S.timeoutTimer = C_Timer.NewTimer(120, NoAnswer)
+        S.timeoutTimer = C_Timer.NewTimer(S.DEEP_FALLBACK, NoAnswer)
     else
         if FT.S.deepFull and not quiet then
             FT.Tell(string.format(L["A deep scan is allowed once every 15 minutes (next in %s): reading the browse list instead."], Clock(S.DeepWait())))
@@ -1173,6 +1183,11 @@ local ROUTES = {
     end,
     REPLICATE_ITEM_LIST_UPDATE = function()
         if S.mode == "full" and S.deep and S.phase == "wait" then
+            ReadDeep()
+        elseif S.mode == "full" and S.lateDeep and not S.deep then
+            -- (Update 160) the deep scan's late answer, while the browse list read in its place: the whole house wins
+            if S.ticker then S.ticker:Cancel(); S.ticker = nil end
+            S.deep, S.lateDeep, S.otherReplicateAt = true, false, nil
             ReadDeep()
         elseif S.otherReplicateAt and GetTime() - S.otherReplicateAt < 300 and FT.ahOpen then
             ReadOthers() -- another addon's whole-house read, within 5 minutes of its asking
