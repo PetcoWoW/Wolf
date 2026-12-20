@@ -278,13 +278,27 @@ STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
 RAID_CLASS_COLORS = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, colorStr = "ffffffff" } end })
 ITEM_QUALITY_COLORS = setmetatable({}, { __index = function() return { r = 1, g = 1, b = 1, hex = "|cffffffff" } end })
 SOUNDKIT = setmetatable({}, { __index = function() return 1 end })
-NUM_BAG_SLOTS, NUM_BANKBAGSLOTS, BANK_CONTAINER, ATTACHMENTS_MAX_RECEIVE = 4, 6, -1, 16
+-- (Update 161) Forever's layout, as Jay's game printed it: no Classic bank numbers (NUM_BANKBAGSLOTS, BANK_CONTAINER
+-- nil), five bags carried (0-5), -1 the keyring, the bank the tabs you bought (6 and up, listed only at the banker)
+NUM_BAG_SLOTS, NUM_TOTAL_EQUIPPED_BAG_SLOTS, KEYRING_CONTAINER, ATTACHMENTS_MAX_RECEIVE = 4, 5, -1, 16
+NUM_BANKBAGSLOTS, BANK_CONTAINER = nil, nil
 BackdropTemplateMixin = {}
 Enum = setmetatable({}, { __index = function(t, k)
     local sub = setmetatable({}, { __index = function() return 1 end })
     rawset(t, k, sub)
     return sub
 end })
+Enum.BagIndex = { Backpack = 0, Keyring = -1, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, CharacterBankTab_3 = 8,
+    CharacterBankTab_4 = 9, CharacterBankTab_5 = 10, CharacterBankTab_6 = 11, CharacterBankTab_7 = 12,
+    CharacterBankTab_8 = 13, CharacterBankTab_9 = 14 }
+Enum.BankType = { Character = 0, Guild = 1, Account = 2 }
+-- the bank tabs you bought: only at the banker (mock.bankOpen), as in the game; mock.bankTabs = { 6, 7, 8 }
+C_Bank = { FetchPurchasedBankTabData = function(bankType)
+    if bankType ~= 0 or not mock.bankOpen then return nil end
+    local out = {}
+    for _, id in ipairs(mock.bankTabs or { 6, 7, 8 }) do out[#out + 1] = { ID = id, bankType = 0, name = "Tab", icon = 1 } end
+    return out
+end }
 Constants = setmetatable({}, { __index = function(t, k) local s = {} rawset(t, k, s) return s end })
 
 -- the player and the world
@@ -302,6 +316,8 @@ function UnitGUID(u)
     return nil
 end
 function UnitFactionGroup() return "Alliance", "Alliance" end
+-- (Update 161) Forever's names have a surname (Bagnon keys its characters "Name Surname"): mock.surname
+function UnitFullName(u) if u == "player" then return "Jay", mock.surname end end
 -- (Update 136) the supply camps' standing ([faction] = reputation from Neutral 0) and the quests done / in the log
 mock.rep = {}
 mock.questsDone = {}
@@ -418,7 +434,10 @@ local function GetItemInfoInstant(id)
     local cls = (id % 5 == 0) and 4 or 7
     return id, cls == 7 and "Trade Goods" or "Armor", cls == 7 and "Herb" or "Leather", "", 134400, cls, cls == 7 and 9 or 2
 end
-function GetItemCount(id) return (mock.itemCount and mock.itemCount[id]) or 0 end
+-- mock.itemCount: what you carry; mock.bankCount: what the game counts in your bank (with includeBank)
+function GetItemCount(id, bank)
+    return ((mock.itemCount and mock.itemCount[id]) or 0) + ((bank and mock.bankCount and mock.bankCount[id]) or 0)
+end
 function GetItemClassInfo(c) return "Class" .. tostring(c) end
 function GetItemSubClassInfo(c, s) return "Sub" .. tostring(c) .. ":" .. tostring(s) end
 C_Item = { GetItemInfo = GetItemInfo, GetItemInfoInstant = GetItemInfoInstant, GetItemCount = GetItemCount,
@@ -500,8 +519,14 @@ function mock.openTrade()
 end
 function GetNumCrafts() return 0 end
 function GetNumSkillLines() return 0 end
-function GetInboxNumItems() return #(mock.inbox or {}), #(mock.inbox or {}) end
-function GetInboxHeaderInfo(i) local m = (mock.inbox or {})[i]; if m then return nil, nil, m.sender, m.subject or "", m.money or 0, 0, (m.expires and (m.expires - time()) / 86400) or m.days or 30 end end
+-- (Update 161) a letter's cash on delivery (m.cod), its items (hasItem), and more letters than the inbox shows
+-- (mock.inboxTotal: the game shows 50 at most)
+function GetInboxNumItems() return #(mock.inbox or {}), math.max(#(mock.inbox or {}), mock.inboxTotal or 0) end
+function GetInboxHeaderInfo(i) local m = (mock.inbox or {})[i]; if m then
+    local n = 0
+    for _, it in pairs(m.items or {}) do if it then n = n + 1 end end
+    return nil, nil, m.sender, m.subject or "", m.money or 0, m.cod or 0, (m.expires and (m.expires - time()) / 86400) or m.days or 30, n > 0 and n or nil
+end end
 AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 AUCTION_WON_MAIL_SUBJECT = "Auction won: %s"
 AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
@@ -562,6 +587,7 @@ C_AuctionHouse.GetReplicateItemTimeLeft = function() return 1 end
 
 -- send an event to every frame that listens
 function mock.fire(event, ...)
+    if event == "BANKFRAME_OPENED" then mock.bankOpen = true elseif event == "BANKFRAME_CLOSED" then mock.bankOpen = false end
     for _, f in ipairs(mock.frames) do
         if (f.__events[event] or f.__all) and f.__scripts.OnEvent then
             mock.call("event " .. event, f.__scripts.OnEvent, f, event, ...)

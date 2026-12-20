@@ -355,6 +355,10 @@ local webCache = {}
 function B.Web(id)
     local c = webCache[id]
     if c then return c end
+    -- (Jay, Dec 20: the Market's Web showed nothing for Nexus Crystal) the groundwork first: asked before any call
+    -- (straight after login, or the CurseForge Wolf, which has no calls), the raid and gear lists weren't made yet and
+    -- the web stopped at the first Forever item it reached
+    if not raid then Build() end
     local out, seen = {}, {}
     for _, g in ipairs(UsedIn(id)) do
         local pid = g.output

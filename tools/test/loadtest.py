@@ -2591,6 +2591,139 @@ step("bank: read before it closes", function()
   mock.fire("BANKFRAME_CLOSED"); mock.run(1, 0.1)
   G.ScanBank = real
 end)
+step("holdings stay true", function()
+  -- (Update 161, Jay: "the holdings has to be very very accurate") every way a count could be wrong
+  local P, G, me = FT.Port, FT.Game, FT.charKey
+  local keep = { inv = FT.db.inv[me], transit = FT.db.transit, owned = FT.db.owned, live = FT.db.bankLive,
+    bags = mock.bags, inbox = mock.inbox, ic = mock.itemCount, bc = mock.bankCount, bb = rawget(_G, "BrotherBags") }
+  for _, id in ipairs({ 2589, 12359, 14047, 10620 }) do assert(FT.Market.Row(id), "a market row for " .. id) end
+
+  -- Forever's numbers: five bags carried (0-5); the bank its tabs (the banker lists them; away: the tabs with slots)
+  local bags = FT.BagIDs()
+  assert(#bags == 6 and bags[1] == 0 and bags[6] == 5, "bags 0 to 5: " .. table.concat(bags, ","))
+  mock.bags = { [6] = { n = 48 }, [7] = { n = 14 }, [8] = { n = 14 }, [-1] = { n = 4 } }
+  local away = FT.BankIDs()
+  assert(table.concat(away, ",") == "6,7,8", "away: the tabs with slots, never the keyring: " .. table.concat(away, ","))
+  mock.fire("BANKFRAME_OPENED"); mock.bankTabs = { 6, 7 }
+  assert(table.concat(FT.BankIDs(), ",") == "6,7", "at the banker: the tabs it lists")
+  mock.fire("BANKFRAME_CLOSED"); mock.bankTabs = nil; mock.run(0.5, 0.1)
+
+  -- the live bank: proven by three items that agree, then what left the bank (12360: bag 5 read as bank before 161) goes
+  FT.db.inv[me] = { bags = {}, bank = { [2589] = 40, [12359] = 3, [14047] = 8, [12360] = 2 }, bankT = time() - 9 * 86400, t = time() }
+  mock.itemCount, mock.bankCount = {}, { [2589] = 40, [12359] = 3, [14047] = 8 }
+  FT.db.bankLive = nil
+  G.ProveBank()
+  assert(FT.db.bankLive and FT.db.bankLive.ok, "three items agree: the live bank is proven")
+  G.LiveBank()
+  assert(FT.db.inv[me].bank[12360] == nil and FT.db.inv[me].bank[2589] == 40, "the Arcanite that left drops out, the rest stays")
+  assert(P.Ages(FT.db.chars[me].name).bank == "live", "the bank says live")
+  -- a client that can't see the bank away from it: never proven, nothing touched
+  FT.db.bankLive, mock.bankCount = nil, {}
+  FT.db.inv[me].bank = { [2589] = 40, [12359] = 3, [14047] = 8 }
+  G.ProveBank(); G.LiveBank()
+  assert(FT.db.bankLive and FT.db.bankLive.ok == false and FT.db.inv[me].bank[2589] == 40, "not proven: the reading stays")
+
+  -- mail: cash on delivery isn't yours; a letter's items leave the day it expires; past 50 letters, said
+  FT.db.inv[me] = { bags = {}, bank = {}, t = time() }
+  mock.inbox = {
+    { sender = "Bob", items = { { 2589, 10 } }, days = 2 },
+    { sender = "Seller", items = { { 12359, 5 } }, cod = 10000, days = 3 },
+    { sender = "Old", items = { { 14047, 3 } }, days = 0.5 },
+  }
+  mock.inboxTotal = 60
+  mock.fire("MAIL_SHOW"); mock.fire("MAIL_INBOX_UPDATE"); mock.run(1, 0.1)
+  local inv = FT.db.inv[me]
+  assert(inv.mail[2589] == 10 and inv.mail[12359] == nil and inv.mail[14047] == 3, "COD left out: " .. tostring(inv.mail[2589]) .. " " .. tostring(inv.mail[12359]) .. " " .. tostring(inv.mail[14047]))
+  assert(inv.mailHidden == 57, "letters past what the mailbox shows: " .. tostring(inv.mailHidden))
+  FT.Fire("FT_INVENTORY_CHANGED")
+  assert(P.Count(14047) >= 3, "unexpired mail counts")
+  TakeInboxItem(1, 1); mock.run(0.5, 0.1)
+  assert((inv.mail[2589] or 0) == 0 and not (inv.mailLots and inv.mailLots[2589]), "taken: out of the reading and its lot")
+  mock.fire("MAIL_CLOSED")
+  local c14047 = P.Count(14047)
+  -- the letter's day comes (its lot's time put in the past: the test's clock isn't moved for the steps after)
+  for _, l in ipairs(inv.mailLots[14047]) do l[2] = time() + 1 end
+  FT.Fire("FT_INVENTORY_CHANGED")
+  assert(P.Count(14047) == c14047, "until its day it counts")
+  mock.run(2, 1) -- (its day passes; held numbers know when to look again, no event needed)
+  assert(P.Count(14047) == c14047 - 3, "the letter expired: its items left " .. P.Count(14047) .. " vs " .. c14047)
+  mock.inbox, mock.inboxTotal = nil, nil
+
+  -- on its way: a letter not seen arriving in 30 days came back
+  local altGuid = "Player-1-TRUEALT"
+  FT.db.chars[altGuid] = { name = "Truealt", side = FT.sideKey, money = 100 }
+  FT.db.transit = { { to = altGuid, toName = "Truealt", side = FT.sideKey, items = { [10620] = 50 }, gold = 0, t = time() - 31 * 86400 } }
+  FT.Fire("FT_INVENTORY_CHANGED")
+  local h = P.Holdings()[10620]
+  assert(not (h and h.chars.Truealt), "31 days on the way: no longer counted")
+  FT.db.transit = {}
+
+  -- an alt's auctions are yours too
+  local listedBefore = P.ListedWorth()
+  FT.db.owned = FT.db.owned or {}
+  FT.db.owned[altGuid] = { t = time(), list = { { itemID = 14047, qty = 20, seconds = 86400, at = time() } } }
+  assert(P.ListedWorth() > listedBefore, "the alt's listing counts")
+  FT.db.owned[altGuid] = { t = time() - 3 * 86400, list = { { itemID = 14047, qty = 20, seconds = 86400, at = time() - 3 * 86400 } } }
+  assert(math.abs(P.ListedWorth() - listedBefore) < 1, "an alt's listing whose time ran out doesn't")
+
+  -- Bagnon fills gaps only: the alt's bank Wolf never read, a character Wolf never saw (and its gold); never over Wolf
+  FT.db.inv[altGuid] = { bags = { [2589] = 7 }, t = time() }
+  mock.surname = "Wolfe"
+  local goldBefore = P.Gold()
+  _G.BrotherBags = { PvE = {
+    ["Jay Wolfe"] = { [0] = { items = { "2589;999" } } },
+    ["Truealt Stone"] = { faction = true, [0] = { items = { "2589;500" } }, [6] = { items = { "12359;4", "battlepet:1:2" } }, mail = { "14047;2" } },
+    ["Ghost Jones"] = { faction = true, money = 70000, [1] = { items = { "10620;30", "99999;5" } } },
+    ["Horde Guy"] = { faction = false, [0] = { items = { "2589;100" } } },
+  } }
+  FT.BagAddons.Again()
+  FT.Fire("FT_INVENTORY_CHANGED")
+  local all = P.Holdings()
+  local t = all[2589] and all[2589].chars.Truealt
+  assert(t and t.bags == 7, "Wolf's own bags reading wins over Bagnon's")
+  assert(all[12359] and all[12359].chars.Truealt and all[12359].chars.Truealt.bank == 4, "the alt's bank from Bagnon")
+  assert(all[14047] and all[14047].chars.Truealt and all[14047].chars.Truealt.mail == 2, "the alt's mail from Bagnon")
+  assert(all[10620] and all[10620].chars.Ghost and all[10620].chars.Ghost.bags == 30, "a character only Bagnon saw")
+  assert(not all[99999], "an item the AH never saw isn't counted from Bagnon")
+  assert(not (all[2589].chars.Jay and all[2589].chars.Jay.bags == 999), "this character is never Bagnon's")
+  assert(not (all[2589].chars.Horde), "the other faction isn't yours here")
+  assert(P.Ages("Truealt").bank == "Bagnon", "the hover says where it's from")
+  assert(P.Gold() == goldBefore + 70000, "the Bagnon-only character's gold")
+  local seenGhost = false
+  for _, c in ipairs(P.Characters()) do if c.name == "Ghost" and c.from == "Bagnon" then seenGhost = true end end
+  assert(seenGhost, "it's in By character")
+  -- once Wolf reads that bank with Forever's numbers, Wolf's wins
+  FT.db.inv[altGuid].bank, FT.db.inv[altGuid].bankV, FT.db.inv[altGuid].bankT = { [12359] = 1 }, 2, time()
+  FT.Fire("FT_INVENTORY_CHANGED")
+  assert(P.Holdings()[12359].chars.Truealt.bank == 1, "Wolf's own Forever bank reading first")
+  -- Bagnon's format changed: left alone, nothing breaks
+  _G.BrotherBags = { PvE = { ["Jay Wolfe"] = {}, ["Truealt Stone"] = { [0] = "not a bag" } } }
+  FT.BagAddons.Again(); FT.Fire("FT_INVENTORY_CHANGED")
+  assert(P.Holdings() and not FT.BagAddons.On(), "an odd format switches it off")
+  _G.BrotherBags = keep.bb
+
+  -- right-click "Not there any more", and forgetting a character
+  P.ClearReading("Truealt", "bags", 2589)
+  FT.Fire("FT_INVENTORY_CHANGED")
+  assert(not (P.Holdings()[2589] and P.Holdings()[2589].chars.Truealt), "that reading is out")
+  P.ForgetCharacter(altGuid)
+  FT.Fire("FT_INVENTORY_CHANGED")
+  assert(not (P.Holdings()[12359] and P.Holdings()[12359].chars.Truealt), "a forgotten character's things are out")
+  for _, c in ipairs(P.Characters()) do assert(c.name ~= "Truealt", "and it's not listed") end
+  assert(not FT.db.owned[altGuid], "nor its listings")
+
+  -- if you sold it all this week: never more than at market
+  FT.db.inv[me] = { bags = { [2589] = 5000, [14047] = 20 }, bank = {}, t = time() }
+  FT.Fire("FT_INVENTORY_CHANGED")
+  local week, worst = P.WeekWorth()
+  assert(week <= P.Worth() + 1, "this week's number is never over the market's")
+
+  FT.db.chars[altGuid], FT.db.inv[altGuid] = nil, nil
+  FT.db.inv[me], FT.db.transit, FT.db.owned, FT.db.bankLive = keep.inv, keep.transit, keep.owned, keep.live
+  mock.bags, mock.inbox, mock.itemCount, mock.bankCount, mock.surname = keep.bags, keep.inbox, keep.ic, keep.bc, nil
+  FT.BagAddons.Again()
+  FT.Fire("FT_INVENTORY_CHANGED")
+end)
 step("mail to a bank alt", function()
   -- a bank alt on this side; 200 Thorium Ore and 50g mailed to it
   local altGuid = "Player-1-BANKALT"
@@ -6747,6 +6880,8 @@ step("layout", function()
     end },
     { "market item: a flask", "market", function() if realCall then FT.An.Call = realCall end; FT.OpenItem(13510) end },
     { "market item: a raw mat", "market", function() FT.OpenItem(4338) end },
+    -- (Jay, Dec 20: "when you click on the web, it doesn't actually pop up with the web") Nexus Crystal's web
+    { "market item: the web", "market", function() FT.S.itemView = "web"; FT.OpenItem(20725) end },
     -- (Update 159) Mooncloth: at a new normal when the feed says so (WOLF_NN's real feed), else as any item
     { "market item: a new normal", "market", function() FT.OpenItem(14342) end },
     { "item card: a new normal", "today", function() FT.ItemCard.Open("item", 14342) end },
@@ -7099,6 +7234,7 @@ step("layout", function()
               if _G[nm] and _G[nm]:IsShown() then _G[nm]:Hide() end
             end
             FT.Show(pg[2])
+            FT.S.itemView = nil -- (Update 161) the web page's view is that page's only
             if pg[3] then pcall(pg[3]) end
             if FT.Tabs[pg[2]] and FT.Tabs[pg[2]].Refresh then pcall(FT.Tabs[pg[2]].Refresh) end
             mock.run(0.05)
@@ -7125,6 +7261,7 @@ step("layout", function()
       PAGE_T = { key, os.clock() }
     end
     FT.Show(pg[2])
+    FT.S.itemView = nil -- (Update 161: a page that shows the item's web sets it again; the next ones show its price)
     if pg[3] then pg[3]() end
     if FT.Tabs[pg[2]] and FT.Tabs[pg[2]].Refresh then FT.Tabs[pg[2]].Refresh() end
     mock.layout.Settle(WolfOfBootyBayFrame)
@@ -7193,6 +7330,7 @@ step("layout", function()
       end
     end
   end
+  FT.S.itemView = nil -- (Update 161) the web page's view isn't left on for the steps after
   FT.S.showAdvanced = false
   FT.Tabs.market.SetFilter("all")
   FT.Tabs.radar.SetSection("consumables")
@@ -7278,6 +7416,7 @@ step("layout", function()
   FT.SetWindowSize("std")
   for _, pg in ipairs(pages) do
     FT.Show(pg[2])
+    FT.S.itemView = nil -- (Update 161) the web page's view is that page's only
     if pg[3] then pcall(pg[3]) end
     if FT.Tabs[pg[2]] and FT.Tabs[pg[2]].Refresh then pcall(FT.Tabs[pg[2]].Refresh) end
     mock.run(1)
@@ -7864,8 +8003,11 @@ step("reading the game", function()
     mock.bags = {
       [0] = { n = 4, { itemID = 2589, stackCount = 20, isBound = false, hyperlink = Link(2589) }, { itemID = 2589, stackCount = 7, isBound = false, hyperlink = Link(2589) }, { itemID = 6948, stackCount = 1, isBound = true, hyperlink = Link(6948) }, nil },
       [1] = { n = 2, { itemID = 4306, stackCount = 12, isBound = false, hyperlink = Link(4306) }, { itemID = 7078, stackCount = 1, isBound = false, hyperlink = Link(7078) } },
-      [-1] = { n = 3, { itemID = 2589, stackCount = 40, isBound = false, hyperlink = Link(2589) }, { itemID = 12359, stackCount = 3, isBound = false, hyperlink = Link(12359) }, { itemID = 18563, stackCount = 1, isBound = true, hyperlink = Link(18563) } },
+      -- (Update 161) Forever's layout: bag 5 is carried, -1 the keyring (never bank), the bank its tabs (6, 7)
       [5] = { n = 1, { itemID = 4306, stackCount = 5, isBound = false, hyperlink = Link(4306) } },
+      [-1] = { n = 1, { itemID = 5396, stackCount = 1, isBound = false, hyperlink = Link(5396) } },
+      [6] = { n = 3, { itemID = 2589, stackCount = 40, isBound = false, hyperlink = Link(2589) }, { itemID = 12359, stackCount = 3, isBound = false, hyperlink = Link(12359) }, { itemID = 18563, stackCount = 1, isBound = true, hyperlink = Link(18563) } },
+      [7] = { n = 2, { itemID = 14047, stackCount = 8, isBound = false, hyperlink = Link(14047) } },
     }
     FT.Game.ScanBags()
     W("bags: " .. Dump(FT.db.inv[char].bags) .. " bound " .. Dump(FT.db.inv[char].bagsBound))
@@ -7878,11 +8020,11 @@ step("reading the game", function()
     mock.fire("BANKFRAME_OPENED")
     mock.run(1, 0.25)
     W("bank: " .. Dump(FT.db.inv[char].bank) .. " bound " .. Dump(FT.db.inv[char].bankBound))
-    mock.bags[-1][1] = nil
+    mock.bags[6][1] = nil
     mock.fire("BAG_UPDATE_DELAYED")
     W("bank, a stack taken: " .. Dump(FT.db.inv[char].bank))
     mock.fire("BANKFRAME_CLOSED")
-    mock.bags[-1][2] = nil
+    mock.bags[6][2] = nil
     mock.fire("BAG_UPDATE_DELAYED")
     mock.run(1, 0.25)
     W("bank once closed (as it was): " .. Dump(FT.db.inv[char].bank))

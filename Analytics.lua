@@ -690,7 +690,8 @@ function An.Stats(itemID)
     -- usually listed (and under one) - the listed take weeks to clear
     s.sales = FT.Sales.Rate(itemID)
     local usual = s.typicalQ or s.listed or 0
-    s.slow = (s.sales and s.sales.hours >= SLOW_HOURS and s.sales.perDay < math.max(1, usual * 0.05)) and true or false
+    -- (Update 161) a rate from the robot may not say its hours: a whole day's, as the flood check above takes it
+    s.slow = (s.sales and (s.sales.hours or 24) >= SLOW_HOURS and (s.sales.perDay or 0) < math.max(1, usual * 0.05)) and true or false
     -- the price fell since the last check (one of the last day)
     s.dropped = (s.sinceP and s.sinceP <= -DROP and time() - s.prev.t <= 86400) and true or false
     -- Pushed up: a jump (or a price far over its usual) while what's listed thinned out - someone bought the

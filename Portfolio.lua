@@ -8,13 +8,45 @@ FT.Port = P
 
 -- What's held, read once until your things or the sources change:
 -- itemID -> { id, total, chars = { [name] = { bags, bank, mail, post } } }
-local held = nil
+local held, heldUntil = nil, nil
 local function Forget() held = nil end
 FT.On("FT_INVENTORY_CHANGED", Forget)
 FT.On("FT_SOURCES_CHANGED", Forget)
 
+local TRANSIT_DAYS = 30
+-- (Update 161) a mailbox's reading as it stands now: a letter's items leave it the day the letter expires (its lots,
+-- G.ScanMail); returns the counts and when the next lot expires. A reading from before 161 (no lots) as it was.
+local function MailNow(inv, now)
+    if not (inv.mailT and inv.mail) then return nil, nil end
+    local lots = inv.mailLots
+    if type(lots) ~= "table" then return inv.mail, nil end
+    local nextExp
+    for id, list in pairs(lots) do
+        local n = 0
+        for i = #list, 1, -1 do
+            local l = list[i]
+            if (l[2] or 0) <= now then table.remove(list, i)
+            else
+                n = n + l[1]
+                if not nextExp or l[2] < nextExp then nextExp = l[2] end
+            end
+        end
+        if #list == 0 then lots[id] = nil end
+        if (inv.mail[id] or 0) > n then inv.mail[id] = n > 0 and n or nil end
+    end
+    for id in pairs(inv.mail) do if not lots[id] then inv.mail[id] = nil end end
+    return inv.mail, nextExp
+end
+P.MailNow = MailNow
+
+-- (Update 161) where each character's reading of a place came from, when not Wolf's own: name -> place -> "Bagnon"
+local fromAddon = {}
+P.FromAddon = function() return fromAddon end
+
 local function Gather()
-    local items = {}
+    local items, now = {}, time()
+    heldUntil = nil
+    wipe(fromAddon)
     local function Count(name, id, n, where)
         if type(id) ~= "number" or type(n) ~= "number" or n <= 0 then return end
         local item = items[id] or { id = id, total = 0, chars = {} }
@@ -23,20 +55,54 @@ local function Gather()
         item.chars[name] = char
         item.total, char[where] = item.total + n, char[where] + n
     end
+    -- (Update 161) Bagnon's: only where Wolf has no reading of its own (FT.BagAddons), only what the AH trades
+    local bag = FT.BagAddons and FT.BagAddons.On() and FT.BagAddons.ByName() or {}
+    local used = {}
+    local function FromBag(name, place, counts)
+        fromAddon[name] = fromAddon[name] or {}
+        fromAddon[name][place] = "Bagnon"
+        for id, n in pairs(counts) do
+            if FT.BagAddons.Tradable(id) then Count(name, id, n, place) end
+        end
+    end
     -- each of this side's characters, as last read (what's soulbound was left out); its mail once it was read
-    for guid, inv in pairs(FT.db.inv) do
-        local char = FT.db.chars[guid]
-        if char and type(inv) == "table" and FT.SameSide(char.side) then
+    local mailFromBag = {}
+    for guid, char in pairs(FT.db.chars) do
+        local inv = FT.db.inv[guid]
+        if type(char) == "table" and not char.forgot and FT.SameSide(char.side) then
             local name = char.name or "?"
-            local places = { bags = inv.bags, bank = inv.bank, mail = inv.mailT and inv.mail }
+            local b = bag[name:lower()]
+            if b then used[name:lower()] = true end
+            inv = type(inv) == "table" and inv or {}
+            local mail, nextExp = MailNow(inv, now)
+            if nextExp and (not heldUntil or nextExp < heldUntil) then heldUntil = nextExp end
+            local places = { bags = inv.bags, bank = inv.bank, mail = mail }
+            local mine = guid == FT.charKey
+            if b and not mine then
+                -- no reading of its own; or its bank read with Classic's numbers (before 161) where Bagnon has Forever's
+                if not inv.bags then FromBag(name, "bags", b.data.bags); places.bags = nil end
+                if b.data.hasBank and (not inv.bank or inv.bankV ~= 2) then FromBag(name, "bank", b.data.bank); places.bank = nil end
+                if b.data.hasMail and not mail then FromBag(name, "mail", b.data.mail); places.mail = nil; mailFromBag[name] = true end
+            end
             for _, where in ipairs({ "bags", "bank", "mail" }) do
                 for id, n in pairs(places[where] or {}) do Count(name, id, n, where) end
             end
         end
     end
+    -- characters only Bagnon has seen
+    for key, b in pairs(bag) do
+        if not used[key] then
+            local name = b.name
+            FromBag(name, "bags", b.data.bags)
+            if b.data.hasBank then FromBag(name, "bank", b.data.bank) end
+            if b.data.hasMail then FromBag(name, "mail", b.data.mail); mailFromBag[name] = true end
+        end
+    end
     -- sent to one of yours and not in its mailbox as read yet: still yours, on its way
     for _, sent in ipairs(FT.db.transit or {}) do
-        if FT.SameSide(sent.side) then
+        -- (Update 161) a letter not seen arriving in 30 days would have come back: no longer on its way; mail Bagnon
+        -- counts for that character already has it (Bagnon adds what you send to your alts)
+        if FT.SameSide(sent.side) and (not sent.t or now - sent.t <= TRANSIT_DAYS * 86400) and not mailFromBag[sent.toName or "?"] then
             for id, n in pairs(sent.items or {}) do Count(sent.toName or "?", id, n, "post") end
         end
     end
@@ -44,6 +110,7 @@ local function Gather()
 end
 
 function P.Holdings()
+    if held and heldUntil and time() >= heldUntil then held = nil end
     held = held or Gather()
     return held
 end
@@ -101,15 +168,25 @@ function P.Gold()
         total = GetMoney()
         seen[FT.charKey] = true
     end
+    local names = {}
     for guid, c in pairs(FT.db.chars) do
-        if not seen[guid] and FT.SameSide(c.side) and type(c.money) == "number" then
-            total = total + c.money
-            seen[guid] = true
+        if FT.SameSide(c.side) and not c.forgot then
+            names[(c.name or "?"):lower()] = true
+            if not seen[guid] and type(c.money) == "number" then
+                total = total + c.money
+                seen[guid] = true
+            end
         end
     end
     -- in mailboxes and on the way between your characters (a bank alt's gold before it opens the mailbox)
     for guid, c in pairs(FT.db.chars) do
-        if FT.SameSide(c.side) then total = total + P.MailGold(guid) end
+        if FT.SameSide(c.side) and not c.forgot then total = total + P.MailGold(guid) end
+    end
+    -- (Update 161) the gold of characters only Bagnon has seen
+    if FT.BagAddons and FT.BagAddons.On() then
+        for key, b in pairs(FT.BagAddons.ByName()) do
+            if not names[key] and b.data.money then total = total + b.data.money end
+        end
     end
     return total
 end
@@ -241,23 +318,65 @@ P.SellOdds = SellOdds
 function P.ListedWorth()
     local total = 0
     if not (FT.Owned and FT.Owned.List) then return 0 end
-    for _, b in ipairs((FT.Owned.List())) do
-        if b.itemID and not b.sold then
-            local v = P.UnitValue(b.itemID)
-            if v then total = total + v * (b.qty or 1) * SellOdds(b.itemID) end
+    local function Add(list)
+        for _, b in ipairs(list) do
+            if b.itemID and not b.sold then
+                local v = P.UnitValue(b.itemID)
+                if v then total = total + v * (b.qty or 1) * SellOdds(b.itemID) end
+            end
         end
     end
+    Add((FT.Owned.List()))
+    -- (Update 161) and what your other characters have listed (their last visit)
+    if FT.Owned.OthersLive then Add(FT.Owned.OthersLive()) end
     return total
 end
 
--- items (bags, bank, mail, on the way), listings and gold: what Today's "Everything you own" says
-function P.Worth()
+-- items (bags, bank, mail, on the way), listings and gold: what Today's "Everything you own" says. (Update 161) The
+-- items' part is worked out once per holdings and prices (Today, Holdings and the share math all ask for it)
+local itemsMemo = {}
+FT.On("FT_JOURNAL_CHANGED", function() itemsMemo.h = nil end)
+local function ItemsWorth()
+    local h = P.Holdings()
+    local m = FT.Market and FT.Market.Rows and FT.Market.Rows()
+    if itemsMemo.h == h and itemsMemo.m == m and itemsMemo.v then return itemsMemo.v end
     local total = 0
-    for id, h in pairs(P.Holdings()) do
+    for id, x in pairs(h) do
         local v = P.UnitValue(id)
-        if v then total = total + v * h.total end
+        if v then total = total + v * x.total end
     end
-    return total + P.ListedWorth() + P.Gold()
+    itemsMemo.h, itemsMemo.m, itemsMemo.v = h, m, total
+    return total
+end
+function P.Worth()
+    return ItemsWorth() + P.ListedWorth() + P.Gold()
+end
+
+-- (Update 161, Jay: "people ask how do I have so much gold in my holdings?") what it would really bring if you sold
+-- it all this week: of each item no more than the whole server buys in 7 days at its price, the rest at what a vendor
+-- pays (a pile 13 days deep doesn't sell this week); items with no sales seen at their price, as counted. Listings
+-- and gold as they are. Returns the total, and the item that makes most of the gap: { id, qty, days, gap }.
+local WEEK = 7
+function P.WeekWorth()
+    local total, worst = 0, nil
+    for _, r in ipairs((P.Rows())) do
+        local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(r.id)
+        local perDay = rate and tonumber(rate.perDay) or 0
+        if perDay > 0 then
+            local cap = math.max(1, math.floor(perDay * WEEK))
+            local sells = math.min(r.qty, cap)
+            local vendor = FT.VendorSell and FT.VendorSell(r.id) or 0
+            local v = sells * r.price + (r.qty - sells) * math.min(vendor, r.price)
+            total = total + v
+            local gap = r.value - v
+            if gap > 0 and (not worst or gap > worst.gap) then
+                worst = { id = r.id, qty = r.qty, days = r.qty / perDay, gap = gap }
+            end
+        else
+            total = total + r.value
+        end
+    end
+    return total + P.ListedWorth() + P.Gold(), worst
 end
 
 function P.Snaps()
@@ -479,8 +598,10 @@ function P.Characters()
         end
     end
     local out = {}
+    local names = {}
     for guid, c in pairs(FT.db.chars) do
-        if FT.SameSide(c.side) then
+        if FT.SameSide(c.side) and not c.forgot then
+            names[(c.name or "?"):lower()] = true
             local inv = FT.db.inv[guid] or {}
             local current = guid == FT.charKey
             local gold = (current and GetMoney() or (type(c.money) == "number" and c.money or 0)) + P.MailGold(guid)
@@ -489,6 +610,15 @@ function P.Characters()
                 gold = gold, worth = worth[c.name or "?"] or 0, seenT = current and time() or c.seenT,
                 bankT = inv.bankT, mailT = inv.mailT, moneyT = c.moneyT,
             }
+        end
+    end
+    -- (Update 161) and the ones only Bagnon has seen
+    if FT.BagAddons and FT.BagAddons.On() then
+        for key, b in pairs(FT.BagAddons.ByName()) do
+            if not names[key] then
+                out[#out + 1] = { guid = "bagnon:" .. b.name, name = b.name, gold = b.data.money or 0,
+                    worth = worth[b.name] or 0, from = "Bagnon" }
+            end
         end
     end
     for _, x in ipairs(out) do x.total = x.gold + x.worth end
@@ -778,6 +908,57 @@ local function Lots()
 end
 
 -- the buys of an item you say weren't (a letter misread, someone else's): left out from now on
+-- (Update 161) how fresh each place's reading of a character is: { bags, bank, mail = a time, "live" or "Bagnon";
+-- hidden = letters past the 50 the mailbox shows }
+function P.Ages(name)
+    local from = fromAddon[name] or {}
+    local out = { bags = from.bags, bank = from.bank, mail = from.mail }
+    for guid, c in pairs(FT.db.chars) do
+        if c.name == name and FT.SameSide(c.side) and not c.forgot then
+            local inv = FT.db.inv[guid] or {}
+            local mine = guid == FT.charKey
+            out.bags = out.bags or (mine and "live" or inv.t)
+            out.bank = out.bank or ((mine and inv.bankLiveT and FT.db.bankLive and FT.db.bankLive.ok) and "live" or inv.bankT)
+            out.mail = out.mail or inv.mailT
+            out.hidden, out.guid, out.mine = inv.mailHidden, guid, mine
+            break
+        end
+    end
+    return out
+end
+
+-- (Update 161) right-click "Not there any more": one place's reading of one item, out (Wolf's readings only - what
+-- Bagnon says is its own). The next reading of that place puts back whatever is really there.
+function P.ClearReading(name, place, itemID)
+    if place == "post" then
+        for _, x in ipairs(FT.db.transit or {}) do
+            if x.toName == name and x.items then x.items[itemID] = nil end
+        end
+    else
+        local a = P.Ages(name)
+        local inv = a.guid and FT.db.inv[a.guid]
+        if not inv then return end
+        if inv[place] then inv[place][itemID] = nil end
+        if place == "mail" and inv.mailLots then inv.mailLots[itemID] = nil end
+    end
+    FT.Fire("FT_INVENTORY_CHANGED")
+end
+
+-- (Update 161) "Forget this character": a character you deleted, moved or don't play - its bags, bank, mail, gold
+-- and listings leave what you own (until it logs in again: its first reading brings it back)
+function P.ForgetCharacter(guid)
+    local c = guid and FT.db.chars[guid]
+    if not c or guid == FT.charKey then return end
+    c.forgot, c.money = time(), nil
+    FT.db.inv[guid] = nil
+    for key in pairs(FT.db.owned or {}) do
+        if key == guid or (type(key) == "string" and key:match("^(.-)@") == guid) then FT.db.owned[key] = nil end
+    end
+    local list = FT.db.transit or {}
+    for i = #list, 1, -1 do if list[i].to == guid then table.remove(list, i) end end
+    FT.Fire("FT_INVENTORY_CHANGED")
+end
+
 function FT.ForgetBuys(itemID)
     FT.db.notBought = FT.db.notBought or {}
     FT.db.notBought[itemID] = time()

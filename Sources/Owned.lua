@@ -68,6 +68,23 @@ function O.List()
     return out, kept.t, false
 end
 
+-- (Update 161) every other list kept: your other characters' auctions (each at its last visit) and this character's
+-- at the other house, without what has surely ended since - your things listed by an alt are still yours, and they
+-- weren't counted at all before. { auction, ... }
+function O.OthersLive()
+    local mine, now, out = MyKey(), time(), {}
+    for key, kept in pairs(Saved()) do
+        local guid = type(key) == "string" and (key:match("^(.-)@") or key)
+        local char = guid and FT.db.chars[guid]
+        if key ~= mine and type(kept) == "table" and char and not char.forgot and FT.SameSide(char.side) then
+            for _, a in ipairs(kept.list or {}) do
+                if Live(a, kept.t, now) then out[#out + 1] = a end
+            end
+        end
+    end
+    return out
+end
+
 -- both lists: the one kept from the last visit, this visit's
 local function BothLists()
     local kept = MyKey() and Saved()[MyKey()]

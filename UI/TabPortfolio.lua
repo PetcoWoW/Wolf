@@ -114,12 +114,14 @@ function T.HowGot(x)
     return how, p.unit, since
 end
 
+local AllOld -- (Update 161) below: every unit from old readings
 local function DrawHolding(row, x)
     local c = row.cells
     c.name.icon:SetPoint("LEFT", 14, 0)
     c.name.icon:SetItem(x.id)
     UI.FitBits(c.name.text, HoldingLine(x.id))
-    c.qty:SetText(FT.Num(x.qty))
+    -- (Update 161) counted only from readings a week old or more: dimmer (the hover says how old)
+    c.qty:SetText(AllOld(x) and FT.C("dim", FT.Num(x.qty)) or FT.Num(x.qty))
     local how, cost, since = T.HowGot(x)
     UI.FitBits(c.how, how)
     c.cost:SetText(cost and FT.Money(math.floor(cost), "short") or FT.C("dim", "-"))
@@ -138,6 +140,43 @@ local function WhereText(c)
     return table.concat(where, ", ")
 end
 
+-- (Update 161, Jay: "it says I bought 2, but I don't have those") how old each reading behind a holding is - said
+-- first on its hover, so a count that's wrong points at where it comes from. Live ones (your bags; your bank once the
+-- game's live count is proven) say nothing.
+local function AgeWord(a)
+    if a == nil or a == "live" then return nil end
+    if a == "Bagnon" then return L["from Bagnon"] end
+    return string.format(L["read %s"], FT.Ago(a))
+end
+local function AgeLine(name, c)
+    local a = FT.Port.Ages(name)
+    local bits = {}
+    for _, place in ipairs({ { "bags", "bags" }, { "bank", "bank" }, { "mail", "mail" } }) do
+        if (c[place[1]] or 0) > 0 then
+            local w = AgeWord(a[place[1]])
+            if w then bits[#bits + 1] = L[place[2]] .. " " .. w end
+        end
+    end
+    if a.hidden and (c.mail or 0) > 0 then
+        bits[#bits + 1] = string.format(L["%d more letters the mailbox didn't show"], a.hidden)
+    end
+    return #bits > 0 and table.concat(bits, " · ") or nil
+end
+-- every unit of it from readings a week old or more (not live, not Bagnon's): its count shows dimmer
+AllOld = function(x)
+    local now = time()
+    for name, c in pairs(x.chars or {}) do
+        local a = FT.Port.Ages(name)
+        for _, place in ipairs({ "bags", "bank", "mail" }) do
+            local t = a[place]
+            if (c[place] or 0) > 0 and (type(t) ~= "number" or now - t < STALE_DAYS * 86400) then return false end
+        end
+        if (c.post or 0) > 0 then return false end
+    end
+    return true
+end
+T.AllOld = AllOld
+
 local function HoldingTip(row, x)
     if x.header then
         GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -148,13 +187,21 @@ local function HoldingTip(row, x)
     end
     UI.TipItem(row, x.id)
     GameTooltip:AddLine(" ")
-    -- (Update 81) what you paid, plainly
-    local paidText = FT.PaidText and FT.PaidText(x.id)
-    if paidText then GameTooltip:AddLine(paidText, 1, 0.82, 0, true) end
+    -- (Update 161) where it is first, each reading's age under it; then what you paid
     local names = {}
     for name in pairs(x.chars) do names[#names + 1] = name end
     table.sort(names)
-    for _, name in ipairs(names) do GameTooltip:AddDoubleLine(name, WhereText(x.chars[name]), 0.9, 0.9, 0.9, 0.6, 0.65, 0.7) end
+    for _, name in ipairs(names) do
+        GameTooltip:AddDoubleLine(name, WhereText(x.chars[name]), 0.9, 0.9, 0.9, 0.6, 0.65, 0.7)
+        local ages = AgeLine(name, x.chars[name])
+        if ages then GameTooltip:AddLine("   " .. ages, 0.5, 0.53, 0.58, true) end
+    end
+    -- (Update 81) what you paid, plainly
+    local paidText = FT.PaidText and FT.PaidText(x.id)
+    if paidText then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(paidText, 1, 0.82, 0, true)
+    end
     -- (Update 137) how it's counted, when that isn't its listing: "listed 30g, no sale seen yet"
     local note = FT.WorthNote and FT.WorthNote(x.id)
     if note then
@@ -178,11 +225,28 @@ local function HoldingClick(x, button, row)
     end
     if button == "RightButton" and FT.Link then
         local p = FT.Paid(x.id)
-        local forget = p and not p.manual and p.buys and p.buys[1] and { { L["That wasn't a buy: forget what Wolf says you paid"], function()
+        local extras = p and not p.manual and p.buys and p.buys[1] and { { L["That wasn't a buy: forget what Wolf says you paid"], function()
             FT.ForgetBuys(x.id)
             T.RefreshList()
-        end } } or nil
-        return FT.Link.Menu(x.id, row, forget)
+        end } } or {}
+        -- (Update 161) "Not there any more": a reading Wolf kept (an alt's bags, a bank, a mailbox, mail on its way)
+        -- that's wrong - out it goes; the next reading of that place puts back what's really there
+        local names = {}
+        for name in pairs(x.chars or {}) do names[#names + 1] = name end
+        table.sort(names)
+        for _, name in ipairs(names) do
+            local c, a = x.chars[name], FT.Port.Ages(name)
+            for _, place in ipairs({ { "bags", "bags" }, { "bank", "bank" }, { "mail", "mail" }, { "post", "mail on its way" } }) do
+                local key, age = place[1], a[place[1]]
+                if (c[key] or 0) > 0 and #extras < 6 and age ~= "live" and age ~= "Bagnon" and not (key == "bags" and a.mine) then
+                    extras[#extras + 1] = { string.format(L["Not there any more: %s's %s (%s)"], name, L[place[2]], FT.Num(c[key])), function()
+                        FT.Port.ClearReading(name, key, x.id)
+                        T.RefreshList()
+                    end }
+                end
+            end
+        end
+        return FT.Link.Menu(x.id, row, #extras > 0 and extras or nil)
     end
     if not UI.ItemClick(x.id) then FT.PeekItem(x.id) end
 end
@@ -320,7 +384,11 @@ local function Pieces(rows)
         end
     end
     -- (Update 137) your listings as Today counts them: what each is worth (never its ask) times the odds it sells
-    for _, b in ipairs((FT.Owned.List())) do
+    -- (Update 161) your other characters' listings too, as P.ListedWorth counts them
+    local listed = {}
+    for _, b in ipairs((FT.Owned.List())) do listed[#listed + 1] = b end
+    for _, b in ipairs(FT.Owned.OthersLive and FT.Owned.OthersLive() or {}) do listed[#listed + 1] = b end
+    for _, b in ipairs(listed) do
         if b.itemID and not b.sold then
             local s = FT.An.Stats(b.itemID)
             local v = FT.Port.UnitValue(b.itemID, s)
@@ -412,6 +480,13 @@ function T.BuildDonut(p)
     box.seg:SetValue(donutView)
     box.total = UI.Text(box, 20, "text")
     box.total:SetPoint("TOPLEFT", 10, -40)
+    -- (Update 161) the total's hover: what it would really bring this week, and why it's less
+    box.totalHit = CreateFrame("Frame", nil, box)
+    box.totalHit:SetPoint("TOPLEFT", box.total, "TOPLEFT", -2, 2)
+    box.totalHit:SetPoint("BOTTOMRIGHT", box.total, "BOTTOMRIGHT", 2, -2)
+    box.totalHit:EnableMouse(true)
+    box.totalHit:SetScript("OnEnter", function(self) T.TotalTip(self) end)
+    box.totalHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     box.sub = UI.Text(box, 11, "muted")
     box.sub:SetPoint("TOPLEFT", box.total, "BOTTOMLEFT", 1, -3)
     box.sub:SetPoint("RIGHT", box, "RIGHT", -10, 0)
@@ -437,6 +512,24 @@ function T.BuildDonut(p)
     T.filter = UI.Text(p, 12, "text")
     T.showAll = UI.Button(p, L["Show everything"], 10, 22, "default", function() T.worth:Pick(nil) end)
     T.showAll:FitText(22)
+end
+
+function T.TotalTip(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:AddLine(L["Everything you own, at market price"], 1, 1, 1)
+    local now = FT.Port.Worth()
+    local week, worst = FT.Port.WeekWorth()
+    GameTooltip:AddDoubleLine(L["At market price"], FT.Money(math.floor(now), "gold"), 0.75, 0.78, 0.82, 1, 1, 1)
+    GameTooltip:AddDoubleLine(L["If you sold it all this week"], FT.Money(math.floor(week), "gold"), 0.75, 0.78, 0.82, 1, 0.82, 0)
+    if worst and now - week >= 10000 then
+        local name = FT.Name(worst.id) or ("item " .. worst.id)
+        GameTooltip:AddLine(" ")
+        UI.TipWords(string.format(L["The gap is mostly %s: %s is %d days of what the whole server buys."],
+            name, FT.Num(worst.qty), math.max(1, math.floor(worst.days + 0.5))), true)
+    end
+    GameTooltip:AddLine(" ")
+    UI.TipWords(L["This week: of each item, no more than the server buys in 7 days at its price; the rest at what a vendor pays."], true)
+    GameTooltip:Show()
 end
 
 function T.FillDonut()
@@ -791,8 +884,9 @@ function T.BuildChars(p)
             row.cells.gold:SetText(FT.Money(x.gold, "short"))
             row.cells.worth:SetText(FT.Money(math.floor(x.worth), "short"))
             row.cells.total:SetText(FT.Money(math.floor(x.total), "short"))
-            row.cells.bank:SetText(AgeText(x.bankT))
-            row.cells.mail:SetText(AgeText(x.mailT))
+            -- (Update 161) a character only Bagnon has seen: its readings are Bagnon's
+            row.cells.bank:SetText(x.from and FT.C("dim", x.from) or AgeText(x.bankT))
+            row.cells.mail:SetText(x.from and FT.C("dim", x.from) or AgeText(x.mailT))
         end,
         -- (Update 87) a character leads to its professions: hover for them, click for their cards
         onEnter = function(row, x)
@@ -818,6 +912,13 @@ function T.BuildChars(p)
                 if FT.Link and FT.Link.PROF_ICON[p] then
                     items[#items + 1] = { string.format("%s  %s", L[p] or p, FT.C("dim", tostring(n))), function() FT.Link.Open("prof", p) end }
                 end
+            end
+            -- (Update 161) a character you deleted, moved or don't play: out of what you own until it logs in again
+            if c and not x.current then
+                items[#items + 1] = { L["Forget this character (until it logs in again)"], function()
+                    FT.Port.ForgetCharacter(x.guid)
+                    T.RefreshChars()
+                end }
             end
             if #items > 1 then FT.ShowMenu(row, items) end
         end,

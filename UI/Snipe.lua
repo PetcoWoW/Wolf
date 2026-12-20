@@ -594,7 +594,8 @@ local Container = C_Container
 local function Bags()
     local out = {}
     if not (Container and Container.GetContainerNumSlots) then return out end
-    for bag = 0, (NUM_BAG_SLOTS or 4) do
+    -- (Update 161) every bag you carry: Forever's fifth too (FT.BagIDs)
+    for _, bag in ipairs(FT.BagIDs()) do
         for slot = 1, Container.GetContainerNumSlots(bag) or 0 do
             local info = Container.GetContainerItemInfo(bag, slot)
             if info and info.itemID and not info.isBound then

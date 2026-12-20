@@ -183,7 +183,8 @@ function UI.Web(parent)
     w.center.edge = UI.Border(w.center, "accent", 0.9)
     w.legend = UI.Text(w, 10, "dim")
     w.legend:SetPoint("BOTTOMLEFT", 8, 6)
-    w.legend:SetText(FT.C("blue", FT.L["made from"]) .. FT.C("dim", "  ·  ") .. FT.C("accent", FT.L["goes into"]) .. FT.C("dim", "  ·  ")
+    w.legend:SetPoint("RIGHT", w, "RIGHT", -8, 0) -- (Update 161: in the box at the smallest window - the last bit goes first)
+    UI.FitBits(w.legend, FT.C("blue", FT.L["made from"]) .. FT.C("dim", "  ·  ") .. FT.C("accent", FT.L["goes into"]) .. FT.C("dim", "  ·  ")
         .. FT.C("purple", FT.L["like it"]) .. FT.C("dim", "  ·  ") .. FT.C("orange", FT.L["crates"]) .. FT.C("dim", "  ·  " .. FT.L["click one to walk the web"]))
     w.empty = UI.Text(w, 12, "dim", "CENTER")
     w.empty:SetPoint("CENTER", 0, -50)
@@ -230,6 +231,16 @@ function UI.Web(parent)
         for i, x in ipairs(groups.like) do table.insert(i % 2 == 1 and likeTop or likeBottom, x) end
         Arc(likeTop, 75, 105)
         Arc(likeBottom, 255, 285)
+        -- (Update 161) a node never sits on the item in the middle (a narrow box put Nexus Crystal's first use right
+        -- against it), and stays inside the box, above its legend
+        local NODE_W, NODE_H, MID_W, MID_H = 130, 40, 150, 44
+        for _, p in ipairs(placed) do
+            if math.abs(p.px - cx) < (MID_W + NODE_W) / 2 + 8 and math.abs(p.py - cy) < (MID_H + NODE_H) / 2 + 4 then
+                p.px = cx + (p.px >= cx and 1 or -1) * ((MID_W + NODE_W) / 2 + 8)
+            end
+            p.px = math.max(NODE_W / 2 + 4, math.min(W - NODE_W / 2 - 4, p.px))
+            p.py = math.max(NODE_H / 2 + 22, math.min(H - NODE_H / 2 - 4, p.py))
+        end
         for i, p in ipairs(placed) do
             local n = self.nodes[i] or Node(self)
             self.nodes[i] = n

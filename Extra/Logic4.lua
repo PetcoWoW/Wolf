@@ -887,12 +887,8 @@ function AU.SellJunk()
 end
 
 -- the bank: what your next rank takes that's in the bank and not in your bags, a stack at a time
-local function BankBags()
-    local out = { BANK_CONTAINER or -1 }
-    local first = (NUM_BAG_SLOTS or 4) + 1
-    for b = first, first + (NUM_BANKBAGSLOTS or 6) - 1 do out[#out + 1] = b end
-    return out
-end
+-- (Update 161) Forever's bank: its tabs, never the keyring (FT.BankIDs)
+local function BankBags() return FT.BankIDs() end
 function AU.BankList()
     local out = {}
     local needs = AU.Needs()

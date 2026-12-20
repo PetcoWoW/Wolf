@@ -375,6 +375,7 @@ FT.DEFAULTS = {
     chartStyle = "simple",  -- simple (one line, green/red) / pro (candles, averages, the second chart)
     useAuctionator = true,  -- its scans and searches go into our history; days we don't have come from it
     useAuctionMaster = true, -- (Update 160) AuctionMaster's lowest prices, when an hour newer than Wolf's (its API)
+    useBagAddons = true,    -- (Update 161) Bagnon's saved bags, banks and mail fill what Wolf hasn't read (never over it)
     liveRefresh = true,     -- the item you have open is searched again every few seconds at the auction house
     shareAuto = false,      -- prices older than an hour: ask guild and group for fresher ones (off: the hourly API covers it)
     shareSend = true,       -- give our fresh scan to guild and group members who ask
@@ -1328,6 +1329,7 @@ FT.On("PLAYER_LOGIN", function()
     FT.houseKey = FT.HouseKey(FT.house)
     c.name = UnitName("player")
     c.realm = FT.RealmName() or c.realm
+    c.forgot = nil -- (Update 161) "Forget this character" lasts until it logs in again
     c.server = FT.sideKey:match("^(.-)%-%a+$") or FT.ServerOf(c.realm)
     c.faction = UnitFactionGroup("player")
     c.classFile = select(2, UnitClass("player"))

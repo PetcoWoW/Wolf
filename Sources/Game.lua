@@ -749,12 +749,43 @@ local function Numbers(from, to, out)
     return out
 end
 
--- the backpack and the bags on it; the bank and the bags in its slots
-local function Bags() return Numbers(0, NUM_BAG_SLOTS or 4) end
-local function BankBags()
-    local first = (NUM_BAG_SLOTS or 4) + 1
-    return Numbers(first, first + (NUM_BANKBAGSLOTS or 6) - 1, { BANK_CONTAINER or -1 })
+-- (Update 161, Jay: "it's showing 2 Arcanite Bars I don't have") Forever isn't Classic: it has five bags you carry
+-- (0 to 5 - the game says how many, NUM_TOTAL_EQUIPPED_BAG_SLOTS), -1 is its keyring, and its bank is the tabs you
+-- bought (6 and up; the game lists them at the banker). Wolf read Classic's numbers: bag 5 as bank (frozen at your last
+-- visit, what you sold from it still counted), the keyring as bank, and never a bank tab past the fifth. The old
+-- numbers stay only for a game that still has them (BANK_CONTAINER). One list for every reader (Holdings, Sell, the
+-- reputation bank list), so they can't drift apart again.
+local FOREVER_TABS = 9
+function FT.BagIDs()
+    return Numbers(0, tonumber(NUM_TOTAL_EQUIPPED_BAG_SLOTS) or tonumber(NUM_BAG_SLOTS) or 4)
 end
+function FT.BankIDs()
+    if BANK_CONTAINER then
+        local first = (tonumber(NUM_BAG_SLOTS) or 4) + 1
+        return Numbers(first, first + (tonumber(NUM_BANKBAGSLOTS) or 6) - 1, { BANK_CONTAINER })
+    end
+    local out = {}
+    -- the tabs you bought, as the banker says (nil away from it)
+    local fetch = C_Bank and C_Bank.FetchPurchasedBankTabData
+    local ok, tabs = false, nil
+    if fetch then ok, tabs = pcall(fetch, (Enum and Enum.BankType and tonumber(rawget(Enum.BankType, "Character"))) or 0) end
+    if ok and type(tabs) == "table" and #tabs > 0 then
+        for _, t in ipairs(tabs) do
+            if type(t) == "table" and tonumber(t.ID) then out[#out + 1] = tonumber(t.ID) end
+        end
+        if #out > 0 then return out end
+    end
+    -- else the tab numbers themselves (the ones with slots are yours)
+    local index = Enum and rawget(Enum, "BagIndex")
+    local first = (index and tonumber(rawget(index, "CharacterBankTab_1")))
+        or ((tonumber(NUM_TOTAL_EQUIPPED_BAG_SLOTS) or 5) + 1)
+    for b = first, first + FOREVER_TABS - 1 do
+        if NumSlots and (NumSlots(b) or 0) > 0 then out[#out + 1] = b end
+    end
+    return out
+end
+local function Bags() return FT.BagIDs() end
+local function BankBags() return FT.BankIDs() end
 
 -- one item's own id in the game (another copy of it, another version of it, has its own)
 local function ItemGUID(bag, slot)
@@ -811,11 +842,57 @@ function G.ScanBank()
     if not (FT.charKey and bankOpen) then return end
     local inv = MyInv()
     inv.bank, inv.bankBound = Holdings(BankBags())
-    inv.bankT = time()
+    -- (Update 161) read with Forever's own bank numbers (before: Classic's - see FT.BankIDs)
+    inv.bankT, inv.bankV = time(), 2
     InvChanged()
 end
 
-FT.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(3, G.ScanBags) end)
+-- (Update 161) the bank, live, away from it: the game counts your bank anywhere (GetItemCount with the bank, minus
+-- what you carry - Bagnon's tooltip counts it so), but Wolf trusts that only once it's proven on this client: three or
+-- more items whose live count equals the bank's reading (it can't change away from a banker, so they must agree). Then
+-- the bank's reading follows the live counts - what left it since (bag 5 read as bank before 161, a stack sold) drops
+-- out at once. Items with bound copies are left alone (the live count has those too). Once a log-in is enough: away
+-- from a banker the bank can't change, so nothing runs on every bag change. FT.db.bankLive = { ok, t }
+local function LiveBankCount(id)
+    return (FT.ItemCount(id, true) or 0) - (FT.ItemCount(id, false) or 0)
+end
+local function Comparable(inv, id)
+    return not (inv.bankBound and inv.bankBound[id]) and not (inv.bagsBound and inv.bagsBound[id])
+end
+function G.ProveBank()
+    local inv = FT.charKey and FT.db.inv[FT.charKey]
+    if not (inv and inv.bank) or bankOpen then return end
+    local seen, same, none = 0, 0, 0
+    for id, n in pairs(inv.bank) do
+        if Comparable(inv, id) then
+            local live = LiveBankCount(id)
+            seen = seen + 1
+            if live == n then same = same + 1 elseif live <= 0 then none = none + 1 end
+        end
+    end
+    if same >= 3 and same * 2 >= seen then
+        FT.db.bankLive = { ok = true, t = time() }
+    elseif seen >= 3 and none == seen and not (FT.db.bankLive and FT.db.bankLive.ok) then
+        FT.db.bankLive = { ok = false, t = time() }
+    end
+end
+function G.LiveBank()
+    local inv = FT.charKey and FT.db.inv[FT.charKey]
+    if not (inv and inv.bank and FT.db.bankLive and FT.db.bankLive.ok) or bankOpen then return end
+    local changed = false
+    for id, n in pairs(inv.bank) do
+        if Comparable(inv, id) then
+            local live = math.max(0, LiveBankCount(id))
+            if live ~= n then inv.bank[id] = live > 0 and live or nil; changed = true end
+        end
+    end
+    inv.bankLiveT = time()
+    if changed then InvChanged() end
+end
+FT.On("PLAYER_ENTERING_WORLD", function()
+    C_Timer.After(3, G.ScanBags)
+    C_Timer.After(6, function() pcall(G.ProveBank); pcall(G.LiveBank) end)
+end)
 -- (95.14, Jay: "Holding just needs a quick look") the bank read at once while it's open: half a second later it could
 -- be closed already (take what you need, close it), the bank's reading stayed as it was, and what you took counted
 -- twice - in your bags and still in the bank - until your next visit
@@ -845,27 +922,50 @@ end
 -- "Open all" (and mail addons') empties letters faster than the inbox settles, so a letter from your other character
 -- could be gone by the time it was read - its items were then counted on the way to you and in your bags
 local mailFrom = {}
+-- (Update 161) a letter's items as lots by the day it expires: { [itemID] = { { n, expires }, ... } } - each leaves
+-- the reading the day its letter would be gone (returned or deleted), not whenever that mailbox is opened again
+local MAIL_DAYS = 30
+local function Expires(daysLeft, now)
+    local d = tonumber(daysLeft)
+    if not d or d <= 0 then d = MAIL_DAYS end
+    return now + math.floor(d * 86400)
+end
+G.MailExpires = Expires
 function G.ScanMail()
     if not (FT.charKey and mailOpen and GetInboxNumItems and GetInboxItem) then return end
-    local counts, gold, from = {}, 0, {}
+    local counts, lots, gold, from, now = {}, {}, 0, {}, time()
     local slots = ATTACHMENTS_MAX_RECEIVE or 12
-    for i = 1, GetInboxNumItems() do
+    local shown, total = GetInboxNumItems()
+    for i = 1, shown or 0 do
+        local cod, exp = 0, now + MAIL_DAYS * 86400
         if GetInboxHeaderInfo then
-            local _, _, sender, _, money, cod, _, itemCount = GetInboxHeaderInfo(i)
+            local _, _, sender, _, money, codAmount, daysLeft, itemCount = GetInboxHeaderInfo(i)
+            cod, exp = tonumber(codAmount) or 0, Expires(daysLeft, now)
             if sender then local who = sender:gsub("%-.*$", ""); from[who] = true; mailFrom[who] = true end
-            if type(money) == "number" and money > 0 and not (cod and cod > 0) then gold = gold + money end
+            if type(money) == "number" and money > 0 and not (cod > 0) then gold = gold + money end
             -- (Update 78) a letter without items isn't asked about its slots
             if itemCount == 0 then slots = 0 else slots = ATTACHMENTS_MAX_RECEIVE or 12 end
         end
-        for j = 1, slots do
-            local itemID, count = InboxItem(i, j)
-            if type(itemID) == "number" and count and count > 0 then
-                counts[itemID] = (counts[itemID] or 0) + count
+        -- (Update 161) cash on delivery: not yours until you pay for it (unpaid, it goes back)
+        if cod <= 0 then
+            for j = 1, slots do
+                local itemID, count = InboxItem(i, j)
+                if type(itemID) == "number" and count and count > 0 then
+                    counts[itemID] = (counts[itemID] or 0) + count
+                    local list = lots[itemID] or {}
+                    lots[itemID] = list
+                    local lot
+                    for _, l in ipairs(list) do if math.abs(l[2] - exp) < 3600 then lot = l break end end
+                    if lot then lot[1] = lot[1] + count else list[#list + 1] = { count, exp } end
+                end
             end
         end
     end
     local inv = MyInv()
-    inv.mail, inv.mailT, inv.mailGold = counts, time(), gold
+    inv.mail, inv.mailLots, inv.mailT, inv.mailGold = counts, lots, now, gold
+    -- (Update 161) the game shows 50 letters at most: the rest weren't read (said on the hover; they come into view
+    -- as you empty the shown ones)
+    inv.mailHidden = (tonumber(total) and shown and total > shown) and (total - shown) or nil
     G.Arrived(mailFrom)
     InvChanged()
 end
@@ -876,12 +976,32 @@ end
 local function Taken(i, j)
     local inv = FT.charKey and FT.db.inv and FT.db.inv[FT.charKey]
     if not (inv and inv.mail and type(i) == "number" and GetInboxItem) then return end
+    -- (Update 161) a cash-on-delivery letter's items were never counted: nothing to take out
+    local exp
+    if GetInboxHeaderInfo then
+        local _, _, _, _, _, cod, daysLeft = GetInboxHeaderInfo(i)
+        if (tonumber(cod) or 0) > 0 then return end
+        exp = Expires(daysLeft, time())
+    end
     local from, to = j or 1, j or (ATTACHMENTS_MAX_RECEIVE or 12)
     for k = from, to do
         local itemID, count = InboxItem(i, k)
         if type(itemID) == "number" and type(count) == "number" and inv.mail[itemID] then
             local left = inv.mail[itemID] - count
             inv.mail[itemID] = left > 0 and left or nil
+            -- and out of its lot: the one expiring closest to this letter
+            local list = inv.mailLots and inv.mailLots[itemID]
+            if list then
+                local best
+                for _, l in ipairs(list) do
+                    if not best or math.abs(l[2] - (exp or l[2])) < math.abs(best[2] - (exp or best[2])) then best = l end
+                end
+                if best then
+                    best[1] = best[1] - count
+                    for x = #list, 1, -1 do if list[x][1] <= 0 then table.remove(list, x) end end
+                    if #list == 0 then inv.mailLots[itemID] = nil end
+                end
+            end
         end
     end
     InvChanged()
