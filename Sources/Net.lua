@@ -424,6 +424,33 @@ function N.WolfsHere()
 end
 function N.SayHere() if On() then Push("H", PROTO) end end
 
+---------------------------------------------------------------------------
+-- (Update 160) Disenchant results: each Wolf tells what its own disenchants gave, a row of the odds a message
+-- ("D", row, disenchants, "material:times:how many,..."), so every Wolf learns Forever's odds from everyone's (Craft.lua,
+-- FT.Enchant.Heard). All its rows once a session (90 seconds after login), then the rows that changed, every half hour.
+---------------------------------------------------------------------------
+local DE_EVERY, DE_FIRST, DE_MOST = 1800, 90, 40
+local deAll = true
+function N.SayDisenchants()
+    local E = FT.Enchant
+    if not (On() and E and E.ToSend) then return 0 end
+    local rows = E.ToSend(deAll)
+    deAll = false
+    local n = 0
+    for _, r in ipairs(rows) do
+        if n >= DE_MOST then break end
+        Push("D", PROTO, r[1], tostring(r[2]), r[3])
+        E.Sent(r[1], r[2])
+        n = n + 1
+    end
+    return n
+end
+function N.OnDisenchant(sender, row, n, mats)
+    local E = FT.Enchant
+    if not (E and E.Heard) then return end
+    if E.Heard(Short(sender), row, n, mats) then FT.Debug("net: disenchants of", row, "from", Short(sender), n) end
+end
+
 -- our own scan done: say what changed (a few seconds after, the market list first)
 FT.On("FT_SCAN_DONE", function(kind)
     if kind == "peer" or not On() then return end
@@ -889,6 +916,7 @@ FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     elseif kind == "W" then OnNews(sender, a, b, c, d)
     elseif kind == "R" then OnRead(sender, a, b, c, d, e, select(8, strsplit("\t", text)))
     elseif kind == "K" then OnKind(sender, a, b)
+    elseif kind == "D" then N.OnDisenchant(sender, a, b, c)
     end
 end)
 
@@ -1006,6 +1034,9 @@ FT.On("FT_READY", function()
     C_Timer.After(150, function() pcall(N.SendNews) end)
     C_Timer.After(75, function() pcall(N.AskKind) end)
     C_Timer.After(40, function() pcall(N.SayHere) end) -- (Update 152) "here": the channel joined by then
+    C_Timer.After(DE_FIRST, function() pcall(N.SayDisenchants) end) -- (Update 160) your disenchants' results
+    FT.Ticker(DE_EVERY, function() pcall(N.SayDisenchants) end)
+    if FT.Enchant and FT.Enchant.ForgetOld then pcall(FT.Enchant.ForgetOld) end
     FT.Ticker(HERE_EVERY, function() pcall(N.SayHere) end)
     FT.Ticker(20 * 60, function() if On() then pcall(N.AskKind) end end) -- (still not known: asked again now and then)
     FT.Ticker(FARM_EVERY, function() N.SendFarm(false); N.SendObjects(false) end)

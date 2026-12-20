@@ -133,7 +133,15 @@ local function DisenchantTip(d)
         GameTooltip:AddDoubleLine(("%d%%  %s x%s"):format(math.floor(o[2] * 100 + 0.5), FT.ItemText(o[1]), n),
             price and FT.Money(price, "short") or L["no price"], 0.8, 0.82, 0.86, 1, 1, 1)
     end
-    GameTooltip:AddLine(L["Classic's odds: WoW Forever's may differ."], 0.6, 0.64, 0.7, true)
+    -- (Update 160) what the odds rest on: Classic's table, yours and other Wolfs' disenchants
+    local mine, others, senders = 0, 0, 0
+    if FT.Enchant.Backing then mine, others, senders = FT.Enchant.Backing(d.id) end
+    if mine + others >= 1 then
+        GameTooltip:AddLine(string.format(L["Classic's odds, corrected by %s disenchants seen in WoW Forever: %s of yours, %s from %d other Wolfs."],
+            FT.Num(math.floor(mine + others + 0.5)), FT.Num(math.floor(mine + 0.5)), FT.Num(math.floor(others + 0.5)), senders), 0.6, 0.64, 0.7, true)
+    else
+        GameTooltip:AddLine(L["Classic's odds: WoW Forever's may differ. Every Wolf's disenchants correct them as they come in."], 0.6, 0.64, 0.7, true)
+    end
 end
 
 -- a vendor's limited recipe: who sells it, where, and what it brings here

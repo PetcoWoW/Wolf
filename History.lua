@@ -1009,10 +1009,20 @@ end
 -- (Update 160) AuctionMaster's, when it's installed (its read-only API, AuctionMaster/API.md: the lowest buyout per
 -- unit in its latest data, how old that is, how many are listed): price, time, listed. Its own scans, and on Forever
 -- its companion's hourly data. nil: not installed, switched off (Settings > Sources), or it doesn't know the item.
+local amMemo, AM_MEMO = {}, 60 -- (FT.Price is asked thousands of times: AuctionMaster once a minute an item)
+local AmAsk
 local function AmPrice(id)
     if FT.S.useAuctionMaster == false then return nil end
     local api = type(AuctionMaster) == "table" and type(AuctionMaster.API) == "table" and AuctionMaster.API
     if not (api and api.GetLowestPrice and api.GetDataAge) then return nil end
+    local now = GetTime and GetTime() or 0
+    local c = amMemo[id]
+    if c and c.fn == api.GetLowestPrice and now - c.at < AM_MEMO then return c.p, c.t, c.q end
+    local p, t, q = AmAsk(api, id)
+    amMemo[id] = { fn = api.GetLowestPrice, at = now, p = p, t = t, q = q }
+    return p, t, q
+end
+AmAsk = function(api, id)
     local okP, p = pcall(api.GetLowestPrice, id)
     local okA, age = pcall(api.GetDataAge, id)
     if not (okP and okA and type(p) == "number" and p > 0 and type(age) == "number" and age >= 0) then return nil end

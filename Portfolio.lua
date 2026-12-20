@@ -1129,7 +1129,7 @@ function Ses.Stop()
         s.secs = Ses.Elapsed(s)
         -- (a trading one: kept when a trade brought gold)
         if (s.trading and (s.trade or 0) <= 0)
-            or (not s.trading and (s.secs < AUTO_MIN_SECS or (s.loots or 0) < AUTO_MIN_LOOTS)) then
+            or (not s.trading and not (s.opened and next(s.opened)) and (s.secs < AUTO_MIN_SECS or (s.loots or 0) < AUTO_MIN_LOOTS)) then
             FT.db.session = nil
             FT.Fire("FT_SESSION_CHANGED")
             return
@@ -1352,8 +1352,8 @@ FT.Ticker(30, function() if FT.db then pcall(Ses.AutoTick) end end)
 --   and the box you opened comes off the session's list (it was counted at what it holds). Opening them in town
 --   counts too: into the run they came from when it ended in the last 3 hours (it's back on screen while you open
 --   them), else into a session of its own.
---   A dungeon: each time you come back into it after leaving (a reset, a corpse run), the run before is closed -
---   time and gold a run.
+--   A dungeon: each time you come back into it after leaving alive (a reset; not a corpse run), the run before is
+--   closed - time and gold a run.
 ---------------------------------------------------------------------------
 local PICK_POCKET = { [921] = true }
 local pocketAt, pendingPocket = 0, false
@@ -1412,6 +1412,7 @@ function Ses.ForBoxes()
         if boxes then
             table.remove(FT.db.sessions, 1)
             last.stop, last.worth, last.paused, last.idle, last.pausedAt = nil, nil, nil, nil, nil
+            if type(last.name) == "string" and last.name:find(", %d+ min$") then last.name = nil end -- (named again when it ends)
             last.since, last.lastAt, last.opening = time(), time(), true
             FT.db.session = last
             FT.Fire("FT_SESSION_CHANGED")
@@ -1425,10 +1426,41 @@ function Ses.ForBoxes()
     return s
 end
 
+-- the bag item a loot window comes from (its GUID: the loot's source), nil when the game can't say; held: whether any
+-- box is in your bags at all (the check when it can't)
+local function SourceItem(guid)
+    if not (C_Container and C_Container.GetContainerNumSlots and C_Item and C_Item.GetItemGUID and ItemLocation) then return nil end
+    for bag = 0, 4 do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            local okLoc, loc = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
+            local okG, g = false, nil
+            if okLoc and loc then okG, g = pcall(C_Item.GetItemGUID, loc) end
+            if okG and g == guid then
+                local info = C_Container.GetContainerItemInfo(bag, slot)
+                return info and info.itemID or nil
+            end
+        end
+    end
+    return nil
+end
+Ses.SourceItem = SourceItem
 FT.On("LOOT_OPENED", function()
-    local guid = GetLootSourceInfo and select(1, GetLootSourceInfo(1))
-    if type(guid) ~= "string" or not guid:find("^Item%-") then return end
-    boxOpen, boxCounts = true, BoxCounts()
+    local ok, guid = false, nil
+    if GetLootSourceInfo then ok, guid = pcall(GetLootSourceInfo, 1) end
+    -- (Update 156's lesson: in a dungeon the game may hand a hidden value - it can't be read, so it's no box)
+    if not ok or (issecretvalue and issecretvalue(guid)) or type(guid) ~= "string" or not guid:find("^Item%-") then return end
+    -- a box only (a clam, a bag of goods, a reward satchel isn't one): by the item itself when the game says which,
+    -- else by whether you hold a box at all
+    local id = SourceItem(guid)
+    local counts = BoxCounts()
+    if id then
+        if not Ses.IsBox(id) then return end
+    else
+        local held = 0
+        for _, n in pairs(counts) do held = held + n end
+        if held == 0 then return end
+    end
+    boxOpen, boxCounts = true, counts
     local s = Ses.ForBoxes()
     if s then
         s.opening, s.openingAt = true, time()
@@ -1468,7 +1500,7 @@ FT.On("PLAYER_ENTERING_WORLD", function()
     local s = FT.db and FT.db.session
     if not (s and IsInInstance) then return end
     local inside, kind = IsInInstance()
-    if s.auto and inside and s.zone ~= Zone() and not s.runZone then return AutoEnd("instance") end
+    if s.auto and inside and Zone() ~= (s.runZone or s.zone) then return AutoEnd("instance") end
     if inside and (kind == "party" or kind == "raid") then
         s.runZone = s.runZone or Zone()
         if Zone() == s.runZone and s.leftRun then
@@ -1478,8 +1510,8 @@ FT.On("PLAYER_ENTERING_WORLD", function()
             s.runFromSecs, s.runFromWorth, s.leftRun = math.floor(sum.secs), math.floor(sum.worth), nil
             FT.Fire("FT_SESSION_CHANGED")
         end
-    elseif s.runZone and not inside then
-        s.leftRun = true
+    elseif s.runZone and not inside and not (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
+        s.leftRun = true -- (out as a ghost: a corpse run, the same run)
     end
 end)
 

@@ -839,10 +839,123 @@ local MATS = {}
 for _, t in ipairs({ DUST, ESS, SHARD }) do for _, id in pairs(t) do MATS[id] = true end end
 MATS[NEXUS] = true
 
-local function Learned(row)
-    local db = FT.db and FT.db.deLearn
-    return db and row and db[row] or nil
+-- (Update 160, Jay: "fit that idea into 160" - Wowhead's tables can't be read from here) every Wolf shares what its
+-- disenchants gave, by row, over the Wolf channel (Sources/Net.lua, "D"), so the odds are learned from everyone's: kept
+-- per sender (their latest numbers replace their last, never added twice), FT.db.deShared = { [who] = { t, rows =
+-- { [row] = { n, m } } } }. One sender counts for SHARED_CAP disenchants a row at most (more scaled down), so no one
+-- Wolf can bend the odds; senders not heard from in SHARED_KEEP days drop out.
+local SHARED_CAP, SHARED_KEEP, SHARED_SENDERS = 300, 60, 400
+local MAX_Q = 6 -- the most of one material a disenchant gives (Large Brilliant Shards: 1; dust: up to 5)
+local function ValidRow(row)
+    return type(row) == "string" and (row:match("^g%d%d?[wa]$") or row:match("^b%d$") or row:match("^e[12]$")) ~= nil
 end
+E.ValidRow = ValidRow
+-- (merged once a row, until new results or prices come in: every item of a row asks)
+local learnedMemo, sharedStamp = {}, 0
+FT.On("FT_PRICES_CHANGED", function() wipe(learnedMemo) end)
+local Merge
+local function Learned(row)
+    if not row then return nil end
+    local own = FT.db and FT.db.deLearn
+    local mine = own and own[row]
+    local c = learnedMemo[row]
+    -- (still good while your numbers for the row and what's been heard are the same)
+    if not (c and c.ownT == own and c.ownN == (mine and mine.n) and c.shT == (FT.db and FT.db.deShared) and c.stamp == sharedStamp) then
+        c = { v = Merge(row) or false, ownT = own, ownN = mine and mine.n, shT = FT.db and FT.db.deShared, stamp = sharedStamp }
+        learnedMemo[row] = c
+    end
+    return c.v or nil
+end
+Merge = function(row)
+    local own = FT.db and FT.db.deLearn and FT.db.deLearn[row]
+    local shared = FT.db and FT.db.deShared
+    if not shared then return own end
+    local n, m, others, senders = own and own.n or 0, {}, 0, 0
+    if own then for id, x in pairs(own.m) do m[id] = { h = x.h, q = x.q } end end
+    for _, who in pairs(shared) do
+        local r = type(who) == "table" and who.rows and who.rows[row]
+        if r and (r.n or 0) > 0 then
+            local k = math.min(1, SHARED_CAP / r.n)
+            n, others, senders = n + r.n * k, others + r.n * k, senders + 1
+            for id, x in pairs(r.m or {}) do
+                local t = m[id] or { h = 0, q = 0 }
+                t.h, t.q = t.h + x.h * k, t.q + x.q * k
+                m[id] = t
+            end
+        end
+    end
+    if n <= 0 then return own end
+    return { n = n, m = m, own = own and own.n or 0, others = others, senders = senders }
+end
+-- how many disenchants back a row's odds: yours, other Wolfs', and how many Wolfs
+function E.Backing(itemID)
+    local _, _, row = TableOutcome(itemID)
+    local l = Learned(row)
+    if not l then return 0, 0, 0 end
+    return l.own or l.n or 0, l.others or 0, l.senders or 0
+end
+
+-- one Wolf's numbers for a row, heard on the channel: checked, then kept as that Wolf's latest. true: kept
+function E.Heard(who, row, n, mats)
+    if not (FT.db and type(who) == "string" and who ~= "" and ValidRow(row)) then return false end
+    n = tonumber(n)
+    if not n or n < 1 or n > 100000 or n ~= math.floor(n) or type(mats) ~= "string" then return false end
+    local m, any = {}, false
+    for id, h, q in mats:gmatch("(%d+):(%d+):(%d+)") do
+        id, h, q = tonumber(id), tonumber(h), tonumber(q)
+        -- a disenchanting material, no more often than it was disenchanted, a sane amount each time
+        if not (MATS[id] and h >= 1 and h <= n and q >= h and q <= h * MAX_Q) then return false end
+        m[id] = { h = h, q = q }
+        any = true
+    end
+    if not any then return false end
+    local db = FT.db.deShared or {}
+    FT.db.deShared = db
+    local entry = db[who]
+    if not entry then
+        local count, oldest, oldKey = 0, math.huge, nil
+        for k, e in pairs(db) do
+            count = count + 1
+            if (e.t or 0) < oldest then oldest, oldKey = e.t or 0, k end
+        end
+        if count >= SHARED_SENDERS and oldKey then db[oldKey] = nil end
+        entry = { rows = {} }
+        db[who] = entry
+    end
+    entry.t = time()
+    entry.rows[row] = { n = n, m = m }
+    sharedStamp = sharedStamp + 1
+    FT.Debounce("deHeard", 5, function() FT.Fire("FT_PRICES_CHANGED") end)
+    return true
+end
+-- senders not heard from in two months: out
+function E.ForgetOld(now)
+    local db = FT.db and FT.db.deShared
+    if not db then return end
+    now = now or time()
+    for k, e in pairs(db) do if (e.t or 0) < now - SHARED_KEEP * 86400 then db[k] = nil end end
+    sharedStamp = sharedStamp + 1
+end
+-- your rows to send: the ones changed since you last sent them (all = every one), as { row, n, "id:h:q,..." }
+function E.ToSend(all)
+    local own = FT.db and FT.db.deLearn
+    if not own then return {} end
+    FT.db.deSent = FT.db.deSent or {}
+    local out = {}
+    for row, l in pairs(own) do
+        if ValidRow(row) and (l.n or 0) > 0 and (all or FT.db.deSent[row] ~= l.n) then
+            local parts = {}
+            for id, x in pairs(l.m or {}) do
+                if MATS[id] and x.h > 0 then parts[#parts + 1] = id .. ":" .. x.h .. ":" .. x.q end
+            end
+            table.sort(parts)
+            if #parts > 0 then out[#out + 1] = { row, l.n, table.concat(parts, ",") } end
+        end
+    end
+    table.sort(out, function(a, b) return a[1] < b[1] end)
+    return out
+end
+function E.Sent(row, n) FT.db.deSent = FT.db.deSent or {}; FT.db.deSent[row] = n end
 
 function E.Outcome(itemID)
     local out, skill, row = TableOutcome(itemID)
@@ -862,7 +975,7 @@ function E.Outcome(itemID)
     return blended, skill, row, l.n
 end
 
--- how many of your own disenchants back an item's odds (0: the table alone)
+-- how many disenchants back an item's odds, yours and other Wolfs' (0: the table alone)
 function E.LearnedCount(itemID)
     local _, _, _, n = E.Outcome(itemID)
     return n or 0

@@ -1223,6 +1223,12 @@ step("session pockets and boxes", function()
     FT.Session.Stop()
     assert(#told == n + 1, "and its line again when done")
     IsResting = keep.rest
+    -- (a clam or a bag of goods opened isn't a box: nothing starts, nothing counts as a box's)
+    local keepSrc = FT.Session.SourceItem
+    held = 0
+    mock.fire("LOOT_OPENED")
+    assert(FT.Session.Current() == nil, "no box held: a container opened in town starts nothing")
+    held = 2
     -- 4. a dungeon's runs
     IsInInstance = function() return true, "party" end
     GetRealZoneText = function() return "Scholomance" end
@@ -1240,12 +1246,42 @@ step("session pockets and boxes", function()
     sum = FT.Session.Summary()
     assert(sum.runs == 1 and sum.runWorth == 30000, "back in: one run, 3g: " .. tostring(sum.runs) .. " " .. tostring(sum.runWorth))
     assert(FT.HudKindLine(sum):find("1 run", 1, true), "the panel says so")
+    -- a death: out as a ghost and back in is the same run
+    local keepDead = UnitIsDeadOrGhost
+    UnitIsDeadOrGhost = function() return true end
+    IsInInstance = function() return false end
+    GetRealZoneText = function() return "Western Plaguelands" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    UnitIsDeadOrGhost = keepDead
+    IsInInstance = function() return true, "party" end
+    GetRealZoneText = function() return "Scholomance" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    assert(FT.Session.Summary().runs == 1, "a corpse run: still the same run")
     -- 5. gear: the vendor's price unless the auction house was seen selling it
     FT.GetItemInfoInstant = function(id) if id == 99999902 then return id, nil, nil, nil, nil, 4, 1 end return keep.instant(id) end
     FT.VendorSell = function(id) if id == 99999902 then return 4300 end return keep.vsell(id) end
     local v, via = FT.Session.UnitValue(99999902)
     assert(v == 4300 and via == "vendor", "gear with no sale seen: the vendor's price " .. tostring(v) .. " " .. tostring(via))
     FT.Session.Stop()
+    -- a farming session in one dungeon ends when you go into another
+    FT.Session.Start(true)
+    assert(FT.Session.Current().runZone == "Scholomance", "a farming session in Scholomance")
+    GetRealZoneText = function() return "Stratholme" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    assert(FT.Session.Current() == nil, "into Stratholme: it's over")
+    IsInInstance, GetRealZoneText = keep.inst, keep.zone
+    -- a short session of opening boxes is kept (under 5 minutes, but boxes opened)
+    FT.db.session = nil
+    held = 2
+    mock.fire("LOOT_OPENED")
+    local o = FT.Session.Current()
+    assert(o and o.opening, "boxes opened, no run to go back to: a session of its own")
+    mock.fire("CHAT_MSG_MONEY", "You loot 30 Silver")
+    held = 1
+    mock.fire("LOOT_CLOSED")
+    mock.run(2, 0.2)
+    FT.Session.Stop()
+    assert(FT.Session.List()[1] == o, "kept, though short: it opened boxes")
     -- 6. the line can be switched off
     FT.S.sessionChat = false
     FT.Session.Start(); mock.run(30); mock.fire("CHAT_MSG_MONEY", "You loot 1 Gold")
@@ -4947,6 +4983,56 @@ step("disenchant odds learned", function()
   assert(E.LearnedCount(id) == 21, "a disenchant watched: " .. E.LearnedCount(id))
   C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, FT.Name = realSlots, realInfo, realName
   FT.db.deLearn = was
+  -- (Update 160) every Wolf's results, shared on the channel: checked, kept as each sender's latest, one sender
+  -- worth 300 at most, blended in like your own
+  local _, _, row = E.Outcome(id)
+  local keepShared, keepLearn, keepSent = FT.db.deShared, FT.db.deLearn, FT.db.deSent
+  local ok, err = pcall(function()
+    FT.db.deShared, FT.db.deLearn, FT.db.deSent = nil, nil, nil
+    local m1 = first[1]
+    assert(E.Heard("Ann", row, "40", m1 .. ":40:" .. (got * 40)), "Ann's 40 kept")
+    local mine, others, senders = E.Backing(id)
+    assert(mine == 0 and others == 40 and senders == 1, "40 from one other Wolf")
+    local blended = E.Outcome(id)
+    assert(math.abs(blended[1][2] - (first[2] * 20 + 40) / 60) < 1e-6, "blended like your own")
+    assert(E.Heard("Ann", row, "50", m1 .. ":50:" .. (got * 50)), "Ann again")
+    _, others = E.Backing(id)
+    assert(others == 50, "her latest replaces her last, never added: " .. others)
+    assert(E.Heard("Bob", row, "5000", m1 .. ":5000:" .. (got * 5000)), "Bob's 5000")
+    _, others, senders = E.Backing(id)
+    assert(others == 350 and senders == 2, "one Wolf counts 300 at most: " .. others)
+    -- nonsense: refused
+    assert(not E.Heard("Cat", row, "10", "2589:5:5"), "not a disenchanting material")
+    assert(not E.Heard("Cat", row, "10", m1 .. ":11:11"), "more often than it was disenchanted")
+    assert(not E.Heard("Cat", row, "10", m1 .. ":10:90"), "9 of a material a time")
+    assert(not E.Heard("Cat", "zz9", "10", m1 .. ":10:10"), "no such row")
+    assert(not E.Heard("Cat", row, "-3", m1 .. ":1:1"), "a count below one")
+    _, _, senders = E.Backing(id)
+    assert(senders == 2, "none of it kept")
+    -- yours go out: all once a session, then only the rows that changed
+    FT.db.deLearn = { [row] = { n = 12, m = { [m1] = { h = 12, q = 24 } } } }
+    local sent = {}
+    local realSend = C_ChatInfo.SendAddonMessage
+    local list = E.ToSend(true)
+    assert(#list == 1 and list[1][1] == row and list[1][2] == 12 and list[1][3] == m1 .. ":12:24", "your row to send")
+    local n1 = FT.Net.SayDisenchants()
+    local n2 = FT.Net.SayDisenchants()
+    assert(n1 == 1 and n2 == 0, "sent once, then only when it changes: " .. n1 .. " " .. n2)
+    FT.db.deLearn[row].n = 13
+    assert(FT.Net.SayDisenchants() == 1, "changed: sent again")
+    -- what another Wolf sent comes in through the channel's handler
+    FT.Net.OnDisenchant("Dan-Realm", row, "7", m1 .. ":7:14")
+    _, others, senders = E.Backing(id)
+    assert(senders == 3, "heard on the channel")
+    -- two months quiet: out
+    FT.db.deShared.Ann.t = time() - 61 * 86400
+    E.ForgetOld()
+    _, _, senders = E.Backing(id)
+    assert(senders == 2, "Ann quiet two months: out")
+    C_ChatInfo.SendAddonMessage = realSend
+  end)
+  FT.db.deShared, FT.db.deLearn, FT.db.deSent = keepShared, keepLearn, keepSent
+  assert(ok, err)
 end)
 
 
