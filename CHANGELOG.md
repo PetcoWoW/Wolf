@@ -1,5 +1,30 @@
 # Wolf
 
+## Update 161 - Holdings you can trust: Forever's real bags and bank, mail that expires, Bagnon fills the gaps
+
+- **Your bags and bank, read the way Forever lays them out** (Jay: "it's showing 2 Arcanite Bars I don't have"). Wolf
+  read Classic's bag numbers: Forever's fifth bag counted as bank - frozen at your last bank visit, so what you sold or
+  used from it kept counting - your keyring counted as bank, and bank tabs past the fifth were never read. Now your
+  five bags are bags, the bank is read tab by tab, and the keyring is left out. The same fix reaches Sell (items in
+  your fifth bag show to sell) and Reputation's "in your bank".
+- **Your bank checks itself.** At log-in Wolf compares the bank it read with the game's own live count; once three or
+  more items agree, the live count wins - anything that left your bank drops out without a bank visit.
+- **Mail that expires stops counting** the day its letter would be gone; items on a cash-on-delivery letter aren't
+  yours until you pay; past the 50 letters the mailbox shows, the hover says how many it didn't. Mail sent to an alt
+  that hasn't arrived in 30 days stops counting as "on its way".
+- **Your alts' auctions count** in what you own (each at that character's last visit to the auction house).
+- **Bagnon fills the gaps:** a character Wolf has never seen, a place Wolf hasn't read yet, an alt's bank Wolf read
+  the old way. Wolf's own readings always come first; only items the auction house trades count from it, marked "from
+  Bagnon". Settings > Sources to turn it off.
+- **Every holding's hover says where it is first, and how old each reading is** ("Jayfarm · mail 2 · read 9 days
+  ago"); counts that only come from week-old readings show dimmer. Right-click: **Not there any more** clears a wrong
+  reading. Click a character in By character: **Forget this character** (until it logs in again).
+- **Hover the total for "If you sold it all this week":** of each item no more than the whole server buys in 7 days,
+  the rest at what a vendor pays - and the item that makes most of the gap ("2,400 Plaguebloom is 13 days of sales").
+- **Market's Web** shows for every item again (it came up empty for some, like Nexus Crystal), and its boxes stay clear
+  of the item in the middle.
+- A market check that could stop on a sales rate without its hours is fixed.
+
 ## Update 160 - A cleaner session tracker, pickpocket and dungeon runs, farm finds nobody names, smarter prices
 
 - **The session tracker, redone** (Jay's pick: S1 open, S2's strip folded, T2's sizes). Three sizes - Strip (one line:
