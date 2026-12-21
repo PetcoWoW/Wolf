@@ -590,6 +590,7 @@ end
 -- once an hour: the rebuild goes through every recipe (some 30 MB made and thrown away), and what crafts pay moves
 -- slowly. Your own scan, a /reload and new hourly prices read from the file rebuild it as before
 local PEER_REBUILD = 3600
+local profitStale = false -- (Update 164) new prices waited at the auction house: rebuilt when you leave
 FT.On("FT_SCAN_DONE", function(mode)
     if mode == "mine" then return end
     if mode == "peer" and profitList and profitAt and time() - profitAt < PEER_REBUILD then return end
@@ -597,8 +598,14 @@ FT.On("FT_SCAN_DONE", function(mode)
 end)
 FT.On("FT_PRICES_CHANGED", function(source)
     if source == "live" then return end
-    if source == "peer" and profitList and profitAt and time() - profitAt < PEER_REBUILD then return end
+    -- (Update 164) disenchant odds heard or learned ("de") move what crafts pay as slowly as another Wolf's prices
+    if (source == "peer" or source == "de") and profitList and profitAt and time() - profitAt < PEER_REBUILD then return end
+    -- (Update 164) your searches and the sniper's at the auction house: at most every FT.AH_CALM seconds there
+    if source == "search" and profitList and FT.HoldAtAH(profitAt) then profitStale = true return end
     profitList = nil
+end)
+FT.On("AUCTION_HOUSE_CLOSED", function()
+    if profitStale then profitStale, profitList = false, nil end
 end)
 -- (Update 112) a recipe learned (or forgotten) changes what you can make: worked out again, not at the next prices
 FT.On("FT_RECIPES_CHANGED", function() profitList = nil end)
@@ -925,7 +932,7 @@ function E.Heard(who, row, n, mats)
     entry.t = time()
     entry.rows[row] = { n = n, m = m }
     sharedStamp = sharedStamp + 1
-    FT.Debounce("deHeard", 5, function() FT.Fire("FT_PRICES_CHANGED") end)
+    FT.Debounce("deHeard", 5, function() FT.Fire("FT_PRICES_CHANGED", "de") end)
     return true
 end
 -- senders not heard from in two months: out
@@ -994,7 +1001,8 @@ function E.Learn(itemID, got)
         l.m[id] = m
     end
     FT.db.deLearn[row] = l
-    FT.Fire("FT_PRICES_CHANGED") -- (the values are worked out again)
+    -- (the values are worked out again; Update 164: one say for a run of disenchants, as "de")
+    FT.Debounce("deLearned", 3, function() FT.Fire("FT_PRICES_CHANGED", "de") end)
 end
 
 -- Watching: Disenchant names its target as it's sent (the item's name: the one in your bags by that name), and what

@@ -37,16 +37,34 @@ end
 
 local function Modern() return AH ~= nil and AH.SendSearchQuery ~= nil and AH.SendBrowseQuery ~= nil end
 S.Supported = Modern
-local function CanAsk() return not AH.IsThrottledMessageSystemReady or AH.IsThrottledMessageSystemReady() end
+-- (Update 164, from GoldCap's notes on Forever) the game's "ready for a request" flag can stay false for minutes while
+-- the auction house answers everyone (the game's own window never asks it): honoured STUCK seconds, then one request
+-- of ours goes anyway, and the clock starts again from it. A true flag, or any answer, clears it.
+S.STUCK = 5
+local notReadySince
+local function CanAsk()
+    if not AH.IsThrottledMessageSystemReady then return true end
+    if AH.IsThrottledMessageSystemReady() then notReadySince = nil return true end
+    local now = GetTime()
+    notReadySince = notReadySince or now
+    return now - notReadySince >= S.STUCK
+end
 S.CanAsk = CanAsk
+-- (Update 164) how the server treated requests this visit (/wolf perf): sent, queued, dropped, forced past a stuck
+-- flag, and the sniper's answer times
+S.stats = { sent = 0, queued = 0, dropped = 0, forced = 0, answers = 0, answerMs = 0 }
+FT.On("AUCTION_HOUSE_SHOW", function() S.stats = { sent = 0, queued = 0, dropped = 0, forced = 0, answers = 0, answerMs = 0 } end)
+function S.NoteAnswer(sentAt)
+    if not sentAt then return end
+    local st = S.stats
+    st.answers, st.answerMs = st.answers + 1, st.answerMs + (GetTime() - sentAt) * 1000
+end
 
 -- (Update 129) The server's search budget: "Search queries are restricted to 100 calls per minute"
 -- (warcraft.wiki.gg, C_AuctionHouse.SendSearchQuery; AHSentinel measured the same on Forever). Past it the server
 -- drops searches - so every search counts (yours, other add-ons', Wolf's), Wolf keeps under BUDGET in any minute,
 -- and the last SNIPE_RESERVE of them only the sniper may use.
 S.BUDGET, S.BUDGET_WINDOW, S.SNIPE_RESERVE = 90, 60, 15
-S.SEARCH_KINDS = { SendBrowseQuery = true, SendSearchQuery = true, SendSellSearchQuery = true,
-    SearchForFavorites = true, SearchForItemKeys = true }
 local spent, spentHead, spentTail = {}, 1, 0 -- times of the searches, oldest at spentHead, newest at spentTail
 local function Prune()
     local cut = GetTime() - S.BUDGET_WINDOW
@@ -76,6 +94,11 @@ local function Cheapest()
 end
 -- a request of ours to the auction house (S.sending tells the hooks below it's not you)
 local function Ask(fn, ...)
+    -- (Update 164) sent past a stuck "ready" flag: counted, and the next waits STUCK seconds again
+    if AH.IsThrottledMessageSystemReady and not AH.IsThrottledMessageSystemReady() then
+        notReadySince = GetTime()
+        S.stats.forced = S.stats.forced + 1
+    end
     S.sending = true
     local ok = pcall(fn, ...)
     S.sending = false
@@ -1062,19 +1085,21 @@ function S.SnipeBusy() return not SnipeFree() end
 local function TakeSweep(added)
     if not sweep.waiting then return false end
     local rows = added or (AH.GetBrowseResults and AH.GetBrowseResults()) or {}
-    if not added then sweep.waiting = false end
+    if not added then sweep.waiting = false; S.NoteAnswer(sweep.sentAt) end
     -- each item's cheapest goes into Wolf's prices too, as a search of yours would
     local sum, now = S.NewSummary(), time()
     S.AddBrowse(sum, rows)
     for id, e in pairs(sum.items) do FT.Hist.Observe(id, e.p, e.q, nil, now, "search") end
     -- (Update 132) a group's sweep is for the prices only: the sniper's area doesn't hear it
-    if sweep.kind ~= "group" and FT.Snipe and FT.Snipe.OnSweep then FT.Snipe.OnSweep(rows) end
+    -- (Update 164) the sniper's check of your recent items (a group's sweep is for the prices only)
+    if sweep.kind ~= "group" and FT.Snipe and FT.Snipe.OnSweep then FT.Snipe.OnSweep(rows, sweep.kind) end
     return true
 end
 local function ToSnipe(id, item, n, whole, stackable)
     if not (snipe.waiting and snipe.id == id) then return false end
     snipe.isStack = stackable
     snipe.waiting = false
+    S.NoteAnswer(snipe.sentAt)
     if n > 0 then
         SaveItem(id, item, n, whole, "live")
         FT.Market.Touch(id)
@@ -1194,14 +1219,25 @@ local ROUTES = {
         end
     end,
     AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED = function() -- the server is busy: live slows down for two minutes
+        S.stats.dropped = S.stats.dropped + 1
         live.slowUntil = GetTime() + 120
         live.waiting = false
+        -- (Update 164) the sniper's search goes again shortly (FT.Snipe.Dropped: slower only if drops keep coming)
+        local was = snipe.waiting and snipe.id
         snipe.waiting, sweep.waiting = false, false
-        if FT.Snipe and FT.Snipe.Dropped then FT.Snipe.Dropped() end
+        if FT.Snipe and FT.Snipe.Dropped then FT.Snipe.Dropped(was) end
+    end,
+    -- (Update 164) the game's queue took a request to send when the slot frees; and the slot is free again
+    AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED = function() S.stats.queued = S.stats.queued + 1 end,
+    AUCTION_HOUSE_THROTTLED_SYSTEM_READY = function()
+        notReadySince = nil
+        if FT.Snipe and FT.Snipe.Ready then FT.Snipe.Ready() end
     end,
 }
 events:SetScript("OnEvent", function(_, event, ...)
     local route = ROUTES[event]
+    -- (Update 164) the auction house answered someone: it isn't stuck
+    if route and not event:find("^AUCTION_HOUSE_THROTTLED") then notReadySince = nil end
     if route then route(...) end
 end)
 
@@ -1242,7 +1278,10 @@ end
 -- a request to the auction house that isn't ours
 local REPLACES_BROWSE = { SendBrowseQuery = true, ReplicateItems = true }
 local function NotOurs(name, ...)
-    if S.SEARCH_KINDS[name] then S.NoteSearch() end -- (Update 129: every search counts, whoever sent it)
+    -- (Update 129: every search counts, whoever sent it; Update 164, from GoldMatters: every request does - buys,
+    -- posts, cancels and more-results pages share the server's minute with the searches)
+    S.NoteSearch()
+    S.stats.sent = S.stats.sent + 1
     if S.sending then
         -- ours: a scan's searches, or any browse of ours, replace what the game's window shows
         if S.mode or BROWSE_KINDS[name] or name == "SendSearchQuery" then S.dirty = true end
@@ -1274,6 +1313,9 @@ local WATCHED = {
     "RequestMoreItemSearchResults", "PostItem", "PostCommodity", "StartCommoditiesPurchase", "PlaceBid",
     "CancelAuction",
 }
+-- (Update 164) requests that only count towards the minute (not "yours" to step aside for)
+local COUNTED = { "ConfirmCommoditiesPurchase", "QueryOwnedAuctions", "QueryBids", "RefreshCommoditySearchResults",
+    "RefreshItemSearchResults" }
 local hooked = false
 local function Hook()
     if hooked then return end
@@ -1282,6 +1324,11 @@ local function Hook()
     for _, name in ipairs(WATCHED) do
         if type(AH[name]) == "function" then
             hooksecurefunc(AH, name, function(...) NotOurs(name, ...) end)
+        end
+    end
+    for _, name in ipairs(COUNTED) do
+        if type(AH[name]) == "function" then
+            hooksecurefunc(AH, name, function() S.NoteSearch(); S.stats.sent = S.stats.sent + 1 end)
         end
     end
 end

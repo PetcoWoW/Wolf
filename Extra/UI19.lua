@@ -401,7 +401,7 @@ end
 -- the newest price anyone saw (yours, a Wolf's, the feed's)
 local seenAt = 0
 FT.On("FT_SCAN_DONE", function() seenAt = time() end)
-FT.On("FT_PRICES_CHANGED", function(source) if source and source ~= "feed" and source ~= "clear" then seenAt = time() end end)
+FT.On("FT_PRICES_CHANGED", function(source) if source and source ~= "feed" and source ~= "clear" and source ~= "de" then seenAt = time() end end)
 FT.On("FT_PEER_PRICES", function() seenAt = time() end)
 local function Fresh()
     local t = seenAt

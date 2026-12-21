@@ -6,6 +6,13 @@
 -- you search, buy or post yourself). A listing at or under the most to pay is a hit: it goes to the top of the Snipe
 -- tab and one press of Buy (or the Next key) buys it. The game wants a key press or a click for every purchase: no
 -- addon buys on its own.
+-- (Update 164, Jay picked S3: "an incredibly simple terminal with a fuzzy search bar... scan per item") one item at a
+-- time, as fast as the server takes searches, and your last few items a click away (each keeps its price); while the
+-- one item is sniped, about one search in RECENT_EVERY asks the cheapest price of the others in one go, so a recent item
+-- that drops under its price shows on its chip. The area watch (Update 129) is gone: a hundred-item search takes over
+-- eight seconds to answer on Forever (GoldCap's measure), and the terminal does one thing. Pacing from the snipers that
+-- work on Forever (GoldMatters, GoldCap, DumbListings, Profiteer): a search the server dropped goes again shortly, and
+-- only drops that keep coming slow it down; after a buy the item waits BOUGHT_WAIT before its next search.
 local _, FT = ...
 local L = FT.L
 
@@ -16,8 +23,13 @@ SN.GAP = 0.25          -- seconds between searches while the minute's budget has
 -- (Update 129) the server takes 100 searches a minute (FT.Scanner.BUDGET keeps Wolf at 90): once a third of the minute's
 -- budget is used, searches go one per STEADY seconds - spread out, every one counts, none dropped
 SN.STEADY = 60 / 90
-SN.SLOW_GAP = 3        -- after the server dropped one: this slow, for SLOW_FOR
+SN.SLOW_GAP = 3        -- drops that keep coming (DROPS within DROP_WINDOW seconds): this slow, for SLOW_FOR
 SN.SLOW_FOR = 60
+SN.DROPS, SN.DROP_WINDOW = 3, 30
+SN.RESEND = 0.5        -- (Update 164) a dropped search goes again this soon (DumbListings, Profiteer)
+SN.BOUGHT_WAIT = 1.5   -- (Update 164, GoldMatters) after a buy: the server errors on a search of it any sooner
+SN.RECENT = 4          -- (Update 164) the items a click away
+SN.RECENT_EVERY = 10   -- one search in this many checks the recent items' cheapest instead
 SN.YIELD = 4           -- seconds after your own search, buy or post before the next of ours
 SN.HOLD = 3            -- (Update 129, from AHSentinel) after a new hit: no search for this long, the server's for your Buy
 SN.HOLD_AGAIN = 1.5    -- the same hit found again: this long
@@ -68,6 +80,8 @@ function SN.Add(id, max)
     if not list[id] and SN.Count() >= SN.MAX_ITEMS then return false end
     max = tonumber(max) or (list[id] and list[id].max) or SN.Suggest(id) or 0
     list[id] = { max = math.max(0, math.floor(max)), t = (list[id] and list[id].t) or time() }
+    -- (Update 164) the price you set is the one kept for it
+    for _, r in ipairs(SN.Recent()) do if r.id == id then r.max = list[id].max end end
     SN.hits[id] = nil
     FT.Fire("FT_SNIPE_CHANGED")
     return true
@@ -79,12 +93,31 @@ function SN.Target()
     return ids[1], ids[1] and SN.List()[ids[1]]
 end
 function SN.Snipe(id, max)
-    if SN.area then SN.OneItem() end
     for x in pairs(SN.List()) do if x ~= id then SN.Remove(x) end end
     if not SN.Add(id, max) then return false end
+    SN.Remember(id, SN.List()[id].max)
     if not SN.Running() then SN.Start() end
     return true
 end
+
+-- (Update 164) your recent items, newest first: { { id, max } } (account-wide); picking one again keeps its price
+function SN.Recent()
+    if not FT.db then return {} end
+    FT.db.snipeRecent = type(FT.db.snipeRecent) == "table" and FT.db.snipeRecent or {}
+    return FT.db.snipeRecent
+end
+function SN.Remember(id, max)
+    local list = SN.Recent()
+    for i = #list, 1, -1 do if list[i].id == id then table.remove(list, i) end end
+    table.insert(list, 1, { id = id, max = max })
+    for i = #list, SN.RECENT + 1, -1 do list[i] = nil end
+end
+function SN.RecentMax(id)
+    for _, x in ipairs(SN.Recent()) do if x.id == id then return x.max end end
+    return nil
+end
+-- what the last check of a recent item saw: { low (its cheapest), under (at or under its price), t }
+SN.recentSeen = {}
 function SN.Remove(id)
     SN.List()[id] = nil
     SN.hits[id] = nil
@@ -95,18 +128,12 @@ end
 
 -- what a search found: { [id] = { price (cheapest at or under the most), qty (how many at or under), max, t } }
 SN.hits, SN.seen, SN.rows = {}, {}, {} -- seen: { [id] = { low (cheapest listed), n (listings), t } }; rows: listings
--- the most to pay for an item the sniper searches: the one item's (yours), else the area's (Wolf's)
-function SN.MaxFor(id)
-    local x = SN.List()[id]
-    if x then return x end
-    local m = SN.area and SN.areaMax[id]
-    return m and { max = m } or nil
-end
+-- the most to pay for the item the sniper searches (yours)
+function SN.MaxFor(id) return SN.List()[id] end
 function SN.OnResult(id, rows, n)
     local x = SN.MaxFor(id)
     SN.rounds = (SN.rounds or 0) + 1
     SN.Answered()
-    if SN.area then SN.dips[id] = nil end -- (its listings are in: the dip is checked)
     if not x then return end
     local low, under, qty = nil, nil, 0
     for _, r in ipairs(rows or {}) do
@@ -119,7 +146,8 @@ function SN.OnResult(id, rows, n)
     SN.seen[id] = { low = low, n = n or #(rows or {}), t = GetTime() }
     -- every listing, cheapest first (the tab shows them)
     local sorted = {}
-    for _, r in ipairs(rows or {}) do if r.p then sorted[#sorted + 1] = { p = r.p, q = r.q or 1 } end end
+    -- (Update 164: with its sellers, for the table's Seller column)
+    for _, r in ipairs(rows or {}) do if r.p then sorted[#sorted + 1] = { p = r.p, q = r.q or 1, o = r.o } end end
     table.sort(sorted, function(a, b) return a.p < b.p end)
     SN.rows[id] = sorted
     local was = SN.hits[id]
@@ -141,119 +169,30 @@ end
 function SN.Bought(id)
     if SN.hits[id] then SN.hits[id] = nil; FT.Fire("FT_SNIPE_HITS") end
     SN.nextId = id
+    -- (Update 164, GoldMatters' trace) right after a purchase the server answers a search of it with an error
+    SN.holdUntil = math.max(SN.holdUntil or 0, GetTime() + SN.BOUGHT_WAIT)
 end
 
----------------------------------------------------------------------------
--- (Update 129) An area: Wolf watches a whole kind of item at once (Jay: "scan parts of the market... once I spot an
--- active item, switch to focused sniping"). One search asks the cheapest price of up to 100 items (the game's
--- SearchForItemKeys, the way Point Blank Sniper's keys mode does it); an item listed under Wolf's price for it is a
--- dip, and its listings are searched next (focused) - a listing at or under the price is a hit, bought with Buy.
----------------------------------------------------------------------------
-SN.AREAS = {
-    { "cloth", L["Cloth"], 7, 5 }, { "herbs", L["Herbs"], 7, 9 }, { "metal", L["Metal and stone"], 7, 7 },
-    { "leather", L["Leather"], 7, 6 }, { "enchanting", L["Enchanting"], 7, 12 }, { "elemental", L["Elemental"], 7, 10 },
-    { "cooking", L["Meat and fish"], 7, 8 }, { "consumables", L["Potions, elixirs and food"], 0 },
-    { "goods", L["All trade goods"], 7 },
-}
-SN.AREA_MAX = 300      -- the items an area watches: its busiest (300 is three searches a sweep)
-SN.PER_SEARCH = 100
-SN.areaMax, SN.dips = {}, {}
-local areaIds, sweepAt = {}, 1
-function SN.AreaOf(key)
-    for _, a in ipairs(SN.AREAS) do if a[1] == key then return a end end
-    return nil
-end
--- the price an area's item is worth buying under: its normal price on the snipers' curve - and the normal price is
--- one Wolf trusts (ProfitProphet's guard against one seller faking a market): three days of prices or more, and the
--- lower of this week's and the longer average
-function SN.AreaPrice(id)
-    local st = FT.An and FT.An.Stats(id)
-    if not (st and st.avg and (st.avgN or 0) >= 3 and not st.avgFair) then return nil end
-    local usual = math.min(st.avg, st.avgLong or st.avg)
-    if usual <= 0 then return nil end
-    return math.max(1, math.floor(usual * Share(usual))), usual
-end
--- the area's items: market rows of its kind with a price Wolf trusts, the busiest first
-function SN.AreaItems(key)
-    local a = SN.AreaOf(key)
-    local out = {}
-    if not (a and FT.Market and FT.Market.Rows) then return out end
-    local cand = {}
-    for _, r in ipairs(FT.Market.Rows() or {}) do
-        if r.cls == a[3] and (not a[4] or r.sub == a[4]) and (not FT.Tradeable or FT.Tradeable(r.id)) then
-            local max, usual = SN.AreaPrice(r.id)
-            if max then
-                local rate = FT.Sales and FT.Sales.Rate(r.id)
-                cand[#cand + 1] = { id = r.id, max = max, usual = usual, w = (rate and rate.perDay or 0) * usual }
-            end
-        end
-    end
-    table.sort(cand, function(x, y) if x.w ~= y.w then return x.w > y.w end return x.id < y.id end)
-    for i = 1, math.min(#cand, SN.AREA_MAX) do out[i] = cand[i] end
-    return out
-end
-function SN.Area(key)
-    if not key then return nil end
-    wipe(SN.areaMax); wipe(SN.dips); wipe(areaIds)
-    for x in pairs(SN.List()) do SN.Remove(x) end
-    local items = SN.AreaItems(key)
-    if #items == 0 then SN.area = nil; return false end
-    SN.area, SN.usual = key, {}
-    for i, x in ipairs(items) do areaIds[i], SN.areaMax[x.id], SN.usual[x.id] = x.id, x.max, x.usual end
-    sweepAt = 1
-    if FT.db then FT.db.snipeArea = key end
-    FT.Fire("FT_SNIPE_CHANGED")
-    if not SN.Running() then SN.Start() end
-    return true
-end
-function SN.AreaCount() return #areaIds end
--- one sweep's answer: each item's cheapest listing (browse rows: itemKey, minPrice)
-function SN.OnSweep(rows)
-    if not SN.area then return end
+-- (Update 164) the recent items' check: their cheapest, one search for all of them (the browse list's answer)
+function SN.OnSweep(rows, kind)
+    if kind ~= "recent" then return end
     SN.rounds = (SN.rounds or 0) + 1
-    SN.sweeps = (SN.sweeps or 0) + 1
     SN.Answered()
+    local target = SN.Target()
     for _, r in ipairs(rows or {}) do
         local id = r.itemKey and r.itemKey.itemID
-        local max = id and SN.areaMax[id]
+        local max = id and id ~= target and SN.RecentMax(id)
         if max and r.minPrice and r.minPrice > 0 then
-            SN.seen[id] = { low = r.minPrice, n = r.totalQuantity, t = GetTime() }
-            if r.minPrice <= max then
-                if not SN.dips[id] and not SN.hits[id] then SN.dips[id] = { low = r.minPrice, t = GetTime() } end
-            else
-                SN.dips[id] = nil
-                if SN.hits[id] then SN.hits[id] = nil; SN.rows[id] = nil; FT.Fire("FT_SNIPE_HITS") end
-            end
+            SN.recentSeen[id] = { low = r.minPrice, under = r.minPrice <= max, t = GetTime() }
         end
     end
     FT.Fire("FT_SNIPE_SEEN")
 end
--- the next dip to look at: the deepest under its price
--- (one asked and not answered in 6 seconds waits; asked twice without an answer, it's dropped till the next sweep)
-local function NextDip()
-    local best, bestCut
-    local now = GetTime()
-    for id, d in pairs(SN.dips) do
-        if (d.tries or 0) >= 2 and now - (d.asked or 0) >= 6 then
-            SN.dips[id] = nil
-        elseif not (d.asked and now - d.asked < 6) then
-            local cut = d.low / math.max(SN.areaMax[id] or 1, 1)
-            if not best or cut < bestCut then best, bestCut = id, cut end
-        end
+local function RecentKeys()
+    local keys, target = {}, SN.Target()
+    for _, x in ipairs(SN.Recent()) do
+        if x.id ~= target then keys[#keys + 1] = FT.Scanner.KeyFor and FT.Scanner.KeyFor(x.id) or { itemID = x.id } end
     end
-    return best
-end
-local function NextKeys()
-    local keys = {}
-    local n = #areaIds
-    if n == 0 then return keys end
-    if sweepAt > n then sweepAt = 1 end
-    local last = math.min(n, sweepAt + SN.PER_SEARCH - 1)
-    for i = sweepAt, last do
-        local id = areaIds[i]
-        keys[#keys + 1] = FT.Scanner.KeyFor and FT.Scanner.KeyFor(id) or { itemID = id }
-    end
-    sweepAt = last + 1
     return keys
 end
 
@@ -264,7 +203,19 @@ local ticker, turn, lastAt, slowUntil = nil, 0, 0, 0
 local unanswered, needsAt = 0, 0
 SN.holdUntil = 0
 function SN.Running() return ticker ~= nil end
-function SN.Dropped() slowUntil = GetTime() + SN.SLOW_FOR end
+-- (Update 164) a dropped search: again in RESEND seconds; drops that keep coming: slow for a while
+local drops = {}
+function SN.Dropped(id)
+    local now = GetTime()
+    drops[#drops + 1] = now
+    while drops[1] and now - drops[1] > SN.DROP_WINDOW do table.remove(drops, 1) end
+    if #drops >= SN.DROPS then slowUntil = now + SN.SLOW_FOR end
+    if id and SN.List()[id] then SN.nextId = id end
+    SN.holdUntil = math.max(SN.holdUntil or 0, now + SN.RESEND)
+end
+-- (Update 164) the game says it takes a request again: the next search now, not at the timer's next tick
+local Tick
+function SN.Ready() if ticker and Tick then C_Timer.After(0, Tick) end end
 -- (Update 129) searches of the timer's the server never answered (AHSentinel saw Forever answer some only after a
 -- key press): past NO_ANSWER in a row, a press sends them (Buy, or the mouse wheel over it)
 function SN.Answered() unanswered = 0; SN.needsPress = false end
@@ -323,22 +274,15 @@ local function GroupSweep(pressed)
 end
 SN.GroupSweep = GroupSweep
 
--- the next search: a dip's listings first, then the area's next hundred; or the one item
+-- the next search: the one item; now and then your recent items' cheapest instead (Update 164)
+local sent = 0
 local function Send(pressed)
     local S = FT.Scanner
     if GroupSweep(pressed) then return true end
-    if SN.area then
-        local dip = NextDip()
-        if dip then
-            if S.SnipeAsk(dip, pressed) then
-                local d = SN.dips[dip]
-                d.asked, d.tries = GetTime(), (d.tries or 0) + 1
-                return true
-            end
-            return false
-        end
-        local keys = NextKeys()
-        return #keys > 0 and S.SweepAsk(keys, pressed) or false
+    sent = sent + 1
+    if sent % SN.RECENT_EVERY == 0 and not SN.nextId then
+        local keys = RecentKeys()
+        if #keys > 0 and S.SweepAsk(keys, pressed, "recent") then return true end
     end
     local ids = SN.Ids()
     if #ids == 0 then return false end
@@ -350,11 +294,11 @@ local function Send(pressed)
     return S.SnipeAsk(id, pressed)
 end
 
-local function Tick()
+function Tick()
     if not FT.ahOpen then return SN.Stop() end
     local S = FT.Scanner
     if not S or S.mode or YourTurn() then return end
-    if not SN.area and SN.Count() == 0 then return SN.Stop() end
+    if SN.Count() == 0 then return SN.Stop() end
     local now = GetTime()
     if now < SN.holdUntil then return end
     if SN.needsPress and now - needsAt < SN.RETRY_TIMER then return end -- (a press sends them; the timer tries now and then)
@@ -362,6 +306,8 @@ local function Tick()
     if SN.needsPress then needsAt = now end
     if Send(false) then lastAt = now end
 end
+-- (Update 164) when the last search went (the tab's "last one 0.3 s ago")
+function SN.LastAt() return lastAt end
 
 -- (Update 129, from AHSentinel's wheel) a press with nothing to buy: the next search goes now - the server's
 -- budget and readiness still decide, the timer's gap doesn't
@@ -374,7 +320,7 @@ function SN.PressSearch()
 end
 
 function SN.Start()
-    if ticker or not FT.ahOpen or (SN.Count() == 0 and not SN.area) then return false end
+    if ticker or not FT.ahOpen or SN.Count() == 0 then return false end
     SN.rounds, SN.sweeps, SN.startedAt = 0, 0, GetTime()
     unanswered, SN.needsPress = 0, false
     ticker = FT.Ticker(0.1, Tick)
@@ -388,12 +334,6 @@ function SN.Stop()
     FT.Fire("FT_SNIPE_STATE", false)
 end
 function SN.Toggle() if ticker then SN.Stop() else SN.Start() end end
--- back to one item: the area's watch ends
-function SN.OneItem()
-    SN.area = nil
-    wipe(SN.areaMax); wipe(SN.dips); wipe(areaIds)
-    if FT.db then FT.db.snipeArea = nil end
-end
 
 -- searches a second while it runs (for the tab's line)
 function SN.Pace()
@@ -404,5 +344,5 @@ function SN.Pace()
 end
 
 -- (leaving: nothing of this visit's listings shows on the next one)
-FT.On("AUCTION_HOUSE_CLOSED", function() SN.Stop(); wipe(SN.hits); wipe(SN.rows); wipe(SN.seen); wipe(SN.dips) end)
+FT.On("AUCTION_HOUSE_CLOSED", function() SN.Stop(); wipe(SN.hits); wipe(SN.rows); wipe(SN.seen); wipe(SN.recentSeen) end)
 FT.On("FT_AH_BOUGHT", function(id) if id then SN.Bought(id) end end)

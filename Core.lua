@@ -175,6 +175,15 @@ end
 -- (FT.Fire looked up each time: a test may stand in for it)
 eventFrame:SetScript("OnEvent", function(_, ...) FT.Fire(...) end)
 
+-- (Update 164, Jay: "feels like I'm losing frames at the AH") the whole-market lists (crafting profits, rare finds)
+-- rebuild from scratch - a few hundred ms of work and a pile of garbage each. At the auction house every search of
+-- yours, and every sniper search, says "prices changed": once built, a list there waits AH_CALM seconds before it's
+-- rebuilt for that, and is rebuilt when you leave. at: when the list was built. true: hold it.
+FT.AH_CALM = 300
+function FT.HoldAtAH(at)
+    return FT.ahOpen == true and at ~= nil and time() - at < FT.AH_CALM
+end
+
 -- Run fn once, `delay` seconds after the last call with the same key. One timer per key, however
 -- often it is called (a full scan saves thousands of prices in a few frames).
 local pending = {}
@@ -281,7 +290,15 @@ function FT.PerfNote(name, n, ms, frames, worst, wall)
     FT.perf[name] = p
     p.n, p.ms, p.at, p.runs = n, ms, time(), p.runs + 1
     p.frames, p.worst, p.wall = frames or 1, worst or ms, wall or ms / 1000
+    -- (Update 164, Jay: "losing frames at the AH") what ran while you were at the auction house: /wolf perf
+    if FT.ahOpen and FT.ahPerf then
+        local a = FT.ahPerf.jobs[name] or { runs = 0, ms = 0, worst = 0 }
+        FT.ahPerf.jobs[name] = a
+        a.runs, a.ms, a.worst = a.runs + 1, a.ms + (ms or 0), math.max(a.worst, worst or ms or 0)
+    end
 end
+-- the last auction house visit's work: { at, jobs = { [name] = { runs, ms, worst } } }
+FT.On("AUCTION_HOUSE_SHOW", function() FT.ahPerf = { at = time(), jobs = {} } end)
 
 -- step(i) for i = 1..n, as many as fit in each frame's share; done() at the end. A step returning false stops the
 -- job (done isn't called). The job: job:Cancel().
@@ -1520,6 +1537,8 @@ local PERF_JOBS = {
     "scan:gone", "Marking what is no longer listed",
     "market", "Market: every item",
     "market+", "Market: the changed items",
+    "craftProfit", "Crafting profits: every recipe", -- (Update 164)
+    "rare", "Rare finds: every item",
     "deals", "Deals: every item",
     "deals+", "Deals: the changed items",
     "prune", "Pruning old history",
@@ -1574,6 +1593,27 @@ function FT.PerfReport()
         end
     end
     if not measured then Add("Nothing measured yet this session: make a scan or open the Market.") end
+    -- (Update 164) the last visit to the auction house: the busiest work, and how the server treated requests
+    local ah = FT.ahPerf
+    if ah then
+        local names = {}
+        for name in pairs(ah.jobs) do names[#names + 1] = name end
+        table.sort(names, function(x, y) return ah.jobs[x].ms > ah.jobs[y].ms end)
+        Add("At the auction house (%s):", FT.Ago(ah.at))
+        for i = 1, math.min(6, #names) do
+            local a, label = ah.jobs[names[i]], names[i]
+            for k = 1, #PERF_JOBS, 2 do if PERF_JOBS[k] == label then label = L[PERF_JOBS[k + 1]] end end
+            Add("  %s: %s times, %s ms of work, the longest frame %s ms", label, FT.Num(a.runs), Ms(a.ms), Ms(a.worst))
+        end
+        local st = FT.Scanner and FT.Scanner.stats
+        if st then
+            Add("  Requests to the auction house: %s sent, %s queued, %s dropped, %s sent past a stuck ready signal",
+                FT.Num(st.sent), FT.Num(st.queued), FT.Num(st.dropped), FT.Num(st.forced))
+            if st.answers > 0 then
+                Add("  The sniper's searches answered in %s ms on average (%s answers)", Ms(st.answerMs / st.answers), FT.Num(st.answers))
+            end
+        end
+    end
     FT.Print(L["Performance (this session):"])
     for _, line in ipairs(lines) do FT.Print(line) end
 end

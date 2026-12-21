@@ -14,6 +14,7 @@ FT.Rare = R
 R.UNDER, R.MIN_WORTH, R.MIN_DAYS = 0.80, 50000, 3
 
 local list, listFor, job
+local listAt, rareStale = nil, false -- (Update 164) when the list was made; prices that waited at the auction house
 local function Judge(r, watched)
     if not (r and r.price and r.price > 0 and not r.gone) then return nil end
     local daily = FT.Feed and FT.Feed.Daily and FT.Feed.Daily(r.id)
@@ -50,12 +51,20 @@ function R.List()
         if x then out[#out + 1] = x end
     end, function()
         table.sort(out, function(a, b) return a.profit > b.profit end)
-        list, listFor, job = out, rows, nil
+        list, listFor, job, listAt = out, rows, nil, time()
         FT.Fire("FT_RARE_READY")
     end, 2)
     return list or {}
 end
-FT.On("FT_MARKET_READY", function() listFor = nil end)
+-- (Update 164) the market's rows changed in place (new prices for some items): at the auction house, at most every
+-- FT.AH_CALM seconds, and once when you leave (a new full set of rows is always judged again: listFor differs)
+FT.On("FT_MARKET_READY", function()
+    if list and FT.HoldAtAH(listAt) then rareStale = true return end
+    listFor = nil
+end)
+FT.On("AUCTION_HOUSE_CLOSED", function()
+    if rareStale then rareStale, listFor = false, nil end
+end)
 
 ---------------------------------------------------------------------------
 -- The market index: one number for the whole market, from 100 on the feed's first day. Each day moves it by the
