@@ -1,6 +1,7 @@
-# Sold on the auction house, no source in ForeverDB, Wolf's recipes or hand.json: 10
+# Sold on the auction house, no source in ForeverDB, Wolf's recipes or hand.json: 11
 266144	Blessed Moonwell Water	class 15.4
 266145	Dark Iron Brazier	class 15.4
+266146	Wisplight Lantern	class 15.4
 266147	Moongazer's Lens	class 15.4
 266149	Drums of Glory	class 15.4
 268605	Letter of Recommendation: Alchemy	class 15.4
