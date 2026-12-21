@@ -1,5 +1,26 @@
 # Wolf
 
+## Update 164 - Smoother at the auction house, and a simple snipe terminal
+
+- **No more lost frames at the auction house** (Jay: "feels like I'm losing frames there"). Every search you made, and
+  every one the sniper made, had Wolf work out its crafting profits and rare finds again from scratch - a few hundred
+  ms of work and a pile of memory each time. At the auction house they now wait: at most every 5 minutes, and once
+  when you leave. A full scan and the hourly prices still bring them at once. Disenchant odds heard from other Wolfs,
+  and your own disenchants, change the crafting list at most once an hour.
+- **Snipe is a simple terminal** (the Snipe tab at the auction house): type an item (typos are fine; each match shows
+  its normal price and how many sell a day), check the most you'll pay (Wolf fills in a snipe price), Snipe. Its
+  listings show as a table - each one's total, how far from normal, who listed it - the ones at your price in green,
+  and Buy says what it takes: "Buy 3 for 52g 20s", with your gold after it. Your last four items sit under the box,
+  one click each, at the price you gave them; a quiet check now and then lights one up when it's listed under your
+  price. The "area" watch is gone.
+- **The sniper paces itself the way the snipers that work on Forever do:** every request to the auction house counts
+  towards the server's minute (buys, posts and cancels too), the next search goes the moment the game is ready, a
+  search the server dropped goes again half a second later (only drops that keep coming slow it down), a "ready"
+  signal stuck for five seconds isn't waited on, and after a buy it waits 1.5 seconds before searching that item
+  again. The mouse wheel or your key presses Buy only once it has shown what it buys for half a second.
+- **/wolf perf** tells what ran during your last visit to the auction house, and how the server treated your
+  requests (sent, queued, dropped, how fast the sniper's searches were answered).
+
 ## Update 163 - The leveling helpers, the Forever way
 
 - **"attempt to call a nil value" at a vendor** is fixed: buying your route's recipes asked the vendor the Classic way,
