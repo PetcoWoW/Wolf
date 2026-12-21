@@ -15,6 +15,20 @@
    "read": true
   },
   {
+   "id": "wh-384318",
+   "kind": "rule",
+   "text": "Eighth Boss of Barrow Deeps Nerfed in WoW: Forever",
+   "title": "Eighth Boss of Barrow Deeps Nerfed in WoW: Forever",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384318/eighth-boss-of-barrow-deeps-nerfed-in-wow-forever",
+   "seen": "2026-12-21",
+   "at": 1797892830,
+   "strength": 2,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384290",
    "kind": "rule",
    "text": "More Mana Potions and Herbalism Changes - WoW: Forever Hotfixes for December 17th",
