@@ -31,8 +31,13 @@ SN.BOUGHT_WAIT = 1.5   -- (Update 164, GoldMatters) after a buy: the server erro
 SN.RECENT = 4          -- (Update 164) the items a click away
 SN.RECENT_EVERY = 10   -- one search in this many checks the recent items' cheapest instead
 SN.YIELD = 4           -- seconds after your own search, buy or post before the next of ours
-SN.HOLD = 3            -- (Update 129, from AHSentinel) after a new hit: no search for this long, the server's for your Buy
-SN.HOLD_AGAIN = 1.5    -- the same hit found again: this long
+-- (Update 165, from Midas) a hit is seldom alone: whoever lists one cheap lists more at that price within seconds. So
+-- for FOCUS seconds after a hit, a buy or a miss only that item is searched (no recent or group checks), as fast as
+-- the minute's budget allows - but at most one search a FOCUS_ARMED while Buy shows it, so your press finds the line
+-- free. (Replaces Update 129's 3 seconds of quiet after a hit, AHSentinel's, which nobody had measured.)
+SN.FOCUS = 6
+SN.FOCUS_ARMED = 1
+SN.FRESH = 5           -- (Update 165, from Midas) a hit older than this goes dark: Buy never rests on an old answer
 SN.NO_ANSWER = 3       -- this many searches of the timer's in a row unanswered: they need a press (Forever may want one)
 SN.RETRY_TIMER = 20    -- while they do: the timer tries one again this often
 SN.MAX_ITEMS = 12
@@ -154,8 +159,8 @@ function SN.OnResult(id, rows, n)
     if under then
         SN.hits[id] = { id = id, price = under, qty = qty, max = x.max, t = GetTime(), low = low }
         -- (Update 129) the server's next moment is for your Buy, not our next search
-        local same = was and was.price == under and was.qty == qty
-        SN.holdUntil = GetTime() + (same and SN.HOLD_AGAIN or SN.HOLD)
+        SN.holdUntil = math.max(SN.holdUntil or 0, GetTime() + SN.FOCUS_ARMED)
+        if not (was and was.price == under and was.qty == qty) then SN.Focus(id) end
     else
         SN.hits[id] = nil
     end
@@ -169,9 +174,41 @@ end
 function SN.Bought(id)
     if SN.hits[id] then SN.hits[id] = nil; FT.Fire("FT_SNIPE_HITS") end
     SN.nextId = id
+    SN.Focus(id, true)
     -- (Update 164, GoldMatters' trace) right after a purchase the server answers a search of it with an error
     SN.holdUntil = math.max(SN.holdUntil or 0, GetTime() + SN.BOUGHT_WAIT)
 end
+
+-- (Update 165) the item that has the line to itself: { id, till }. take: a buy or a miss moves it to this item; a
+-- hit alone leaves it with the item that has it
+SN.focus = nil
+function SN.Focus(id, take)
+    local now, f = GetTime(), SN.focus
+    if f and now <= f.till and f.id ~= id and not take then return end
+    SN.focus = { id = id, till = now + SN.FOCUS }
+end
+function SN.Focused()
+    local f = SN.focus
+    if f and GetTime() <= f.till and SN.List()[f.id] then return f.id end
+    SN.focus = nil
+    return nil
+end
+-- (Update 165) a purchase that missed (someone got there first): no hit on it any more, and it's searched again next
+function SN.Missed(id)
+    if not (id and SN.List()[id]) then return end
+    if SN.hits[id] then SN.hits[id] = nil; FT.Fire("FT_SNIPE_HITS") end
+    SN.nextId = id
+    SN.Focus(id, true)
+end
+-- (Update 165) hits whose answer is older than FRESH go dark
+local function Expire()
+    local now, gone = GetTime(), false
+    for id, h in pairs(SN.hits) do
+        if now - (h.t or 0) > SN.FRESH then SN.hits[id] = nil; gone = true end
+    end
+    if gone then FT.Fire("FT_SNIPE_HITS") end
+end
+SN.Expire = Expire
 
 -- (Update 164) the recent items' check: their cheapest, one search for all of them (the browse list's answer)
 function SN.OnSweep(rows, kind)
@@ -278,6 +315,12 @@ SN.GroupSweep = GroupSweep
 local sent = 0
 local function Send(pressed)
     local S = FT.Scanner
+    -- (Update 165) an item in focus: only it
+    local focus = SN.Focused()
+    if focus then
+        if SN.nextId == focus then SN.nextId = nil end
+        return S.SnipeAsk(focus, pressed)
+    end
     if GroupSweep(pressed) then return true end
     sent = sent + 1
     if sent % SN.RECENT_EVERY == 0 and not SN.nextId then
@@ -296,6 +339,7 @@ end
 
 function Tick()
     if not FT.ahOpen then return SN.Stop() end
+    Expire()
     local S = FT.Scanner
     if not S or S.mode or YourTurn() then return end
     if SN.Count() == 0 then return SN.Stop() end
@@ -344,5 +388,6 @@ function SN.Pace()
 end
 
 -- (leaving: nothing of this visit's listings shows on the next one)
-FT.On("AUCTION_HOUSE_CLOSED", function() SN.Stop(); wipe(SN.hits); wipe(SN.rows); wipe(SN.seen); wipe(SN.recentSeen) end)
+FT.On("AUCTION_HOUSE_CLOSED", function() SN.Stop(); SN.focus = nil; wipe(SN.hits); wipe(SN.rows); wipe(SN.seen); wipe(SN.recentSeen) end)
 FT.On("FT_AH_BOUGHT", function(id) if id then SN.Bought(id) end end)
+FT.On("FT_AH_MISSED", function(id, why, snipe) if snipe then SN.Missed(id) end end)

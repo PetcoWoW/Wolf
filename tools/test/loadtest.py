@@ -2704,6 +2704,7 @@ step("ah keeps the big lists", function()
   SP.SetView("buy")
   SN.List()[2589] = { max = 100, t = time() }
   SN.rows[2589] = { { p = 80, q = 5 } }
+  SN.hits[2589] = { id = 2589, price = 80, qty = 5, max = 100, t = GetTime(), low = 80 } -- (Update 165: a fresh answer)
   local started = 0
   local realStart = FT.Buy.Start
   FT.Buy.Start = function() started = started + 1 end
@@ -2714,7 +2715,7 @@ step("ah keeps the big lists", function()
   SP.Press(true)
   assert(started == 1, "half a second on: the wheel buys")
   FT.Buy.Start = realStart
-  wipe(SN.List()); wipe(SN.rows)
+  wipe(SN.List()); wipe(SN.rows); wipe(SN.hits)
   ah:Hide()
   mock.fire("AUCTION_HOUSE_CLOSED")
   FT.S.autoScan = wasAuto
@@ -2941,6 +2942,27 @@ step("ah next", function()
   assert(f.bar.buy.label:GetText() == FT.L["Let it go"], "over its most: " .. tostring(f.bar.buy.label:GetText()))
   P.Press()
   assert(not FT.Buy.Busy(), "let go: nothing bought")
+  -- (Update 165) a snipe buy someone beat you to: Buy says so for a few seconds, not chat; it's searched next
+  local realTell, told = FT.Tell, 0
+  FT.Tell = function() told = told + 1 end
+  wipe(P.skip.buy)
+  SN.OnResult(12360, { { p = 25000, q = 10 } }, 1)
+  P.Refresh()
+  P.Press()
+  assert(FT.Buy.Busy(), "a buy asked")
+  mock.fire("COMMODITY_PRICE_UNAVAILABLE")
+  FT.Tell = realTell
+  assert(told == 0 and not FT.Buy.Busy(), "the miss isn't in chat")
+  assert(not SN.hits[12360] and SN.nextId == 12360 and SN.Focused() == 12360, "its hit gone, it's searched next")
+  P.Refresh()
+  assert(f.bar.buy.label:GetText() == FT.L["Someone got there first"], "Buy says so: " .. tostring(f.bar.buy.label:GetText()))
+  mock.run(P.MISS_SHOW + 0.2, 0.1)
+  assert(f.bar.buy.label:GetText() ~= FT.L["Someone got there first"], "then goes back")
+  -- a miss in another of Wolf's windows: in chat as before, not on Snipe's Buy
+  P.missed = nil
+  FT.Fire("FT_AH_MISSED", 12360, "gone", nil)
+  assert(not P.missed, "another window's miss stays off Snipe's Buy")
+  SN.focus, SN.nextId = nil, nil
   -- nothing at your price: no hit, Next has nothing
   wipe(P.skip.buy)
   SN.OnResult(12360, { { p = 45000, q = 3 } }, 1)
@@ -5417,6 +5439,21 @@ step("snipe terminal and pacing", function()
   SN.holdUntil = 0
   SN.Bought(2592)
   assert(SN.holdUntil >= GetTime() + SN.BOUGHT_WAIT - 0.01, "a buy: 1.5 s before the next search")
+  -- (Update 165, from Midas) after a hit or a buy: only that item, at most a search a second while Buy shows it, no
+  -- recent or group checks; an old answer goes dark
+  assert(SN.Focused() == 2592, "a buy: its item has the line")
+  SN.holdUntil = 0; S.otherAt = 0
+  swept, searched = {}, {}
+  rows = { { unitPrice = 200, quantity = 2 } }
+  for _ = 1, 8 do mock.run(0.5, 0.1); mock.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592) end
+  assert(SN.hits[2592], "a hit at 200")
+  assert(#swept == 0, "no recent or group checks while in focus: " .. #swept)
+  for _, k in ipairs(searched) do assert(k.itemID == 2592, "only the item in focus") end
+  assert(#searched >= 1 and #searched <= 5, "about a search a second at most while Buy shows it: " .. #searched)
+  SN.hits[2592].t = GetTime() - SN.FRESH - 1
+  mock.run(0.3, 0.1)
+  assert(not SN.hits[2592], "a hit older than 5 s goes dark")
+  SN.focus = nil
   -- a "ready" signal stuck at false: honoured 5 s, then one goes anyway (the sniper stopped: it would take that one)
   SN.Stop()
   mock.run(6, 0.5)
@@ -7510,10 +7547,11 @@ step("layout", function()
       SN.rows[13468] = { { p = 164000, q = 1, o = "Mossgrin" }, { p = 179000, q = 2, o = "Tavi" }, { p = 218000, q = 5, o = "Haldor" },
         { p = 225000, q = 3, o = "Ezzra,Bo+2" }, { p = 239900, q = 10, o = "Brannik" } }
       SN.recentSeen[12363] = { low = 240000, under = true, t = GetTime() }
+      SN.hits[13468] = { id = 13468, price = 179000, qty = 3, max = 180000, t = GetTime(), low = 164000 } -- (a fresh answer)
       SP.snipePick = 13468
       SP.Refresh()
     else
-      wipe(FT.Snipe.List()); wipe(FT.Snipe.rows); wipe(FT.Snipe.recentSeen); FT.db.snipeRecent = {}
+      wipe(FT.Snipe.List()); wipe(FT.Snipe.rows); wipe(FT.Snipe.hits); wipe(FT.Snipe.recentSeen); FT.db.snipeRecent = {}
       FT.SnipePanel.snipePick = nil
       FT.SnipePanel.SetView(view)
     end

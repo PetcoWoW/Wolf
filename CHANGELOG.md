@@ -1,5 +1,17 @@
 # Wolf
 
+## Update 165 - The sniper stays on a hit (lessons from Midas)
+
+- **A hit gets the line to itself.** Whoever lists one cheap usually lists more at that price within seconds, so for
+  6 seconds after a hit, a buy or a miss only that item is searched - no checks of your recent items or a group in
+  between - at most once a second while Buy shows it, so your press finds the server free. (It used to go quiet for
+  3 seconds after a hit.) Every search still counts towards Wolf's 90 a minute.
+- **Buy goes dark on an old answer.** A hit more than 5 seconds old no longer lights Buy or the green rows: the
+  listings stay shown until the next answer is in, so Buy never offers what may already be gone.
+- **A miss shows on Buy, not in chat.** When someone else gets the listings first, Buy says "Someone got there first"
+  (or "Didn't go through") for a few seconds, and that item is searched again next. Wolf's other windows still tell it
+  in chat as before.
+
 ## Update 164 - Smoother at the auction house, and a simple snipe terminal
 
 - **No more lost frames at the auction house** (Jay: "feels like I'm losing frames there"). Every search you made, and

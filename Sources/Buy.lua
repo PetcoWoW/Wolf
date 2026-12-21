@@ -64,6 +64,13 @@ end
 
 function B.Busy() return pending ~= nil end
 
+-- (Update 165) a purchase that didn't happen: Wolf's other windows tell it in chat; the Snipe view's Buy says it
+-- on its button instead (quiet). why: "gone" (the listings went first) or "failed"
+local function Missed(p, why, msg)
+    if not (p and p.quiet) then FT.Tell(msg) end
+    if p then FT.Fire("FT_AH_MISSED", p.itemID, why, p.quiet) end
+end
+
 local function Done(refresh)
     local p = pending
     pending = nil
@@ -149,7 +156,7 @@ function B.Start(itemID, qty, expectedUnit, opts)
     if not itemID or qty < 1 then return false end
     FT.Scanner.otherAt = GetTime() -- live searches wait while we talk to the server
     local p = { kind = commodity and "commodity" or "item", itemID = itemID, qty = commodity and qty or 1, expected = expectedUnit,
-        ask = opts and opts.ask, close = opts and opts.close }
+        ask = opts and opts.ask, close = opts and opts.close, quiet = opts and opts.quiet }
     pending = p
     Arm(p)
     local asked
@@ -166,7 +173,7 @@ function B.Start(itemID, qty, expectedUnit, opts)
     end
     if not asked then
         pending = nil
-        FT.Tell(L["The purchase didn't go through."])
+        Missed(p, "failed", L["The purchase didn't go through."])
         return false
     end
     return true
@@ -223,7 +230,7 @@ FT.On("COMMODITY_PRICE_UNAVAILABLE", function()
     local p = Stack()
     if not p then return end
     LetGo(p, false)
-    FT.Tell(L["The price isn't available any more: the lots changed. Try again."])
+    Missed(p, "gone", L["The price isn't available any more: the lots changed. Try again."])
     if FT.ahOpen then FT.Scanner.LiveNow(p.itemID) end
 end)
 
@@ -236,8 +243,9 @@ FT.On("COMMODITY_PURCHASE_SUCCEEDED", function()
 end)
 
 FT.On("COMMODITY_PURCHASE_FAILED", function()
-    if not Stack(true) then return end
-    FT.Tell(L["The purchase didn't go through."])
+    local p = Stack(true)
+    if not p then return end
+    Missed(p, "failed", L["The purchase didn't go through."])
     Done(true)
 end)
 
@@ -277,8 +285,8 @@ local function OnItemResults(itemKey)
         -- more results may come; none at all once they're all in
         local all = not AH.HasFullItemSearchResults or AH.HasFullItemSearchResults(itemKey)
         if all then
-            FT.Tell(L["No auction of it to buy out right now."])
             pending = nil
+            Missed(p, "gone", L["No auction of it to buy out right now."])
         end
         return
     end

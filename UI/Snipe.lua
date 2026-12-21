@@ -565,11 +565,14 @@ function P.SnipeRows()
     local st = FT.An and FT.An.Stats(id)
     local usual = (st and (st.avg or st.price)) or FT.Price(id)
     local out, under, cost = {}, 0, 0
+    -- (Update 165, from Midas) only a fresh answer lights rows and Buy: an old one, or one a purchase just missed on,
+    -- stays shown, unlit, until the next answer is in
+    local live = SN.hits[id] ~= nil
     for _, r in ipairs(SN.rows[id] or {}) do
-        if r.p <= x.max then under, cost = under + r.q, cost + r.p * r.q end
+        if live and r.p <= x.max then under, cost = under + r.q, cost + r.p * r.q end
     end
     for i, r in ipairs(SN.rows[id] or {}) do
-        local hit = r.p <= x.max
+        local hit = live and r.p <= x.max
         out[#out + 1] = { id = id, max = x.max, kind = "SNIPE", price = r.p, qty = r.q, hit = hit, n = i,
             buyQty = (hit and i == 1) and under or r.q, buyCost = (hit and i == 1) and cost or r.p * r.q,
             none = not (hit and i == 1), usual = usual, seller = SellerText(r.o) }
@@ -876,6 +879,15 @@ local function Close(owner)
     end
 end
 P.inline = { ask = Ask, close = Close }
+-- (Update 165) the Snipe view's buys: a miss shows on Buy for MISS_SHOW seconds, not in chat
+P.snipeOpts = { ask = Ask, close = Close, quiet = true }
+P.MISS_SHOW = 4
+P.missed = nil -- { why = "gone" | "failed", at }
+local function MissText()
+    local m = P.missed
+    if not m or GetTime() - m.at > P.MISS_SHOW then return nil end
+    return m.why == "gone" and L["Someone got there first"] or L["Didn't go through"]
+end
 
 -- while a purchase, posting or cancel waits for the server: the bar says so, and comes back after
 local ticker
@@ -963,7 +975,8 @@ function P.Press(fromKey)
             P.DrawBar()
             return
         end
-        FT.Buy.Start(x.id, n, x.price, P.inline)
+        P.missed = nil
+        FT.Buy.Start(x.id, n, x.price, panel.snipeAdd and P.snipeOpts or P.inline)
     elseif job == "sell" then
         local spec = SellSpec(x)
         if spec then
@@ -1209,7 +1222,10 @@ function P.DrawBar()
             mine = L["Nothing to take off: your auctions are fine."] })[view],
             FT.ahOpen and (sniping and L["Press Buy (or turn the mouse wheel over it) to search again now."] or "")
                 or L["Talk to an auctioneer: Next works at the auction house."])
-        Label(L[NEXT_LABEL[view]])
+        -- (Update 165, from Midas) a purchase that missed says so on Buy for a few seconds, so a miss never looks
+        -- like a hang (a press still searches again)
+        local miss = snipe and MissText()
+        Label(miss or L[NEXT_LABEL[view]])
         -- (Update 129) while sniping, Buy with nothing to buy searches now (the server may want a press for each)
         btn:SetUsable(sniping and FT.ahOpen and true or false)
         bar.skip:SetUsable(false)
@@ -1221,7 +1237,8 @@ function P.DrawBar()
         -- (Update 164) what a press takes: every listing at or under your price, within this visit's budget
         FT.Buy.IsCommodity(x.id)
         local n, cost = P.SnipeTake(x)
-        Words(L["Buy takes every listing at your price, cheapest first. Your Next key works too."], "")
+        local miss = MissText()
+        Words(miss and FT.C("orange", miss .. ".") or L["Buy takes every listing at your price, cheapest first. Your Next key works too."], "")
         Label(string.format(L["Buy %s for %s"], FT.Num(n), FT.Money(cost, "short")))
         bar.after:SetText(string.format(L["after: %s"], FT.Money(math.max(0, GetMoney() - cost), "short")))
         btn:SetUsable(FT.ahOpen and n > 0 and true or false)
@@ -1878,8 +1895,17 @@ function FT.SellFocus(id)
     P.Refresh()
 end
 
+-- (Update 165) a snipe buy that missed: on Buy for a few seconds
+FT.On("FT_AH_MISSED", function(id, why, snipe)
+    if not (snipe and panel and panel.snipeAdd) then return end
+    P.missed = { why = why, at = GetTime() }
+    P.DrawBar()
+    C_Timer.After(P.MISS_SHOW + 0.05, function() if panel then P.DrawBar() end end)
+end)
+
 -- done or skipped this visit: forgotten when you walk away
 FT.On("AUCTION_HOUSE_CLOSED", function()
+    P.missed = nil
     for _, t in pairs(P.skip) do wipe(t) end
     for _, t in pairs(P.done) do wipe(t) end
     wipe(P.pick)
