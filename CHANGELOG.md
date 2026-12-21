@@ -1,5 +1,14 @@
 # Wolf
 
+## Update 163 - The leveling helpers, the Forever way
+
+- **"attempt to call a nil value" at a vendor** is fixed: buying your route's recipes asked the vendor the Classic way,
+  which Forever doesn't have.
+- **Buying vendor goods for your next rank works again** - the same old call left that list empty on Forever, so it
+  quietly bought nothing.
+- **"Make the next leveling step" opens your profession's window again** when it's closed - it looked up the
+  profession's spell the Classic way.
+
 ## Update 162 - Two errors fixed
 
 - **"attempt to compare number with string"**, which could show over and over: Wolf's market-crash watch kept an
