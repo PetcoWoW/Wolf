@@ -382,8 +382,15 @@ local PROF_SPELL = { Alchemy = 2259, Blacksmithing = 2018, Cooking = 2550, Encha
 -- the spell that opens a profession's window, by its name in your game's language (nil: not one Wolf knows)
 function FT.ProfSpell(prof)
     local id = PROF_SPELL[prof]
-    if not (id and GetSpellInfo) then return nil end
-    return (GetSpellInfo(id))
+    if not id then return nil end
+    -- (Update 163) Forever has no GetSpellInfo (C_Spell's since 1.60.1): this was nil there, and "Make the next
+    -- leveling step" couldn't open a profession's window
+    if C_Spell and C_Spell.GetSpellName then
+        local ok, name = pcall(C_Spell.GetSpellName, id)
+        if ok and type(name) == "string" then return name end
+    end
+    if GetSpellInfo then return (GetSpellInfo(id)) end
+    return nil
 end
 
 -- (Update 102, Jay: "he's clicking the button but it's not working even with the profession window open") Forever's
@@ -1150,6 +1157,8 @@ local function MerchantLine(i)
     local _, _, price, stack, left, _, _, other = GetMerchantItemInfo(i)
     return id, price, stack, other, left
 end
+-- (Update 163) for every reader of a vendor's lines: id, price, stack, other currency, how many left
+FT.MerchantLine = MerchantLine
 
 -- v0.43: a merchant that sells recipes - where it is, for the craft window ("Vendor: Kylanna, Ashenvale"), and
 -- shared with the Wolf network so everyone learns it from whoever passes by

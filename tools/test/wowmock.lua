@@ -478,7 +478,9 @@ function DoTradeSkill(i, n)
 end
 local SPELLS = { [2259] = "Alchemy", [2018] = "Blacksmithing", [2550] = "Cooking", [7411] = "Enchanting", [4036] = "Engineering",
   [3273] = "First Aid", [2108] = "Leatherworking", [3908] = "Tailoring", [2656] = "Smelting" }
-GetSpellInfo = GetSpellInfo or function(id) return SPELLS[id] end
+-- (Update 163) Forever's way only: C_Spell (no GetSpellInfo)
+C_Spell = C_Spell or {}
+C_Spell.GetSpellName = function(id) return SPELLS[id] end
 TradeSkillFrame = TradeSkillFrame or CreateFrame("Frame", "TradeSkillFrame")
 TradeSkillFrame:Hide()
 -- the modern window (Forever's): mock.trade.modern = true - recipes by id, CraftRecipe(id, n)
@@ -558,7 +560,12 @@ function SetSendMailMoney(m) end
 -- (Update 104) a vendor: mock.merchant = { {id, price, avail} } (avail -1: unlimited); bought in mock.bought
 function GetMerchantNumItems() return mock.merchant and #mock.merchant or 0 end
 function GetMerchantItemLink(i) local x = mock.merchant and mock.merchant[i]; return x and ("|cffffffff|Hitem:" .. x[1] .. "::::::::60:::::|h[x]|h|r") end
-function GetMerchantItemInfo(i) local x = mock.merchant and mock.merchant[i]; if x then return "x", 0, x[2], 1, x[3] or -1, true, true, nil end end
+-- (Update 163) Forever's way only, as the game has it: C_MerchantFrame.GetItemInfo (no GetMerchantItemInfo)
+function C_MerchantFrame.GetItemInfo(i)
+    local x = mock.merchant and mock.merchant[i]
+    if x then return { name = "x", texture = 0, price = x[2], stackCount = 1, numAvailable = x[3] or -1,
+        isPurchasable = true, isUsable = true, hasExtendedCost = false } end
+end
 function BuyMerchantItem(i, n) mock.bought = mock.bought or {}; mock.bought[#mock.bought + 1] = { id = mock.merchant[i][1], n = n } end
 -- a trainer: mock.trainer = { {name, kind, cost} }; learned in mock.learned
 function GetNumTrainerServices() return mock.trainer and #mock.trainer or 0 end

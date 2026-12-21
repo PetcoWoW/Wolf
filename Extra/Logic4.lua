@@ -734,13 +734,15 @@ end)
 
 -- the vendor: the route's recipes it sells, bought (one each, none held already)
 local function BuyRecipes()
-    if not On() or not (GetMerchantNumItems and GetMerchantItemLink and BuyMerchantItem) then return end
+    if not On() or not (GetMerchantNumItems and GetMerchantItemLink and BuyMerchantItem and FT.MerchantLine) then return end
     local _, items = Lv.Needed()
     for i = 1, GetMerchantNumItems() do
         local link = GetMerchantItemLink(i)
         local id = link and tonumber(link:match("item:(%d+)"))
         if id and items[id] and (FT.ItemCount(id, true) or 0) == 0 then
-            local _, _, price, _, avail, _, _, ext = GetMerchantItemInfo(i)
+            -- (Update 163, Jay's error "attempt to call a nil value") Forever has no GetMerchantItemInfo: the shared
+            -- reader asks C_MerchantFrame where the game has it
+            local _, price, _, ext, avail = FT.MerchantLine(i)
             price = price or 0
             if avail ~= 0 and not ext and price <= (GetMoney and GetMoney() or 0) and pcall(BuyMerchantItem, i, 1) then
                 FT.Print(string.format(L["Bought %s for %s: your route needs it. Learn it with one click - Level it up's Learn it, or right-click it in your bags."],
@@ -795,7 +797,8 @@ end
 -- the vendor in front of you: what it sells that your next rank takes { {i, id, n, cost} }, and the total
 function AU.VendorList()
     local out, total = {}, 0
-    if not (GetMerchantNumItems and GetMerchantItemLink and GetMerchantItemInfo) then return out, 0 end
+    -- (Update 163) Forever's vendor lines through the shared reader (this list was always empty there)
+    if not (GetMerchantNumItems and GetMerchantItemLink and FT.MerchantLine) then return out, 0 end
     local needs = AU.Needs()
     for i = 1, GetMerchantNumItems() or 0 do
         local link = GetMerchantItemLink(i)
@@ -804,7 +807,7 @@ function AU.VendorList()
         if x and x.vendor then
             local have = FT.ItemCount(id, true)
             local n = math.max(0, x.need - have)
-            local _, _, price, batch, avail, _, _, ext = GetMerchantItemInfo(i)
+            local _, price, batch, ext, avail = FT.MerchantLine(i)
             batch = math.max(1, tonumber(batch) or 1)
             if n > 0 and price and price > 0 and avail ~= 0 and not ext then
                 if avail and avail > 0 then n = math.min(n, avail * batch) end

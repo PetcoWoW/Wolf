@@ -2642,6 +2642,13 @@ step("channel waits for chat lockdown", function()
   _G.JoinTemporaryChannel, C_ChatInfo.InChatMessagingLockdown = realJoin, realLock
   N.LeaveChannel()
 end)
+-- (Update 163) Forever's game: a profession's window opens by its spell's name (C_Spell), not GetSpellInfo
+step("forever spell names", function()
+  local keep = rawget(_G, "GetSpellInfo")
+  _G.GetSpellInfo = nil
+  assert(FT.ProfSpell("Tailoring") == "Tailoring", "the window's spell without GetSpellInfo: " .. tostring(FT.ProfSpell("Tailoring")))
+  _G.GetSpellInfo = keep
+end)
 step("holdings stay true", function()
   -- (Update 161, Jay: "the holdings has to be very very accurate") every way a count could be wrong
   local P, G, me = FT.Port, FT.Game, FT.charKey
