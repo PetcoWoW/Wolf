@@ -2,6 +2,19 @@
  "v": 1,
  "entries": [
   {
+   "id": "wh-384297",
+   "kind": "rule",
+   "text": "Everything About Tier 1 Tokens in WoW: Forever - Boss Drops and Required Dungeons",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384297/everything-about-tier-1-tokens-in-wow-forever-boss-drops-and-required-dungeons",
+   "seen": "2026-12-21",
+   "at": 1797865200,
+   "strength": 1,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384290",
    "kind": "rule",
    "text": "More Mana Potions and Herbalism Changes - WoW: Forever Hotfixes for December 17th",
