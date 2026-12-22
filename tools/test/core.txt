@@ -134,7 +134,7 @@ seen x: 0.05 here, 0.15 at Blackwater
 "farm pause":
   Session.Pause()
 "farm stop":
-  Session.Stop()
+  Session.Stop(you)
 "reset":
   ResetWindow()
   Print(Window position reset.)

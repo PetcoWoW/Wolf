@@ -1210,7 +1210,7 @@ function Ses.Start(auto)
     local cur = FT.db.session
     if cur and not (cur.auto and not auto) then return end
     -- (v0.57) your own session takes over from a farming one: that one is saved first
-    if cur then Ses.Stop() end
+    if cur then Ses.Stop("your own session") end
     local inside, ikind = false, nil
     if IsInInstance then inside, ikind = IsInInstance() end
     FT.db.session = { start = time(), since = time(), secs = 0, items = {}, money = 0, zone = Zone(), auto = auto or nil,
@@ -1302,21 +1302,57 @@ function Ses.SetOnScreen(on)
 end
 
 local AUTO_MIN_SECS, AUTO_MIN_LOOTS = 300, 3
-function Ses.Stop()
+-- (Update 166, Jay: "it just ends as soon as I hop into another layer") why each session ended, the last 10, kept or
+-- not: /wolf sessions says them. why: "you", or what ended it; none given: where Stop was called from
+local function NoteEnd(s, why, kept)
+    FT.db.sessionEnds = type(FT.db.sessionEnds) == "table" and FT.db.sessionEnds or {}
+    local inside, kind = false, nil
+    if IsInInstance then inside, kind = IsInInstance() end
+    if not why then why = "? " .. tostring((debugstack and debugstack(3, 1, 0)) or ""):gsub("%s+$", ""):sub(1, 120) end
+    table.insert(FT.db.sessionEnds, 1, { t = time(), why = why, zone = Zone(), from = s.zone, auto = s.auto and true or nil,
+        group = (IsInGroup and IsInGroup()) and true or nil, inst = inside and tostring(kind) or nil, kept = kept or nil,
+        secs = math.floor(s.secs or 0), loots = s.loots or 0 })
+    for i = #FT.db.sessionEnds, 11, -1 do FT.db.sessionEnds[i] = nil end
+    s.endWhy = why
+end
+Ses.NoteEnd = NoteEnd
+-- /wolf session why: the last sessions' ends, newest first
+function Ses.EndsReport()
+    local ends = type(FT.db.sessionEnds) == "table" and FT.db.sessionEnds or {}
+    if #ends == 0 then return FT.Print(L["No session has ended since Update 166."]) end
+    FT.Print(L["Why the last sessions ended (newest first):"])
+    for _, e in ipairs(ends) do
+        local bits = { date("%m/%d %H:%M", e.t), e.why or "?", (e.from or "?") .. ((e.zone and e.zone ~= e.from) and (" > " .. e.zone) or "") }
+        if e.group then bits[#bits + 1] = L["in a group"] end
+        if e.inst then bits[#bits + 1] = string.format(L["the game said inside (%s)"], e.inst) end
+        bits[#bits + 1] = string.format(L["%d min, %d loots"], math.floor((e.secs or 0) / 60 + 0.5), e.loots or 0)
+        if e.auto and not e.kept then bits[#bits + 1] = L["too short to keep"] end
+        FT.Print("  " .. table.concat(bits, " · "))
+    end
+end
+
+function Ses.Stop(why)
     local s = FT.db.session
     if not s then return end
     if s.auto then
         -- too little to mean anything: not kept
-        s.secs = Ses.Elapsed(s)
+        -- (Update 166) its clock stops here: the time was counted twice below when it ended running (a hearth, a
+        -- flight, an inn) - saved with twice its minutes, half its gold an hour
+        s.secs, s.since = Ses.Elapsed(s), nil
         -- (a trading one: kept when a trade brought gold)
         if (s.trading and (s.trade or 0) <= 0)
             or (not s.trading and not (s.opened and next(s.opened)) and (s.secs < AUTO_MIN_SECS or (s.loots or 0) < AUTO_MIN_LOOTS)) then
+            NoteEnd(s, why, false)
+            -- (Update 166) kept aside a while: the next loot here can take it back up
+            s.stop = time()
+            FT.db.lastDropped = s
             FT.db.session = nil
             FT.Fire("FT_SESSION_CHANGED")
             return
         end
         s.name = AutoName(s)
     end
+    NoteEnd(s, why, true)
     local sum = Ses.Summary(s)
     s.secs = Ses.Elapsed(s)
     s.stop = time()
@@ -1459,9 +1495,34 @@ local function OwnLoot(msg)
     end
     return not _G.LOOT_ITEM_SELF and msg:find("^You receive loot") ~= nil
 end
+-- (Update 166) a farming session that ended less than 15 minutes ago, here, for a reason other than ones you'd agree
+-- with (your Stop, your hearth, a flight, an instance, a trade): your next loot here takes it back up, the time between
+-- not counted. A backstop for whatever else ends one that shouldn't have ended.
+local TAKE_BACK = 900
+local FINAL = { you = true, hearth = true, flight = true, instance = true, ["your own session"] = true,
+    ["farming now"] = true, ["trading now"] = true, ["logged out"] = true }
+function Ses.TakeBack()
+    if FT.db.session then return nil end
+    local now, z = time(), Zone()
+    local kept, dropped = FT.db.sessions and FT.db.sessions[1], FT.db.lastDropped
+    local last = kept
+    if type(dropped) == "table" and (dropped.stop or 0) > ((kept and kept.stop) or 0) then last = dropped end
+    if not (type(last) == "table" and last.auto and not last.trading and last.stop and now - last.stop <= TAKE_BACK
+        and last.zone == z and not FINAL[last.endWhy or ""]) then return nil end
+    if last == kept then table.remove(FT.db.sessions, 1) end
+    FT.db.lastDropped = nil
+    if type(last.name) == "string" and last.name:find(", %d+ min$") then last.name = nil end
+    last.stop, last.worth, last.paused, last.idle, last.pausedAt, last.waking, last.endWhy = nil, nil, nil, nil, nil, nil, nil
+    last.since, last.lastAt = now, now
+    FT.db.session = last
+    FT.Debug("farming session taken back up")
+    FT.Fire("FT_SESSION_CHANGED")
+    return last
+end
 function Ses.AutoMaybe(msg, money)
     if FT.S.autoSession == false or FT.db.session or not OutInTheWorld() then return end
     if not money and not OwnLoot(msg) then return end
+    if Ses.TakeBack() then return end
     Ses.Start(true)
 end
 
@@ -1481,12 +1542,39 @@ local function NoteGap(s, now)
     while #s.gaps > 20 do table.remove(s.gaps, 1) end
 end
 
+-- (Update 166, Jay: "it just ends as soon as I hop into another layer") a layer hop: you join someone's group, the
+-- world reloads around you, you leave the group. Wolf can't see layers, but it sees those. For 3 minutes after any of
+-- them a farming session only ends for your hearth, a flight, a trade or real loot elsewhere; the quiet rules (an inn,
+-- 15 minutes paused) wait until the 3 minutes are up, and "somewhere else" isn't trusted.
+local HOP_WINDOW = 180
+local HOP_ENDS = { hearth = true, flight = true, ["farming now"] = true, ["trading now"] = true, instance = true }
+Ses.hopUntil = 0
+function Ses.Hopping() return time() < (Ses.hopUntil or 0) end
+function Ses.NoteHop() Ses.hopUntil = time() + HOP_WINDOW end
+local grouped
+FT.On("GROUP_ROSTER_UPDATE", function()
+    local g = (IsInGroup and IsInGroup()) and true or false
+    if g ~= (grouped or false) then Ses.NoteHop() end
+    grouped = g
+end)
+FT.On("LOADING_SCREEN_ENABLED", function() Ses.NoteHop() end)
+-- (Update 166) a real instance: a dungeon, a raid, a battleground or an arena. The game can say "inside" for other
+-- places (the layer hop's world reload is the suspect): those aren't instances to a session
+function Ses.RealInstance()
+    if not IsInInstance then return false, nil end
+    local inside, kind = IsInInstance()
+    if inside and (kind == "party" or kind == "raid" or kind == "pvp" or kind == "arena") then return true, kind end
+    return false, nil
+end
+
 -- a farming session over, for a reason you'd agree with
 local function AutoEnd(why)
     local s = FT.db and FT.db.session
     if not (s and s.auto) then return end
+    -- (Update 166) just after a layer hop only the ends you'd always agree with count; the rest are checked again after
+    if Ses.Hopping() and not HOP_ENDS[why] then return end
     FT.Debug("farming session over:", why)
-    Ses.Stop()
+    Ses.Stop(why)
 end
 Ses.AutoEnd = AutoEnd
 
@@ -1677,10 +1765,11 @@ FT.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
 end)
 -- a dungeon or a battleground: done out there (one inside starts on its own); back into the dungeon after leaving it:
 -- the run before is closed
-FT.On("PLAYER_ENTERING_WORLD", function()
+FT.On("PLAYER_ENTERING_WORLD", function(login, reload)
+    if not (login or reload) then Ses.NoteHop() end -- (Update 166) a loading screen: maybe a layer hop
     local s = FT.db and FT.db.session
     if not (s and IsInInstance) then return end
-    local inside, kind = IsInInstance()
+    local inside, kind = Ses.RealInstance() -- (Update 166: was IsInInstance - a layer hop read as an instance)
     if s.auto and inside and Zone() ~= (s.runZone or s.zone) then return AutoEnd("instance") end
     if inside and (kind == "party" or kind == "raid") then
         s.runZone = s.runZone or Zone()
@@ -1707,7 +1796,7 @@ end
 local function Wake(s, id, n, msg)
     if not (s and s.paused and s.idle) then return true end
     local now = time()
-    if s.zone ~= Zone() or ((s.loots or 0) >= 3 and id and LootKind(id) ~= KindOf(s)) then
+    if (s.zone ~= Zone() and not Ses.Hopping()) or ((s.loots or 0) >= 3 and id and LootKind(id) ~= KindOf(s)) then
         AutoEnd("somewhere else")
         Ses.AutoMaybe(msg)
         return true
@@ -1868,7 +1957,19 @@ FT.On("PLAYER_LOGOUT", function()
         s.resume = true
     end
 end)
+-- (Update 166) farming sessions saved with their time counted twice: active time can't be longer than start to
+-- stop, so those that say so are halved (once; those with a long pause in them can't be told apart, and stay)
+function Ses.FixDoubled()
+    if FT.db.secsFix166 then return end
+    for _, x in ipairs(FT.db.sessions or {}) do
+        if type(x) == "table" and x.auto and x.start and x.stop and (x.secs or 0) > x.stop - x.start + 5 then
+            x.secs = math.floor(x.secs / 2)
+        end
+    end
+    FT.db.secsFix166 = true
+end
 FT.On("FT_READY", function()
+    Ses.FixDoubled()
     local s = FT.db.session
     if s and s.auto then
         -- a farming session: a /reload goes straight on; longer away, the quiet time is taken off and it waits
@@ -1885,7 +1986,7 @@ FT.On("FT_READY", function()
             end
         end
         -- (Update 72) logged out 10 minutes, or 15 since the last loot: over
-        if now - last > AUTO_END or (s.outAt and now - s.outAt > OUT_END) then Ses.Stop() else FT.Fire("FT_SESSION_CHANGED") end
+        if now - last > AUTO_END or (s.outAt and now - s.outAt > OUT_END) then Ses.Stop("logged out") else FT.Fire("FT_SESSION_CHANGED") end
         return
     end
     if s and s.resume then

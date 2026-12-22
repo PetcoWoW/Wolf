@@ -1165,7 +1165,7 @@ function ST.Build(p)
     f:SetPoint("BOTTOMRIGHT", 0, 0)
     sessView = f
     f.toggle = UI.Button(f, L["Start a session"], 10, 24, "primary", function()
-        if FT.Session.Current() then FT.Session.Stop() else FT.Session.Start() end
+        if FT.Session.Current() then FT.Session.Stop("you") else FT.Session.Start() end
     end)
     f.toggle:FitText(24)
     f.toggle:SetPoint("TOPLEFT", 10, -8)

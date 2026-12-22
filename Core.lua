@@ -1653,7 +1653,8 @@ Command("words", function(rest)
 end)
 Command("farm session", function(rest)
     local S = FT.Session
-    if rest == "stop" or (rest == "" and S.Current()) then return S.Stop() end
+    if rest == "why" then return S.EndsReport() end -- (Update 166) why the last sessions ended
+    if rest == "stop" or (rest == "" and S.Current()) then return S.Stop("you") end
     if rest == "pause" then return S.Pause() end
     S.Start()
 end)

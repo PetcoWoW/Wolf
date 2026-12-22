@@ -53,7 +53,7 @@ local function MinimapTooltip(self)
     end
     if fresh or newer then GameTooltip:AddLine(" ") end
     for _, line in ipairs({ L["Click: open / close the window"],
-        s and L["Right-click: your session (see it, show it on screen, stop it)"] or L["Right-click: start a session"], L["Drag: move"] }) do
+        s and L["Right-click: show the tracker, or stop the session"] or L["Right-click: start a session"], L["Drag: move"] }) do
         GameTooltip:AddLine(line, 0.8, 0.8, 0.8)
     end
     GameTooltip:Show()
@@ -79,12 +79,16 @@ local function MenuItems()
     end
     if #items > 0 then items[#items + 1] = { "-" } end
     if S.Current() then
-        items[#items + 1] = { S.Current().auto and L["Stop the farming session"] or L["Stop the session"], function() S.Stop() end, "down" }
+        -- (Update 166) what the session card did: the tracker on or off the screen
+        local on = S.OnScreen()
+        items[#items + 1] = { on and L["Hide the tracker"] or L["Show the tracker"], function() S.SetOnScreen(not on) end }
+        items[#items + 1] = { S.Current().auto and L["Stop the farming session"] or L["Stop the session"], function() S.Stop("you") end, "down" }
     else
         items[#items + 1] = { L["Start a session"], function() S.Start() end, "up" }
     end
     return items
 end
+FT.MenuItems = MenuItems
 
 -- (v0.57) what's waiting, quietly: newer prices on disk (green ring), a newer Wolf (gold ring); nothing else
 function FT.Alerts()
@@ -212,11 +216,11 @@ local function BuildMinimap()
     FT.Ticker(60, FT.UpdateMinimapDot)
     FT.On("FT_NEWER_VERSION", FT.UpdateMinimapDot)
     C_Timer.After(5, FT.UpdateMinimapDot)
-    -- a click: the window; right-click: sessions, and what's waiting
+    -- a click: the window; right-click: the menu (start or stop a session, show the tracker, and what's waiting).
+    -- (Update 166, Jay: "on the mini map, of course, it should just be the default") the session card is gone
     mb:SetScript("OnClick", function(self, button)
         if button ~= "RightButton" then FT.Toggle() return end
-        -- (v0.61) a session running: its card; none: the menu (Start a session, and what's waiting)
-        if FT.Session.Current() and FT.ShowSessionCard then FT.ShowSessionCard(false, self) else FT.ShowMenu(self) end
+        FT.ShowMenu(self)
     end)
     -- (Update 85.4: FT.Safe - an error stops it instead of repeating every frame)
     mb:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", FT.Safe(FollowCursor)) end)
@@ -1822,46 +1826,45 @@ end
 ---------------------------------------------------------------------------
 -- The session panel: small, movable, on screen only while a session runs
 ---------------------------------------------------------------------------
--- (Update 160, Jay's picks: H1 - S1 open, S2's strip folded - with T2's sizes and one size switch) Three sizes, the
--- same three-bar switch in the same corner on each:
---   Strip  one line: the time, what it's made, gold an hour, pause, stop (hover it: the top 3 drop under it)
---   Top 3  the strip and your three best finds under it
+-- (Update 160, Jay's picks: H1 - S1 open, S2's strip folded - with T2's sizes and one size switch)
+-- (Update 166, Jay: "the trackers just have two sizes... it shouldn't be anything more than that") Two sizes, the
+-- switch in the same corner on both; a right-click anywhere on the tracker flips between them too:
+--   Strip  one line: the time, what it's made, gold an hour, pause, stop
 --   Full   where and how long, what it's made large with gold an hour beside it, the kind of run in a line (pockets,
 --          boxes opened, dungeon runs), the finds with their icons (the newest lit for a moment), N more · Details
--- The mouse wheel over the top steps the size (over the list in Full it scrolls); the bottom corner of Full drags
--- more or fewer rows. Size, place and rows are kept after /reload.
+-- It's pinned by its top-right corner, so the switch, pause and stop never move when it changes size (it was pinned
+-- by its middle, and Top 3, the strip's hover drop-down and the mouse wheel changing the size made it jump out from
+-- under the mouse - all three gone). The wheel scrolls Full's finds. The bottom corner of Full drags more or fewer
+-- rows. Size, place and rows are kept after /reload.
 local hud
 local HUD_MIN, HUD_MAX, HUD_DEFAULT, ROW_H = 3, 14, 6, 18
 local JUST_LOOTED = 6 -- seconds the newest find stays lit
 local FULL_W = 270
-local SIZES = { "strip", "top3", "full" }
-local SIZE_TIP = { strip = "Strip", top3 = "Top 3", full = "Full" }
-local SIZE_BAR = { strip = 3, top3 = 6, full = 9 } -- the switch's bar heights
+local SIZES = { "strip", "full" }
+local SIZE_TIP = { strip = "Strip", full = "Full" }
+local SIZE_BAR = { strip = 3, full = 9 } -- the switch's bar heights
 
 local function HudRows()
     local n = FT.db.ui and FT.db.ui.hudRows
     return math.max(HUD_MIN, math.min(HUD_MAX, tonumber(n) or HUD_DEFAULT))
 end
--- the size: Strip, Top 3 or Full (folded before Update 160: the strip)
+-- the size: Strip or Full (folded before Update 160, or Top 3 before 166: the strip)
 local function HudSize()
     local ui = FT.db and FT.db.ui
     local s = ui and ui.hudSize
-    if s == "strip" or s == "top3" or s == "full" then return s end
+    if s == "strip" or s == "full" then return s end
+    if s == "top3" then return "strip" end
     return (ui and ui.hudFolded) and "strip" or "full"
 end
 FT.HudSize = HudSize
 function FT.SetHudSize(size)
     FT.db.ui = FT.db.ui or {}
     FT.db.ui.hudSize, FT.db.ui.hudFolded = size, nil
-    if hud then hud.offset, hud.peek = 0, false end
+    if hud then hud.offset = 0 end
     FT.UpdateHUD()
 end
-local function StepSize(d)
-    local cur = HudSize()
-    for i, s in ipairs(SIZES) do
-        if s == cur then return FT.SetHudSize(SIZES[math.max(1, math.min(#SIZES, i + (d < 0 and 1 or -1)))]) end
-    end
-end
+local function FlipSize() FT.SetHudSize(HudSize() == "full" and "strip" or "full") end
+FT.FlipHudSize = FlipSize
 
 local function HudRowTip(self)
     local it = self.item
@@ -1925,7 +1928,7 @@ end
 -- the size switch: three small bars, the one in use gold
 local function SizeSwitch(parent)
     local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(3 * 18 + 4, 18)
+    f:SetSize(#SIZES * 19 + 1, 18)
     f.bg = UI.RoundTex(f, "BACKGROUND", "bg0", 0.9, nil, nil, 3)
     f.bg:SetAllPoints()
     f.b = {}
@@ -1940,7 +1943,7 @@ local function SizeSwitch(parent)
         b.bar:SetPoint("BOTTOM", 0, 3)
         b.size = size
         b:SetScript("OnClick", function() FT.SetHudSize(size) end)
-        b:SetScript("OnEnter", function(self) UI.TipText(self, L[SIZE_TIP[size]], L["Strip, Top 3 or Full: the mouse wheel over the top steps through them too."]) end)
+        b:SetScript("OnEnter", function(self) UI.TipText(self, L[SIZE_TIP[size]], L["Strip or Full: a right-click on the tracker switches too."]) end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         f.b[i] = b
     end
@@ -1964,14 +1967,24 @@ local function BuildHUD()
     h:SetMovable(true)
     h:RegisterForDrag("LeftButton")
     h:SetScript("OnDragStart", h.StartMoving)
+    -- (Update 166) pinned by its top-right corner wherever it's put: changing size grows it down and to the left
+    local function PinTopRight(self)
+        local r, t = self:GetRight(), self:GetTop()
+        if not (r and t) then return end
+        self:ClearAllPoints()
+        self:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", r, t)
+        FT.db.ui = FT.db.ui or {}
+        FT.db.ui.hud = { "TOPRIGHT", "BOTTOMLEFT", r, t }
+    end
     h:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local p, _, rp, x, y = self:GetPoint()
-        FT.db.ui = FT.db.ui or {}
-        FT.db.ui.hud = { p, rp, x, y }
+        PinTopRight(self)
     end)
     local pos = FT.db.ui and FT.db.ui.hud
     if pos then h:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else h:SetPoint("RIGHT", UIParent, "RIGHT", -60, 80) end
+    if not (pos and pos[1] == "TOPRIGHT" and pos[2] == "BOTTOMLEFT") then PinTopRight(h) end
+    -- (Update 166, Jay: "if they want to right click and expand past that, they can") a right-click: the other size
+    h:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then FlipSize() end end)
     UI.Skin(h, "popup", "bg1", 0.92)
     h.dot = UI.Dot(h, 7, "up", 1, "OVERLAY")
     -- Full's top line: where and how long (the newest find for a moment instead)
@@ -2005,6 +2018,7 @@ local function BuildHUD()
         GameTooltip:Show()
     end)
     h.rateHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    h.rateHit:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then FlipSize() end end)
     -- Full: the kind of run in a line
     h.kind = UI.Text(h, 11, "muted")
     h.kindBg = UI.RoundTex(h, "BACKGROUND", "bg2", 0.9, nil, nil, 4)
@@ -2034,10 +2048,14 @@ local function BuildHUD()
         r.r:SetPoint("RIGHT", -3, 0)
         r:SetScript("OnEnter", function(self) self.hover:Show(); HudRowTip(self) end)
         r:SetScript("OnLeave", function(self) self.hover:Hide(); GameTooltip:Hide() end)
-        r:SetScript("OnClick", function(self) if self.item and not UI.ItemClick(self.item.id) then FT.OpenItem(self.item.id) end end)
+        r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        r:SetScript("OnClick", function(self, button)
+            if button == "RightButton" then return FlipSize() end -- (Update 166: as anywhere on the tracker)
+            if self.item and not UI.ItemClick(self.item.id) then FT.OpenItem(self.item.id) end
+        end)
         r:EnableMouseWheel(true)
         r:SetScript("OnMouseWheel", function(_, d)
-            if HudSize() ~= "full" then return StepSize(d) end
+            if HudSize() ~= "full" then return end
             h.offset = math.max(0, math.min((h.total or 0) - HudRows(), (h.offset or 0) - d))
             FT.UpdateHUD()
         end)
@@ -2057,13 +2075,6 @@ local function BuildHUD()
     h.more:SetScript("OnClick", function() FT.Show("sessions") end)
     h.more:SetScript("OnEnter", function(self) UI.TipText(self, L["Details"], L["Everything this session found, then and now, in You > Sessions."]) end)
     h.more:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    -- the mouse wheel over the top: the size
-    h:EnableMouseWheel(true)
-    h:SetScript("OnMouseWheel", function(_, d) StepSize(d) end)
-    -- the strip: the top 3 drop under it while the mouse is over it
-    h:SetScript("OnEnter", function(self)
-        if HudSize() == "strip" and not self.peek then self.peek = true; FT.UpdateHUD() end
-    end)
     -- the corner to drag: more or fewer rows (Full)
     h.grip = CreateFrame("Button", nil, h)
     h.grip:SetSize(12, 12)
@@ -2094,8 +2105,6 @@ local function BuildHUD()
         self.elapsed = self.elapsed + e
         if self.elapsed >= 1 then
             self.elapsed = 0
-            -- the peek tucks away once the mouse has left
-            if self.peek and not (self:IsMouseOver() and HudSize() == "strip") then self.peek = false end
             FT.UpdateHUD()
         end
     end))
@@ -2164,7 +2173,7 @@ function FT.UpdateHUD()
     h.sum = sum
     local size = HudSize()
     local strip = size ~= "full"
-    local rowsShown = size == "full" and HudRows() or ((size == "top3" or h.peek) and 3 or 0)
+    local rowsShown = size == "full" and HudRows() or 0
     h.size:Set(size)
     UI.SetTexColor(h.dot, s.paused and "accent" or "up", 1)
     h.pause:SetGlyph(s.paused and "play" or "pause", s.paused and L["Resume"] or L["Pause"])

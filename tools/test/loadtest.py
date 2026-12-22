@@ -1073,8 +1073,9 @@ step("session", function()
   FT.UpdateHUD()
   local hud = _G["WolfOfBootyBaySession"]
   if hud then
-    hud:GetScript("OnMouseWheel")(hud, -1)
-    hud:GetScript("OnMouseWheel")(hud, -5)
+    -- (Update 166: the wheel scrolls Full's finds, over the finds)
+    hud.rows[1]:GetScript("OnMouseWheel")(hud.rows[1], -1)
+    hud.rows[1]:GetScript("OnMouseWheel")(hud.rows[1], -5)
     local row = hud.rows[1]
     if row and row.item then row:GetScript("OnEnter")(row) end
     print("panel rows:", hud.total, "offset:", hud.offset, "top line:", hud.title:GetText() or "")
@@ -1125,7 +1126,7 @@ step("session", function()
     assert(not t.paused and t.trade == 250000, "the next trade wakes it")
     IsResting = rest
     GetTargetTradeMoney, GetPlayerTradeMoney = gT2, gP2
-    FT.Session.Stop()
+    FT.Session.Stop("you")
     local saved = FT.Session.List()[1]
     assert(saved and saved.trading and saved.worth >= 250000, "kept when trades brought gold")
     FT.db.session = keep
@@ -1139,7 +1140,7 @@ step("session", function()
   local mb = _G["WolfOfBootyBayMinimapButton"]
   if mb then mock.click(mb, "RightButton"); mock.click(mb, "LeftButton") end
   FT.Show("portfolio"); FT.Tabs.portfolio.SetView("sessions")
-  FT.Session.Stop()
+  FT.Session.Stop("you")
   print("saved sessions:", #FT.Session.List(), FT.Session.List()[1].name)
   FT.Tabs.portfolio.SetView("sessions")
 end)
@@ -1149,7 +1150,7 @@ end)
 -- runs; gear at the vendor's price unless a sale was seen; one line in chat at the end
 step("session pockets and boxes", function()
   if mock.reloaded then return end -- (the reload's pass: the first load's handlers count every loot twice)
-  if FT.Session.Current() then FT.Session.Stop() end
+  if FT.Session.Current() then FT.Session.Stop("you") end
   local keep = { tell = FT.Tell, src = GetLootSourceInfo, count = FT.ItemCount, rest = IsResting, inst = IsInInstance,
     zone = GetRealZoneText, instant = FT.GetItemInfoInstant, vsell = FT.VendorSell, panel = FT.S.sessionPanel, ui = FT.db.ui and FT.db.ui.hudSize }
   local told = {}
@@ -1200,10 +1201,15 @@ step("session pockets and boxes", function()
       mock.layout.Settle(h)
       local fh = io.open(paint .. "/tracker_full_boxes.paint", "w")
       if fh then fh:write(table.concat(mock.layout.Paint(h), "\n")); fh:close() end
+      -- (Update 166) and the strip
+      FT.SetHudSize("strip"); mock.layout.Settle(h)
+      fh = io.open(paint .. "/tracker_strip.paint", "w")
+      if fh then fh:write(table.concat(mock.layout.Paint(h), "\n")); fh:close() end
+      FT.SetHudSize("full")
     end
     -- 3. the run ends; its boxes opened in town go back into it
     mock.run(400, 10)
-    FT.Session.Stop()
+    FT.Session.Stop("you")
     assert(#told >= 1 and told[#told]:find("Session over", 1, true) and told[#told]:find("made", 1, true), "one line in chat: " .. tostring(told[#told]))
     local saved = FT.Session.List()[1]
     assert(saved == s, "the run saved")
@@ -1220,7 +1226,7 @@ step("session pockets and boxes", function()
     FT.Session.AutoTick(time() + 60)
     assert(FT.Session.Current() == s, "opening boxes in town: it doesn't end")
     local n = #told
-    FT.Session.Stop()
+    FT.Session.Stop("you")
     assert(#told == n + 1, "and its line again when done")
     IsResting = keep.rest
     -- (a clam or a bag of goods opened isn't a box: nothing starts, nothing counts as a box's)
@@ -1262,7 +1268,7 @@ step("session pockets and boxes", function()
     FT.VendorSell = function(id) if id == 99999902 then return 4300 end return keep.vsell(id) end
     local v, via = FT.Session.UnitValue(99999902)
     assert(v == 4300 and via == "vendor", "gear with no sale seen: the vendor's price " .. tostring(v) .. " " .. tostring(via))
-    FT.Session.Stop()
+    FT.Session.Stop("you")
     -- a farming session in one dungeon ends when you go into another
     FT.Session.Start(true)
     assert(FT.Session.Current().runZone == "Scholomance", "a farming session in Scholomance")
@@ -1280,20 +1286,20 @@ step("session pockets and boxes", function()
     held = 1
     mock.fire("LOOT_CLOSED")
     mock.run(2, 0.2)
-    FT.Session.Stop()
+    FT.Session.Stop("you")
     assert(FT.Session.List()[1] == o, "kept, though short: it opened boxes")
     -- 6. the line can be switched off
     FT.S.sessionChat = false
     FT.Session.Start(); mock.run(30); mock.fire("CHAT_MSG_MONEY", "You loot 1 Gold")
     n = #told
-    FT.Session.Stop()
+    FT.Session.Stop("you")
     assert(#told == n, "switched off: no line")
     FT.S.sessionChat = nil
   end)
   FT.Tell, GetLootSourceInfo, FT.ItemCount, IsResting, IsInInstance, GetRealZoneText = keep.tell, keep.src, keep.count, keep.rest, keep.inst, keep.zone
   FT.GetItemInfoInstant, FT.VendorSell, FT.S.sessionPanel = keep.instant, keep.vsell, keep.panel
   if FT.db.ui then FT.db.ui.hudSize = keep.ui end
-  if FT.Session.Current() then FT.Session.Stop() end
+  if FT.Session.Current() then FT.Session.Stop("you") end
   assert(ok, err)
 end)
 -- a saved session opened: what was found, then and now
@@ -1320,7 +1326,7 @@ end)
 step("auto session", function()
   LOOT_ITEM_SELF = LOOT_ITEM_SELF or "You receive loot: %s."
   LOOT_ITEM_SELF_MULTIPLE = LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d."
-  if FT.Session.Current() then FT.Session.Stop() end
+  if FT.Session.Current() then FT.Session.Stop("you") end
   local herb = "|cffffffff|Hitem:13464::::::::60:::::|h[Golden Sansam]|h|r"
   local n0 = #FT.Session.List()
   mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF_MULTIPLE, herb, 2))
@@ -1329,23 +1335,20 @@ step("auto session", function()
   FT.UpdateHUD()
   local hud = _G["WolfOfBootyBaySession"]
   assert(not (hud and hud:IsShown()), "nothing on screen")
-  -- (v0.61) a right-click on the minimap button: the session's card; Show on screen pins the small window, again
-  -- takes it off
+  -- (Update 166, Jay: "on the mini map, of course, it should just be the default") a right-click on the minimap
+  -- button: the menu, never the old session card; Show the tracker puts it on screen, Hide takes it off
   local mbtn = _G["WolfOfBootyBayMinimapButton"]
   mock.click(mbtn, "RightButton")
-  local card = _G["WolfOfBootyBaySessionCard"]
-  assert(card and card:IsShown(), "right-click: the session's card")
-  mock.layout.Settle(card)
-  local found, texts = mock.layout.Overlaps(card)
-  for _, o in ipairs(found) do print(string.format("OVERLAP [session card] %q x %q  (%dx%d px)", o[1].text:sub(1, 50), o[2].text:sub(1, 50), o[3], o[4])) end
-  for _, t in ipairs(texts) do if t.cut then print(string.format("CUT [session card] %q", t.text:sub(1, 80))) end end
-  card.show:GetScript("OnClick")(card.show, "LeftButton")
+  assert(not _G["WolfOfBootyBaySessionCard"], "no session card any more")
+  local function Item(label)
+    for _, it in ipairs(FT.MenuItems()) do if it[1] == FT.L[label] then return it end end
+  end
+  assert(Item("Show the tracker") and Item("Stop the farming session"), "the menu: show the tracker, stop")
+  Item("Show the tracker")[2]()
   hud = _G["WolfOfBootyBaySession"]
-  assert(hud and hud:IsShown(), "Show on screen: the small window")
-  card.show:GetScript("OnClick")(card.show, "LeftButton")
-  assert(not hud:IsShown(), "again: off the screen")
-  print("session card: " .. (card.name.fitText or "") .. ", " .. (card.worth:GetText() or ""))
-  card:Hide()
+  assert(hud and hud:IsShown(), "Show the tracker: on screen")
+  Item("Hide the tracker")[2]()
+  assert(not hud:IsShown(), "Hide the tracker: off the screen")
   for i = 1, 8 do mock.run(60); mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb)) end
   mock.run(400)
   assert(s.paused and s.idle, "5 quiet minutes: paused")
@@ -1400,7 +1403,7 @@ step("auto session", function()
   local s3 = FT.Session.Current()
   assert(s3 and s3 ~= s2 and s3.zone == "Winterspring" and not s3.paused, "another zone: a new session")
   GetRealZoneText = realZone
-  FT.Session.Stop()
+  FT.Session.Stop("you")
   -- resting in town: no farming session; out again with your own session: it takes over
   IsResting = function() return true end
   mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
@@ -1409,11 +1412,110 @@ step("auto session", function()
   mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
   FT.Session.Start()
   assert(FT.Session.Current() and not FT.Session.Current().auto, "your own session takes over")
-  FT.Session.Stop()
+  FT.Session.Stop("you")
   FT.S.autoSession = false
   mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
   assert(not FT.Session.Current(), "off in Settings")
   FT.S.autoSession = true
+end)
+-- (Update 166, Jay: "it just ends as soon as I hop into another layer") a layer hop - a group joined, the world
+-- reloaded (the game may even say "inside"), the group left - never ends a farming session; a real dungeon still does;
+-- one that ended for no reason you'd agree with is taken back up by your next loot there; why each ended is kept
+step("session survives a layer hop", function()
+  if mock.reloaded then return end -- (the reload pass has the first pass's addon listening too: its clocks)
+  LOOT_ITEM_SELF = LOOT_ITEM_SELF or "You receive loot: %s."
+  LOOT_ITEM_SELF_MULTIPLE = LOOT_ITEM_SELF_MULTIPLE or "You receive loot: %sx%d."
+  local S = FT.Session
+  if S.Current() then S.Stop("you") end
+  S.hopUntil = 0
+  local herb = "|cffffffff|Hitem:13464::::::::60:::::|h[Golden Sansam]|h|r"
+  local realInst, realGroup, realZone = IsInInstance, IsInGroup, GetRealZoneText
+  GetRealZoneText = function() return "Felwood" end
+  for _ = 1, 4 do mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb)); mock.run(90) end
+  local s = S.Current()
+  assert(s and s.auto and s.zone == "Felwood", "farming in Felwood")
+  local n0 = #S.List()
+  -- the hop: invited, the world reloads (the game says inside, not a dungeon), out of the group
+  IsInGroup = function() return true end
+  mock.fire("GROUP_ROSTER_UPDATE")
+  IsInInstance = function() return true, "none" end
+  mock.fire("PLAYER_ENTERING_WORLD", false, false)
+  IsInInstance = realInst
+  IsInGroup = function() return false end
+  mock.fire("GROUP_ROSTER_UPDATE")
+  mock.run(35)
+  assert(S.Current() == s, "the hop: the same session goes on")
+  mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
+  assert(S.Current() == s and s.loots >= 5, "and counts the next loot")
+  -- an inn just after the hop: waits for the hop's 3 minutes, then the usual 2 minutes
+  IsResting = function() return true end
+  mock.run(150)
+  assert(S.Current() == s, "resting right after a hop: not over yet")
+  mock.run(200)
+  assert(not S.Current(), "resting past the hop's minutes: over")
+  IsResting = function() return false end
+  assert(FT.db.sessionEnds[1].why == "resting" and FT.db.sessionEnds[1].kept, "why it ended: resting (kept)")
+  local saved = S.List()[1]
+  assert(saved.secs <= saved.stop - saved.start, "ended running: its time counted once " .. saved.secs .. " of " .. (saved.stop - saved.start))
+  -- and the ones saved before: twice the minutes they had, halved once; one with a long pause stays
+  local fake = { auto = true, start = 1000, stop = 1600, secs = 1000, items = {} }
+  local paused = { auto = true, start = 1000, stop = 5000, secs = 1200, items = {} }
+  table.insert(FT.db.sessions, 2, fake); table.insert(FT.db.sessions, 3, paused)
+  FT.db.secsFix166 = nil
+  S.FixDoubled(); S.FixDoubled()
+  assert(fake.secs == 500 and paused.secs == 1200, "old doubled times halved once: " .. fake.secs .. ", " .. paused.secs)
+  table.remove(FT.db.sessions, 3); table.remove(FT.db.sessions, 2)
+  -- a real dungeon still ends it
+  S.hopUntil = 0
+  for _ = 1, 4 do mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb)); mock.run(90) end
+  assert(S.Current(), "farming again")
+  GetRealZoneText = function() return "Scholomance" end
+  IsInInstance = function() return true, "party" end
+  mock.fire("PLAYER_ENTERING_WORLD", false, false)
+  IsInInstance = realInst
+  assert(not S.Current() and FT.db.sessionEnds[1].why == "instance", "into a dungeon: over")
+  GetRealZoneText = function() return "Felwood" end
+  -- the backstop: ended for an unknown reason, the next loot here within 15 minutes takes it back up
+  S.hopUntil = 0
+  for _ = 1, 4 do mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb)); mock.run(90) end
+  local s2 = S.Current()
+  local secs = S.Elapsed(s2)
+  local n1 = #S.List()
+  S.Stop()
+  assert(not S.Current() and FT.db.sessionEnds[1].why:sub(1, 1) == "?", "an unknown end: where it came from is kept")
+  mock.run(120)
+  mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
+  assert(S.Current() == s2 and #S.List() == n1, "the next loot here: the same session, back up")
+  assert(math.abs(S.Elapsed(s2) - secs) <= 2, "the time between doesn't count")
+  -- your own Stop is final
+  S.Stop("you")
+  mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
+  assert(S.Current() and S.Current() ~= s2, "after your Stop: a new one")
+  S.Stop("you")
+  -- a short one dropped by an unknown end is taken back too
+  mock.run(1000)
+  mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
+  local s3 = S.Current()
+  S.Stop()
+  assert(not FT.db.sessionEnds[1].kept, "too short: not kept")
+  mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
+  assert(S.Current() == s3 and s3.loots == 2, "taken back up all the same")
+  -- but not elsewhere
+  S.Stop()
+  GetRealZoneText = function() return "Winterspring" end
+  mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb))
+  assert(S.Current() ~= s3, "another zone: a new one")
+  S.Stop("you")
+  local printed = {}
+  local realPrint = FT.Print
+  FT.Print = function(t) printed[#printed + 1] = t end
+  SlashCmdList.WOLFOFBOOTYBAY("session why")
+  FT.Print = realPrint
+  assert(#printed >= 3 and printed[2]:find("you", 1, true), "/wolf session why: the ends, newest first")
+  print("layer hop: " .. #FT.db.sessionEnds .. " ends kept; " .. printed[3])
+  GetRealZoneText, IsInGroup, IsInInstance = realZone, realGroup, realInst
+  S.hopUntil = 0
+  assert(n0 >= 0)
 end)
 -- (v0.57) the quiet alerts: newer prices or a newer Wolf - a dot on the minimap button, its menu, a line at the
 -- mailbox once an hour
@@ -10951,8 +11053,8 @@ step("v0.51", function()
     d:Hide()
   end
 
-  -- (Update 160, Jay's H1/T2) the tracker's three sizes: one switch on each, the strip narrow, Top 3 its best three,
-  -- Full the rest; the mouse wheel over the top steps the size; pause and stop on every size
+  -- (Update 166, Jay: "the trackers just have two sizes") Strip and Full: one switch on each, a right-click flips them;
+  -- pinned by the top-right corner (the switch doesn't move when the size does); the wheel never changes the size
   FT.S.sessionPanel = true
   FT.Session.Start()
   FT.db.ui = FT.db.ui or {}
@@ -10970,29 +11072,33 @@ step("v0.51", function()
   for _, id in ipairs({ 10620, 12363, 12808, 7076 }) do
     mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r.")
   end
+  assert(#h.size.b == 2, "two sizes: two buttons on the switch")
+  local a = h.__anch or {}
+  local p1 = a.TOPRIGHT
+  assert(p1 and not a.CENTER and not a.RIGHT and FT.db.ui.hud[1] == "TOPRIGHT", "pinned by the top-right corner")
+  p1 = { p1.x, p1.y }
+  local n0 = 0
+  for _, r in ipairs(h.rows) do if r:IsShown() then n0 = n0 + 1 end end
+  assert(n0 == 0, "the strip: no rows " .. n0)
+  assert(not h:GetScript("OnEnter") and not h:GetScript("OnMouseWheel"), "no hover drop-down, no wheel over the strip")
   h.size.b[2]:GetScript("OnClick")(h.size.b[2])
-  assert(FT.HudSize() == "top3", "the switch: Top 3")
-  local n3 = 0
-  for _, r in ipairs(h.rows) do if r:IsShown() then n3 = n3 + 1 end end
-  assert(n3 == 3, "Top 3: three rows " .. n3)
-  h.size.b[3]:GetScript("OnClick")(h.size.b[3])
   assert(FT.HudSize() == "full" and h:GetWidth() == 270 and h.title:IsShown() and h.more:IsShown(), "Full: the panel")
-  h:GetScript("OnMouseWheel")(h, -1)
-  assert(FT.HudSize() == "full", "the wheel down at Full: stays")
-  h:GetScript("OnMouseWheel")(h, 1)
-  assert(FT.HudSize() == "top3", "the wheel up over the top: a size smaller")
-  h:GetScript("OnMouseWheel")(h, 1)
-  assert(FT.HudSize() == "strip", "and again: the strip")
-  -- the strip's peek: the top 3 under it while the mouse is over it
-  h:GetScript("OnEnter")(h)
-  local np = 0
-  for _, r in ipairs(h.rows) do if r:IsShown() then np = np + 1 end end
-  assert(np == 3 and h.peek, "hover the strip: the top 3 drop under it")
-  h.peek = false
+  local p2 = (h.__anch or {}).TOPRIGHT
+  assert(p2 and p2.x == p1[1] and p2.y == p1[2], "the corner stayed where it was")
+  h.rows[1]:GetScript("OnMouseWheel")(h.rows[1], 1)
+  assert(FT.HudSize() == "full", "the wheel over the finds: scrolls, the size stays")
+  h:GetScript("OnMouseUp")(h, "RightButton")
+  assert(FT.HudSize() == "strip", "a right-click: the strip")
+  h:GetScript("OnMouseUp")(h, "LeftButton")
+  assert(FT.HudSize() == "strip", "a left click doesn't")
+  h:GetScript("OnMouseUp")(h, "RightButton")
+  assert(FT.HudSize() == "full", "a right-click again: Full")
+  FT.db.ui.hudSize = "top3"
+  assert(FT.HudSize() == "strip", "Top 3 from before 166: the strip")
   FT.SetHudSize("full")
-  print("tracker: strip/top3/full ok, full " .. h:GetWidth() .. " x " .. h:GetHeight())
+  print("tracker: strip/full ok, full " .. h:GetWidth() .. " x " .. h:GetHeight())
   FT.db.ui.hudSize, FT.db.ui.hudFolded = nil, nil
-  FT.Session.Stop()
+  FT.Session.Stop("you")
 
   -- Make gold (Update 72): Flip: Dips, Leveling mats · Farm: Spots, Drops, Dungeons, Gathering · Raids, PvP
   local keys = {}
