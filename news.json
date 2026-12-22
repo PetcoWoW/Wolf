@@ -2,6 +2,19 @@
  "v": 1,
  "entries": [
   {
+   "id": "wh-384321",
+   "kind": "rule",
+   "text": "Another Mage Gold Farm Removed - Shaper's Terrace Hotfixed in WoW: Forever",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384321/another-mage-gold-farm-removed-shapers-terrace-hotfixed-in-wow-forever",
+   "seen": "2026-12-22",
+   "at": 1797908296,
+   "strength": 2,
+   "scope": "all",
+   "groups": [],
+   "read": true
+  },
+  {
    "id": "wh-384297",
    "kind": "rule",
    "text": "Everything About Tier 1 Tokens in WoW: Forever - Boss Drops and Required Dungeons",
