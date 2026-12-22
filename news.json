@@ -15,6 +15,21 @@
    "read": true
   },
   {
+   "id": "wh-384328",
+   "kind": "rule",
+   "text": "Arcanum of Rapidity Enchant Buffed for Casters in WoW: Forever Hotfix",
+   "src": "wowhead",
+   "url": "https://www.wowhead.com/news=384328/arcanum-of-rapidity-enchant-buffed-for-casters-in-wow-forever-hotfix",
+   "seen": "2026-12-22",
+   "at": 1797967200,
+   "strength": 3,
+   "scope": "all",
+   "groups": [
+    712
+   ],
+   "read": true
+  },
+  {
    "id": "wh-384297",
    "kind": "rule",
    "text": "Everything About Tier 1 Tokens in WoW: Forever - Boss Drops and Required Dungeons",
