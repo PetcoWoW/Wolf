@@ -1,5 +1,24 @@
 # Wolf
 
+## Update 166 - A session tracker that stays put, and layer hops that don't end your session
+
+- **Layer hops don't end your session any more** (Jay: "it just ends as soon as I hop into another layer"). The game
+  can say you're "inside" while the world reloads around a hop, and Wolf took that for walking into a dungeon. Now
+  only a real dungeon, raid, battleground or arena ends a session that way, and for 3 minutes after you join or leave
+  a group or see a loading screen, only your hearth, a flight, a real instance or your Stop can end it.
+- **A backstop:** a farming session that ended less than 15 minutes ago for any other reason is picked back up by
+  your next loot in the same zone - the same totals, the minutes between not counted.
+- **/wolf session why** says why your last sessions ended, so if one ever ends when it shouldn't, we'll know what did.
+- **Two sizes, Strip and Full** (Jay: "the trackers just have two sizes"). The switch sits in the corner of both, and
+  a right-click anywhere on the tracker flips between them. Top 3, the strip's hover drop-down and the mouse wheel
+  changing the size are gone; the wheel still scrolls Full's finds.
+- **It stays put:** pinned by its top-right corner, so pause, stop and the switch never move when the size changes
+  (it was pinned by its middle and jumped out from under your mouse).
+- **The minimap icon is the default again:** hover it for your session's gold and gold an hour; right-click for the
+  menu - Show or Hide the tracker, Stop the session. The old session card is gone.
+- **Fixed: a farming session that ended while running (a hearth, a flight, an inn) was saved with its minutes counted
+  twice**, so Sessions showed half its real gold an hour. Old sessions where it shows are halved once.
+
 ## Update 165 - The sniper stays on a hit (lessons from Midas)
 
 - **A hit gets the line to itself.** Whoever lists one cheap usually lists more at that price within seconds, so for
