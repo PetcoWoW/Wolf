@@ -1,5 +1,37 @@
 # Wolf
 
+## Update 168 - A clearer session tracker, a quieter Wolf, and a tidy-up
+
+**The session tracker**
+
+- **Each number says what it is.** The strip reads `12:40  made 48g 20s · 31g /hr`. Full shows the zone and time on
+  top, then MADE and AN HOUR in two boxes the same size, then what the run found.
+- **Put it away:** the new **–** button hides the tracker and the session keeps running. A small green dot on the
+  minimap button says a session is still going.
+- **Right-click the minimap button:** shows or hides the tracker (or starts a session when none runs). No menu any
+  more: newer prices and a newer Wolf stay on the button's glow and tooltip (/reload loads them).
+- **Bind-on-pickup loot counts at what you'll really get:** the vendor's price, or disenchanting when your character
+  can disenchant it and that pays more. It never reaches the auction house, so its auction price no longer counts.
+- **A redraw that fails is logged and tried again,** not left frozen until a /reload.
+
+**Quieter**
+
+- **Enchanting customers are off unless you turn them on** (Settings > General, "Find me enchanting customers"), and
+  never write in chat: who asked in the last hour is on Craft > Enchanting. A character that can't disenchant hears
+  nobody, and enchants saved by mistake for one are dropped.
+- **Undercuts are a row in the sell alert**, first in the list, once a day an item ("Tell me when I'm undercut").
+- **Gone, with their settings:** the wolf's notes in chat, the line after an auction house visit, farm tips in chat
+  and other Wolf users' deals in chat. They went to a quiet log nobody read.
+
+**Tidier**
+
+- **History is kept 28 days at most**, per Blizzard's terms of Dec 6 (day candles and intraday: 7, 14, 21 or 28
+  days). A longer saved choice comes down to 28.
+- **Each setting is in Settings once** (Look, sizes, ticker and tooltip in Basics; the memes in Alerts).
+- **The guided start is gone** (retired in Update 146), and so are old tab names (The Desk, Raid & PvP, Closed beta).
+- **Order books are stored flat**, one table per item instead of one per price: a little less memory held after a
+  visit to the auction house.
+
 ## Update 167 - Lighter on memory, at the auction house and away from it
 
 Measured on a login, a visit to the auction house with a full scan of 40,000 listings, and a minute of sniping
