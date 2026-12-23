@@ -33,6 +33,11 @@ ap.add_argument("--budget-frame", type=float, default=0, help="ms the slowest fr
 # both sides' work lands in the measured frames
 ap.add_argument("--transfer", action="store_true", help="send and take a whole hourly-prices transfer at 40 s")
 ap.add_argument("--budget-peak", type=int, default=0, help="KB Wolf may reach while running, garbage included (0: report only)")
+# (Update 167, Jay: "Wolf is climbing a lot in memory/fps drop usage after AH") a visit to the auction house: open at
+# 30 s with Wolf's window on its AH tab, a whole-house scan of ~40,000 listings across the price file's items (Wolf's own
+# or another addon's: the same list), the sniper on an item for a minute, closed at 120 s - and the memory every 5 s
+ap.add_argument("--budget-made", type=int, default=0, help="with --made: MB Wolf may make (allocate) in the whole run (0: report only)")
+ap.add_argument("--ah", type=int, default=0, help="visit the auction house this many times: 90 s each, every 150 s from 30 s (a full scan each, prices moved, the sniper)")
 a = ap.parse_args()
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -196,10 +201,87 @@ if a.transfer:
         C_Timer.After(5, Done)
       end)
     end''')(ns)
+if a.ah:
+    lua.execute("mock.ahVisits = %d" % a.ah)
+    lua.eval('''function(FT)
+      local AH = C_AuctionHouse
+      local ids = {}
+      FT.Hist.EachItem(function(id) if type(id) == "number" then ids[#ids + 1] = id end end)
+      table.sort(ids)
+      local list, seed = {}, 7
+      local function rnd(n) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n end
+      local sellers = {}
+      for i = 1, 400 do sellers[i] = "Seller" .. i end
+      while #list < 40000 and #ids > 0 do
+        local id = ids[rnd(#ids) + 1]
+        list[#list + 1] = { id, 1 + rnd(20), 100 + rnd(500000), sellers[rnd(400) + 1] }
+      end
+      mock.ahList = #list
+      AH.GetNumReplicateItems = function() return mock.ahOpenList and #list or 0 end
+      AH.GetReplicateItemInfo = function(i)
+        local x = list[i + 1]
+        if not x then return end
+        return "x", nil, x[2], 1, false, 1, nil, 0, 0, x[3] * x[2], 0, 0, false, x[4], nil, false, x[1]
+      end
+      -- the sniper's answers: a real commodity's book, 200 listings, each its own table as the game gives them
+      AH.GetNumCommoditySearchResults = function(id) return (FT.ahOpen and id == ids[5]) and 200 or 0 end
+      AH.HasFullCommoditySearchResults = function() return true end
+      AH.GetCommoditySearchResultInfo = function(id, i)
+        return { itemID = id, unitPrice = 900000 + i * 1000 + rnd(500), quantity = 1 + rnd(20), owners = { sellers[1 + (i % 400)] },
+          totalNumberOfOwners = 1, timeLeftSeconds = 3600 * (1 + rnd(40)), containsOwnerItem = false, auctionID = i }
+      end
+      local realRep = AH.ReplicateItems
+      AH.ReplicateItems = function(...)
+        mock.ahAsked = true
+        C_Timer.After(4, function() mock.ahOpenList = true; mock.fire("REPLICATE_ITEM_LIST_UPDATE") end)
+        if realRep then return realRep(...) end
+      end
+      local function Visit(v)
+        mock.ahMark = "open"
+        FT.db.lastReplicate = 0
+        mock.ahAsked, mock.ahOpenList = false, false
+        -- the prices moved since the last visit
+        for _, x in ipairs(list) do x[3] = math.max(1, math.floor(x[3] * (0.9 + rnd(21) / 100))) end
+        mock.fire("AUCTION_HOUSE_SHOW")
+        C_Timer.After(1, function()
+          if v == 1 and FT.Toggle then pcall(FT.Toggle) end
+          -- nobody asked for the scan (auto scan off): another addon's, read the same way
+          if not mock.ahAsked then FT.Scanner.otherReplicateAt = GetTime(); mock.ahOpenList = true; mock.fire("REPLICATE_ITEM_LIST_UPDATE") end
+        end)
+        -- the sniper on one item for a minute: answers as they're asked
+        C_Timer.After(20, function()
+          local SN = FT.Snipe
+          if SN and SN.Snipe and ids[5] then
+            -- (the server answers what was asked, 0.3 s later: an answer nobody asked for is read in full)
+            if not mock.ahAnswers then
+              mock.ahAnswers = true
+              local realSend = AH.SendSearchQuery
+              AH.SendSearchQuery = function(key, ...)
+                local id = type(key) == "table" and key.itemID
+                if id and FT.ahOpen then C_Timer.After(0.3, function() if FT.ahOpen then mock.fire("COMMODITY_SEARCH_RESULTS_UPDATED", id) end end) end
+                if realSend then return realSend(key, ...) end
+              end
+            end
+            pcall(SN.Snipe, ids[5], 915000) -- (a snipe price under most of the 200 listings, as one is)
+          end
+        end)
+        C_Timer.After(90, function()
+          mock.ahMark = "closed"
+          if FT.Snipe and FT.Snipe.Stop then pcall(FT.Snipe.Stop) end
+          mock.fire("AUCTION_HOUSE_CLOSED")
+          if v == 1 and FT.Toggle and FT.frame and FT.frame:IsShown() then pcall(FT.Toggle) end
+        end)
+      end
+      for v = 1, mock.ahVisits do C_Timer.After(30 + 150 * (v - 1), function() Visit(v) end) end
+      -- (the test's own list: not Wolf's to hold, once the last visit's over)
+      C_Timer.After(30 + 150 * (mock.ahVisits - 1) + 91, function() for k = #list, 1, -1 do list[k] = nil end end)
+    end''')(ns)
 frame = lua.eval('mock.frame')
 step = 1 / a.fps
 lua.execute("function GetFramerate() return %f end" % a.fps)
 frames, peak, t = [], mem(False), 0.0
+ahMarks, ahHeld = [], []
+ahHeldAt = set(int(x / step) for x in [25] + [28 + 150 * v for v in range(1, a.ah)] + [122 + 150 * v for v in range(a.ah)] + [a.seconds - 1])
 prof, profiles = lua.eval('mock.profiled'), []
 peak_at = 0
 n = int(a.seconds / step)
@@ -212,7 +294,9 @@ if a.made:
         local m0 = collectgarbage("count")
         local ok = realCall(where, fn, ...)
         local d = collectgarbage("count") - m0
-        if d > 500 and where ~= "timer" then
+        local from = tonumber(os.getenv("WOLF_MADE_FROM"))
+        if from and GetTime() + 1795560000 - (mock.t0 or 0) < from then return ok end
+        if d > (tonumber(os.getenv("WOLF_MADE_MIN")) or 500) and (where ~= "timer" or os.getenv("WOLF_MADE_TIMERS")) then
           local i = debug.getinfo(fn, "S")
           local k = i.short_src:match("([^/]+)$") .. ":" .. i.linedefined
           mock.madeBy[k] = (mock.madeBy[k] or 0) + d
@@ -257,11 +341,15 @@ for i in range(n):
         profiles.append((ms, t, [(round(100 * v / tot), k) for v, k in top]))
     t += step
     frames.append((ms, t))
-    if a.made and i % 300 == 0:
+    if a.made and i % (int(5 / step) if a.ah else 300) == 0:
         marks.append((round(t), mem(False) - made0))
     if i % 30 == 0 and not a.made:
         m = mem(False)
         if m > peak: peak, peak_at = m, t
+    if a.ah and i % int(5 / step) == 0:
+        ahMarks.append((round(t), mem(False) - m0, sum(f[0] for f in frames[-int(5 / step):])))
+    if a.ah and i in ahHeldAt and not a.made: # (a full collect would reset what --made counts)
+        ahHeld.append((round(t), mem(True) - m0))
 if a.made:
     print("  made (allocated) by second: " + ", ".join("%ds %d MB" % (tt, mm / 1024) for tt, mm in marks))
     mj = lua.eval('mock.madeJob')
@@ -284,6 +372,11 @@ if a.made:
 m_after = mem(True)
 
 print("Wolf at login, %d s of play (%s)" % (a.seconds, os.path.basename(a.feed)))
+if a.ah:
+    print("  the AH: %d visits, %s listings each, every 150 s from 30 s" % (a.ah, lua.eval("mock.ahList")))
+    print("  memory (garbage included) / Wolf's ms in the last 5 s:")
+    print("    " + ", ".join("%ds %d MB/%d ms" % (tt, mm / 1024, ms) for tt, mm, ms in ahMarks))
+    print("  held (after a full collect): " + ", ".join("%ds %d KB" % (tt, mm) for tt, mm in ahHeld))
 print("  saved data loaded      %7d KB" % (m_saved - m0))
 print("  the addon's files      %7d KB  (price feed included)" % (m_files - m_saved))
 print("  login events           %7.0f ms  (loaded %.0f, login %.0f, world %.0f)" % (ms_loaded + ms_login + ms_world, ms_loaded, ms_login, ms_world))
@@ -385,5 +478,6 @@ bad = []
 if a.budget_held and m_after - m0 > a.budget_held: bad.append("held %d KB > %d" % (m_after - m0, a.budget_held))
 if a.budget_peak and peak - m0 > a.budget_peak: bad.append("peak %d KB > %d" % (peak - m0, a.budget_peak))
 if a.budget_frame and slow[0][0] > a.budget_frame: bad.append("slowest frame %.0f ms > %.0f" % (slow[0][0], a.budget_frame))
+if a.made and a.budget_made and marks and marks[-1][1] / 1024 > a.budget_made: bad.append("made %d MB > %d" % (marks[-1][1] / 1024, a.budget_made))
 if bad:
     print("OVER BUDGET: " + "; ".join(bad)); sys.exit(1)

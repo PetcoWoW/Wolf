@@ -148,13 +148,19 @@ function SN.OnResult(id, rows, n)
             if not under or r.p < under then under = r.p end
         end
     end
-    SN.seen[id] = { low = low, n = n or #(rows or {}), t = GetTime() }
-    -- every listing, cheapest first (the tab shows them)
-    local sorted = {}
-    -- (Update 164: with its sellers, for the table's Seller column)
-    for _, r in ipairs(rows or {}) do if r.p then sorted[#sorted + 1] = { p = r.p, q = r.q or 1, o = r.o } end end
-    table.sort(sorted, function(a, b) return a.p < b.p end)
-    SN.rows[id] = sorted
+    local seen = SN.seen[id] or {}
+    seen.low, seen.n, seen.t = low, n or #(rows or {}), GetTime()
+    SN.seen[id] = seen
+    -- every listing read, cheapest first (the tab shows them, with sellers). (Update 167) the scanner's rows as they
+    -- are - fresh tables, read cheapest first - not copied every answer; sorted only if they came out of order
+    rows = rows or {}
+    for i = 2, #rows do
+        if (rows[i].p or 0) < (rows[i - 1].p or 0) then
+            table.sort(rows, function(a, b) return (a.p or 0) < (b.p or 0) end)
+            break
+        end
+    end
+    SN.rows[id] = rows
     local was = SN.hits[id]
     if under then
         SN.hits[id] = { id = id, price = under, qty = qty, max = x.max, t = GetTime(), low = low }

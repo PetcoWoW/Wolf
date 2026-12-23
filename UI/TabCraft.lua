@@ -120,7 +120,7 @@ function T.MakeRows()
             total = total + 1
             local e = FT.Craft.Eval(r)
             local c = pc[r.key]
-            local rate = e.stats and e.stats.sales
+            local rate = FT.Sales.Rate(r.output) -- (Update 167: was e.stats.sales - every recipe's full stats)
             local perDay = c and c.perDay or (rate and (rate.sold or 0) >= 3 and rate.perDay) or nil
             local profit = c and c.profit or e.profit
             local st = FT.An and FT.An.Stats(r.output)

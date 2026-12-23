@@ -89,21 +89,22 @@ local function UseCache()
     cache, cacheKey = caches[key] or {}, key
 end
 -- new prices: the items they're of are counted again (all of them after a whole market came in)
+local sales = {} -- (Update 167) An.Sale's: id -> { at, price, spike, sale }
 local function Forget()
     local changed, _, all = FT.Hist.TakeChanged("stats")
-    if all then return wipe(cache) end
-    for id in pairs(changed) do cache[id] = nil end
+    if all then wipe(sales); return wipe(cache) end
+    for id in pairs(changed) do cache[id], sales[id] = nil, nil end
 end
 local STATS_FRESH = 600 -- seconds: counted again after this anyway (the fair price weighs prices by their age)
 FT.On("FT_PRICES_CHANGED", Forget)
 FT.On("FT_SCAN_DONE", Forget)
 FT.On("FT_HOUSE_CHANGED", function()
     UseCache()
-    wipe(cache)
+    wipe(cache); wipe(sales)
 end)
-FT.On("FT_HOUSE_USE", UseCache)
-FT.On("FT_LIVE_UPDATED", function(itemID) if itemID then cache[itemID] = nil end end)
-FT.On("FT_SETTINGS_CHANGED", function() wipe(cache) end)
+FT.On("FT_HOUSE_USE", function() UseCache(); wipe(sales) end)
+FT.On("FT_LIVE_UPDATED", function(itemID) if itemID then cache[itemID], sales[itemID] = nil, nil end end)
+FT.On("FT_SETTINGS_CHANGED", function() wipe(cache); wipe(sales) end)
 
 -- the close of the last day up to `day`
 local function CloseAtOrBefore(daily, day)
@@ -153,22 +154,37 @@ local SLOW_HOURS = 12  -- "hardly bought" needs at least this many hours watched
 
 -- The prices to weigh: { p, q (listed), t, span (how long it stood), n (auctions), sl (sellers) }, each from before
 -- the last hour and of the last days
-local function Observations(itemID, now, cutoff)
-    local obs = {}
+-- (Update 167) the observations are kept in a pool and reused, call after call: the crafting list weighs ~2,300
+-- items after every scan, and a fresh table for every price of every one was half its garbage. FairNow reads them
+-- and lets go before it returns; nothing else holds them.
+local pool, obs, nObs = {}, {}, 0
+local byT = function(a, b) return a.t < b.t end
+local byP = function(a, b) return a.p < b.p end
+local listed = {}
+local function Observations(itemID, now, cutoff, daily)
+    nObs = 0
     local function Add(p, q, t, span, n, sl)
         if not (p and p > 0 and t) or t > cutoff or now - t > LOOK_BACK then return end
-        obs[#obs + 1] = { p = p, q = q, t = t, span = span, n = n, sl = sl }
+        nObs = nObs + 1
+        local o = pool[nObs]
+        if not o then o = {}; pool[nObs] = o end
+        o.p, o.q, o.t, o.span, o.n, o.sl, o.w = p, q, t, span, n, sl, nil
+        obs[nObs] = o
     end
     local snaps = FT.Hist.Snaps(itemID)
     local firstSnap = snaps and snaps.t[1]
     local today = FT.Day()
     -- the days before today: their close stood about half a day (where the hours' prices don't cover it)
-    for _, day in ipairs(FT.Hist.Daily(itemID, 5)) do
+    -- (Update 167) the last 5 days: from the 60 Stats has built already, else built alone (the shared 60-day build
+    -- made for five days was ~10 MB of garbage across the crafting list)
+    local from = today - 4
+    for _, day in ipairs(daily or FT.Hist.RecentDays(itemID, 5)) do if day.day >= from then
         local stood = day.t + 43200
         if day.day < today and (not firstSnap or stood < firstSnap) then Add(day.c, day.v, stood, 12 * 3600, day.n, nil) end
-    end
+    end end
     if snaps then
         for i, t in ipairs(snaps.t) do Add(snaps.p[i], snaps.q[i], t, nil, snaps.n[i], snaps.sl and snaps.sl[i]) end
+        for i = #obs, nObs + 1, -1 do obs[i] = nil end
         return obs
     end
     -- not every price of it is kept (it doesn't matter to you): today's count too - its newest price and the one
@@ -179,19 +195,20 @@ local function Observations(itemID, now, cutoff)
     if before and before.t ~= t and FT.Day(before.t) == today then
         Add(before.p, before.q, before.t, nil, before.n, before.sl)
     end
+    for i = #obs, nObs + 1, -1 do obs[i] = nil end
     return obs
 end
 
 -- fair price, and what's usual by the same weights: how many listed, in how many auctions, by how many sellers
 -- (nil: no prices from before the last hour; the usual auctions and sellers: nil while none were counted)
-function An.FairNow(itemID)
+function An.FairNow(itemID, daily)
     local now = time()
     local cutoff = now - SETTLED
-    local obs = Observations(itemID, now, cutoff)
+    local obs = Observations(itemID, now, cutoff, daily)
     if #obs == 0 then return nil end
-    table.sort(obs, function(a, b) return a.t < b.t end)
+    table.sort(obs, byT)
     -- an hour's price stood until the next one (3 hours at most: a long silence says nothing)
-    local listed = {}
+    for i = #listed, 1, -1 do listed[i] = nil end
     for i, o in ipairs(obs) do
         if not o.span then
             local until_ = obs[i + 1] and obs[i + 1].t or cutoff
@@ -217,7 +234,7 @@ function An.FairNow(itemID)
         if (o.sl or 0) > 0 then sumS, weightS = sumS + o.sl * r, weightS + r end
     end
     -- the weighted median price
-    table.sort(obs, function(a, b) return a.p < b.p end)
+    table.sort(obs, byP)
     local fair, acc = obs[#obs].p, 0
     for _, o in ipairs(obs) do
         acc = acc + o.w
@@ -593,7 +610,38 @@ local function Over(now, usual, more, atLeast)
     return now >= usual * more and now - usual >= atLeast
 end
 
-function An.Stats(itemID)
+-- (Update 167, Jay: "Wolf is climbing a lot in memory/fps drop usage after AH") the price, the fair price and whether
+-- it's a spike - all the crafting list needs of an item - without the rest of Stats (60 days of candles, the trend,
+-- how it behaves). The list asks it of ~2,300 items after every scan, and Stats made ~170 MB of garbage there. Read
+-- from Stats when it's counted already; the same answer either way.
+local builtStats -- (Stats put in An.Stats' place - the tests' made-up stats - is read through: nothing in the game replaces it)
+function An.Sale(itemID)
+    if builtStats and An.Stats ~= builtStats then
+        local x = An.Stats(itemID) or {}
+        return x.price, x.spike, x.sale or x.price, x.fair
+    end
+    local kept = cache[itemID]
+    if kept and GetTime() - kept.countedAt < STATS_FRESH then return kept.price, kept.spike, kept.sale, kept.fair end
+    local s = sales[itemID]
+    if s and GetTime() - s.at < STATS_FRESH then return s.price, s.spike, s.sale, s.fair end
+    local price = FT.Price(itemID)
+    local fair = price and An.FairNow(itemID)
+    local spike = (FT.S.spikeGuard ~= false and price and fair and price > fair * (1 + (FT.S.spikeAbove or 50) / 100)) and true or false
+    s = { at = GetTime(), price = price, spike = spike, sale = (spike and fair) or price, fair = fair }
+    sales[itemID] = s
+    return s.price, s.spike, s.sale, s.fair
+end
+-- (Update 167) the fair price alone, as Stats counts it (light: no 60 days of candles)
+function An.Fair(itemID)
+    if builtStats and An.Stats ~= builtStats then return (An.Stats(itemID) or {}).fair end
+    local kept = cache[itemID]
+    if kept and GetTime() - kept.countedAt < STATS_FRESH then return kept.fair end
+    return An.FairNow(itemID)
+end
+
+-- passing: (Update 167) counted for a pass over thousands of items (the deals) and not kept - kept, they were ~4.7 MB
+-- held all session for items nobody opens; one that's kept already is read as usual
+function An.Stats(itemID, passing)
     local kept = cache[itemID]
     if kept and GetTime() - kept.countedAt < STATS_FRESH then return kept end
     local s = { countedAt = GetTime(), id = itemID }
@@ -667,7 +715,7 @@ function An.Stats(itemID)
 
     local book = FT.Hist.Book(itemID)
     MarketNow(s, itemID, book)
-    s.fair, s.typicalQ, s.typicalN, s.typicalS = An.FairNow(itemID)
+    s.fair, s.typicalQ, s.typicalN, s.typicalS = An.FairNow(itemID, daily)
     -- the first day the market is watched (no day before today): the fair price of the hours seen is the average
     if not s.avg and s.fair and Watched(avgDays) <= 1 then s.avg, s.avgN, s.avgFair = s.fair, 0, true end
     s.dev = Change(s.price, s.avg)
@@ -719,11 +767,13 @@ function An.Stats(itemID)
     s.daily, s.closes = nil, nil
     -- (Update 120, the memory) kept as a fresh table with only what's true or set: the flags that are false (most of
     -- them, for most items) are left out, so ~40 fields become ~30 and the table half the size (thousands are kept)
+    if passing then return s end
     local kept = {}
     for k, v in pairs(s) do if v ~= false then kept[k] = v end end
     cache[itemID] = kept
     return kept
 end
+builtStats = An.Stats
 
 local function Usually(x) return FT.Num(math.floor(x + 0.5)) end
 

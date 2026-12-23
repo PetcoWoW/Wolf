@@ -135,7 +135,11 @@ end
 
 -- bought cheap, listed again near the fair price
 local function ToResell(id, p, t, mine, below)
-    local s = FT.An.Stats(id)
+    -- (Update 167) not under its fair price by enough: no deal, whatever else Stats would say (the fair below is never
+    -- higher than this) - asked first, without 60 days of candles for each of ~1,500 items a pass
+    local fair0 = FT.An.Fair(id)
+    if not fair0 or fair0 <= 0 or p > fair0 * (1 - below) then return nil end
+    local s = FT.An.Stats(id, true) -- (Update 167: not kept - every item, each pass)
     local fair = s.fair
     if fair and s.avg and s.avg > 0 and s.avg < fair then fair = s.avg end
     if not fair or fair <= 0 or p > fair * (1 - below) then return nil end

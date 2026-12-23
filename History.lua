@@ -1152,6 +1152,15 @@ end
 
 -- (tests) a build not shared; the days read; the read days let go
 function H.DailyFresh(id, days) return BuildDaily(id, days) end
+-- (Update 167) the last few days alone, built for the asker and not kept: the fair price reads only their closes,
+-- counts and times (none of which lean on the days before), and taking them from the shared 60-day build made all
+-- 60 days of ~2,300 items after every scan (~10 MB of garbage) to read five
+-- (a history put in H.Daily's place - the tests' made-up days - is read through it: nothing in the game replaces it)
+local builtDaily
+function H.RecentDays(id, days)
+    if builtDaily and H.Daily ~= builtDaily then return H.Daily(id, days) end
+    return BuildDaily(id, days)
+end
 function H.ReadDays(id) return AllDays(id) end
 function H.DropCaches() for k in pairs(st.days) do st.days[k] = nil end end
 
@@ -1184,6 +1193,8 @@ function H.Daily(id, days)
     shared[key] = m
     return m
 end
+
+builtDaily = H.Daily
 
 -- candles of `bucket` seconds from the item's looks (the last `maxCount`)
 function H.Intraday(id, bucket, maxCount)

@@ -27,13 +27,21 @@ done
 # (Update 119) login memory and frames, as the game's memory list sees them: the peak with garbage, the slowest frame
 if [[ -z "$1" ]]; then
   ( python3 "$T/W/tools/test/memtest.py" "$T/W" "$T/hourly.lua" --seconds 120 --top 0 \
-      --budget-held 44000 --budget-peak 75000 --budget-frame 40 > "$T/outM" 2>&1; echo "exit $?" >> "$T/outM" ) &
+      --budget-held 36000 --budget-peak 75000 --budget-frame 40 > "$T/outM" 2>&1; echo "exit $?" >> "$T/outM" ) &
+  # (Update 167, Jay: "Wolf is climbing a lot in memory/fps drop usage after AH") a login and a visit to the auction
+  # house - a full scan of 40,000 listings, a minute of sniping - and what Wolf makes (throwaway the game cleans up)
+  ( python3 "$T/W/tools/test/memtest.py" "$T/W" "$T/hourly.lua" --seconds 180 --ah 1 --made --top 0 \
+      --budget-made 110 > "$T/outA" 2>&1; echo "exit $?" >> "$T/outA" ) &
 fi
 wait
 fail=0
 if [[ -f "$T/outM" ]]; then
   echo "Memory at login: $(grep -E "held after login" "$T/outM" | sed "s/^ *//"); $(grep -E "peak while running" "$T/outM" | sed "s/^ *//"); $(grep -E 'slowest frames' "$T/outM" | cut -d, -f1 | sed 's/^ *//')"
   grep -E "OVER BUDGET|ERRORS" "$T/outM" && fail=1
+fi
+if [[ -f "$T/outA" ]]; then
+  echo "At the auction house: made $(grep -E "made \(allocated\)" "$T/outA" | sed 's/.*, //') in 3 minutes (login, a full scan, a minute sniping)"
+  grep -E "OVER BUDGET|ERRORS" "$T/outA" && fail=1
 fi
 for v in W B; do
   name=$([ $v = W ] && echo "Wolf" || echo "CurseForge build")

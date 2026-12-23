@@ -1,5 +1,26 @@
 # Wolf
 
+## Update 167 - Lighter on memory, at the auction house and away from it
+
+Measured on a login, a visit to the auction house with a full scan of 40,000 listings, and a minute of sniping
+(Update 166 / Update 167):
+
+- **What Wolf holds after login: 39 MB / 32 MB.**
+- **What it makes and throws away in those three minutes: 140 MB / 96 MB** - what the game's memory list shows
+  climbing, and what it stops to clean up (the frame drops). A full scan's burst: 50 MB / 31 MB. Sniping: 0.22 MB a
+  second / 0.13. A login: 64 MB / 46 MB.
+
+What changed (nothing you see; the numbers are the same):
+
+- **The crafting list reads only what it uses:** each recipe's price and whether that price is a spike. It worked out
+  everything about every one of ~2,300 items after each scan - 60 days of candles, trends - to read those two.
+  Everything else is worked out when you open a recipe.
+- **The fair price builds only its last 5 days**, not all 60, and reuses what's already built.
+- **Deals don't keep the full stats of every item they look at** (~4.7 MB held all session), and skip them for items
+  that aren't under their fair price by enough.
+- **The sniper reads listings only up to the most you'll pay** (and at least 20), not all of them: the game makes a
+  table for every row read, and an answer was ~130 KB of throwaway; it's ~25 KB. It also stopped copying them.
+
 ## Update 166 - A session tracker that stays put, and layer hops that don't end your session
 
 - **Layer hops don't end your session any more** (Jay: "it just ends as soon as I hop into another layer"). The game

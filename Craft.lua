@@ -256,6 +256,13 @@ end
 local WORDED = {}
 for _, k in ipairs({ "liquidity", "risks", "signal", "strength", "reason", "sell", "sellStrength", "sellReason" }) do WORDED[k] = true end
 local Wordy = { __index = function(e, k)
+    -- (Update 167) the item's full stats, the first time they're read
+    if k == "stats" then
+        local id = rawget(e, "output")
+        local s = id and FT.An.Stats(id)
+        rawset(e, "stats", s)
+        return s
+    end
     if not WORDED[k] or rawget(e, "worded") then return nil end
     rawset(e, "worded", true)
     Word(e)
@@ -277,9 +284,10 @@ function C.Eval(r)
     C.List()
     local e = {}
     e.cost, e.complete, e.parts, e.missing = Materials(r, 0, { [r.key] = true })
-    local stats = FT.An.Stats(r.output)
-    e.stats, e.rawUnit, e.spike = stats, stats.price, stats.spike
-    e.sellUnit = stats.sale or stats.price
+    -- (Update 167) the price and its spike check only; the item's full stats (e.stats) when something reads them
+    local price, spike, sale = FT.An.Sale(r.output)
+    e.output, e.rawUnit, e.spike = r.output, price, spike
+    e.sellUnit = sale or price
     local made = r.outputQty
     local atHouse = e.sellUnit and e.sellUnit * made * Cut()
     local vendorPays = FT.VendorSell(r.output)
@@ -1374,7 +1382,7 @@ function C.WorthLearning(prof)
     for _, r in ipairs(C.AllRecipes()) do
         if next(r.knownBy) == nil and profs[r.prof] and (prof == nil or prof == "all" or r.prof == prof) then
             local e = C.Eval(r)
-            local rate = e.stats and e.stats.sales
+            local rate = FT.Sales.Rate(r.output) -- (Update 167: was e.stats.sales - the full stats of every one)
             local perDay = rate and (rate.hours or 0) >= 12 and rate.perDay or 0
             if e.complete and e.profit and e.profit > 0 and perDay >= 1 then
                 local src = C.RecipeSource(r) or {}

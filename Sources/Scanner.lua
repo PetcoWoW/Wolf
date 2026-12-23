@@ -356,9 +356,16 @@ end
 ---------------------------------------------------------------------------
 local function MaxRows() return (FT.S.scanPages or 5) * 50 end
 
--- the rows of a search into one item's book: (item, rows the game has, whether that's all of them)
-local function ReadRows(id, count, rowAt, whole, unitOf)
+-- (Update 167, Jay: "Wolf is climbing a lot in memory/fps drop usage after AH") the sniper's answers are read only up
+-- to the most you'll pay and a little past it: the cheapest listings come first, the game makes a table for every
+-- row read (a 200-listing answer, every 0.6 s, was ~100 KB of throwaway each), and nothing past your price is
+-- bought. What's read is kept as a partial book (sales tracking compares partial reads below their cut).
+S.SNIPE_ROWS = 20
+-- the rows of a search into one item's book: (item, rows the game has, whether that's all of them). upTo: stop once
+-- past this price (and SNIPE_ROWS read) - the rows come cheapest first
+local function ReadRows(id, count, rowAt, whole, unitOf, upTo)
     local acc, rows = S.NewAcc(), {}
+    local cut = false
     for i = 1, math.min(count, MaxRows()) do
         local info = rowAt(i)
         local unit = info and unitOf(info)
@@ -367,18 +374,19 @@ local function ReadRows(id, count, rowAt, whole, unitOf)
             S.AddLevel(acc, id, unit, q, 1, info.owners, info.totalNumberOfOwners)
             rows[#rows + 1] = { p = math.ceil(unit), q = q, o = FT.Sales.OwnersKey(info.owners, info.totalNumberOfOwners),
                 tl = FT.Sales.TimeLeft(info) }
+            if upTo and unit > upTo and i >= S.SNIPE_ROWS and i < count then cut = true; break end
         end
     end
     local item = acc.items[id]
-    if item then item.rows = rows end
+    if item then item.rows, item.cut = rows, cut or nil end
     return item, count, whole
 end
 -- stackable goods: one key per item, a price per unit
-local function ReadCommodity(id)
+local function ReadCommodity(id, upTo)
     local n = AH.GetNumCommoditySearchResults and AH.GetNumCommoditySearchResults(id) or 0
     local whole = not AH.HasFullCommoditySearchResults or AH.HasFullCommoditySearchResults(id)
     return ReadRows(id, n, function(i) return AH.GetCommoditySearchResultInfo(id, i) end, whole,
-        function(info) return info.quantity and info.unitPrice end)
+        function(info) return info.quantity and info.unitPrice end, upTo)
 end
 -- everything else (gear, bags): listed under a key per version; buyoutAmount is the price of one (none: bid only)
 local function ReadItemKey(key)
@@ -391,7 +399,7 @@ end
 -- one item's search into the history (false: nothing listed in it)
 local function SaveItem(id, item, n, whole, source)
     if not (item and next(item.levels)) then return false end
-    item.partial = (not whole or n > MaxRows()) or nil
+    item.partial = (not whole or n > MaxRows() or item.cut) or nil
     Record(id, item, time(), source, "search")
     return true
 end
@@ -1133,7 +1141,9 @@ end
 
 local function OnCommodity(id)
     if not id then return end
-    local item, n, whole = ReadCommodity(id)
+    -- (Update 167) the sniper's own answer: read up to the most you'll pay
+    local upTo = snipe.waiting and snipe.id == id and FT.Snipe and FT.Snipe.MaxFor and FT.Snipe.MaxFor(id)
+    local item, n, whole = ReadCommodity(id, upTo and upTo.max)
     if ToSnipe(id, item, n, whole, true) or ToMine(id, item, n, whole, { kind = "commodity" }) or ToLive(id, item, n, whole, true) then return end
     if n > 0 then SaveItem(id, item, n, whole, "search") end
 end
