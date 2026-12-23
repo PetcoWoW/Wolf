@@ -405,7 +405,7 @@ function SA.All()
         for id in pairs(s.buys) do if Held(id) <= 0 then s.buys[id] = nil end end
         for id in pairs(s.calls) do if not seen[id] or not picks[id] then s.calls[id] = nil end end
     end
-    local rank = { bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, event = 7, buy = 8 }
+    local rank = { undercut = 0, bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, event = 7, buy = 8 }
     table.sort(out, function(a, b)
         if rank[a.kind] ~= rank[b.kind] then return rank[a.kind] < rank[b.kind] end
         if a.worth ~= b.worth then return a.worth > b.worth end
@@ -556,8 +556,8 @@ local function Build()
     return f
 end
 
-local TAG_COLOR = { SELL = "up", ["SELL?"] = "accent", BUY = "up", SKIP = "down" }
-local RIGHT_COLOR = { stuck = "accent", changed = "down", closing = "accent" }
+local TAG_COLOR = { SELL = "up", ["SELL?"] = "accent", BUY = "up", SKIP = "down", UNDERCUT = "down" }
+local RIGHT_COLOR = { stuck = "accent", changed = "down", closing = "accent", undercut = "down" }
 local function IconOf(id)
     local tex = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
     if not tex and GetItemIcon then tex = GetItemIcon(id) end
@@ -613,7 +613,7 @@ function SA.Flush()
     if not s then return end
     local list, day = {}, Today()
     for _, a in ipairs(pending) do
-        if not s.said[a.id] and not s.hide[a.id] and (Held(a.id) > 0 or a.watched) then list[#list + 1] = a end
+        if not s.said[a.id] and not s.hide[a.id] and (Held(a.id) > 0 or a.watched or a.kind == "undercut") then list[#list + 1] = a end
     end
     wipe(pending)
     if #list == 0 then return end
@@ -656,6 +656,21 @@ function SA.Clicked(button)
     SA.Flush()
 end
 function SA.Pending() return pending end
+
+-- (Update 168, Jay's pick from the sweep: "Say in chat when you are undercut" went to a quiet log nobody saw) an auction
+-- of yours undercut: a row in this pop-up - UNDERCUT, how far under, yours and theirs - once a day an item, first in
+-- the list. a: the auction ({ itemID, unit, qty, link }); low: the cheapest now
+function SA.Undercut(a, low)
+    if not (On() and a and a.itemID and a.unit and low and low < a.unit) then return end
+    local s = Store()
+    if not s or s.said[a.itemID] or s.hide[a.itemID] then return end
+    local pct = math.floor((1 - low / a.unit) * 100 + 0.5)
+    for _, p in ipairs(pending) do if p.id == a.itemID then return end end
+    pending[#pending + 1] = { id = a.itemID, kind = "undercut", tag = L["UNDERCUT"], right = "-" .. math.max(1, pct) .. "%",
+        qty = a.qty, held = a.qty, worth = (a.unit - low) * (a.qty or 1),
+        line = L["yours %s, the cheapest now %s"]:format(Money(a.unit), Money(low)) }
+    FT.Debounce("sellAlertsFlush", 1, SA.Flush)
+end
 
 -- (Update 148) Settings > Alerts > "Move it": a sample that stays until you click it, above Wolf's window, to drag where
 -- you want the alerts; "Reset": back over the bags

@@ -1121,11 +1121,43 @@ function Ses.IsGear(itemID)
     local cls = select(6, FT.GetItemInfoInstant(itemID))
     return cls == 2 or cls == 4
 end
--- an item's worth in a session: value, and how ("ah", "vendor", "box")
+-- (Update 168, Jay: "If something is bind on pickup, it should just go to vendor cost or disenchant cost, whichever is
+-- better") binds when picked up (or a quest item): it never reaches the auction house, so no auction price. From the
+-- item's own bind type; an item the game hasn't loaded yet is asked again next time (the tracker redraws each second)
+local boundMemo = {}
+function Ses.IsBound(itemID)
+    if not itemID then return false end
+    local m = boundMemo[itemID]
+    if m ~= nil then return m end
+    local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not info then return false end
+    local name, _, _, _, _, _, _, _, _, _, _, _, _, bindType = info(itemID)
+    if not name then return false end
+    m = bindType == 1 or bindType == 4
+    boundMemo[itemID] = m
+    return m
+end
+-- what disenchanting it brings this character: only an enchanter (Disenchant known) with the skill for it
+function Ses.DEFor(itemID)
+    if not (FT.Enchant and FT.Enchant.Value) or (FT.IsEnchanter and FT.IsEnchanter() == false) then return nil end
+    local de, skill = FT.Enchant.Value(itemID)
+    if not de or de <= 0 then return nil end
+    local me = FT.charKey and FT.db.chars and FT.db.chars[FT.charKey]
+    local mine = me and tonumber(me.enchanting)
+    if skill and mine and mine < skill then return nil end
+    return de
+end
+-- an item's worth in a session: value, and how ("ah", "vendor", "box", "de")
 function Ses.UnitValue(itemID)
     if Ses.IsBox(itemID) then
         local v = Ses.BoxValue(itemID)
         if v then return v, "box" end
+    end
+    if Ses.IsBound(itemID) then
+        local vendor = FT.VendorSell(itemID)
+        local de = Ses.DEFor(itemID)
+        if de and de > (vendor or 0) then return de, "de" end
+        return vendor or 0, "vendor"
     end
     local v, via, info = FT.Worth(itemID)
     if Ses.IsGear(itemID) and not (info and info.sold) then
@@ -2346,7 +2378,7 @@ F.MANDATES = {
 }
 function F.Mandate()
     local m = FT.S and FT.S.mandate
-    if not F.MANDATES[m or ""] then m = (FT.Ladder and FT.Ladder.On()) and "steady" or "balanced" end
+    if not F.MANDATES[m or ""] then m = "balanced" end
     return m, F.MANDATES[m]
 end
 function F.BuyShare() local _, m = F.Mandate() return m.buy end
@@ -2523,7 +2555,6 @@ end
 -- once a month (and when the guard trips): a line in chat
 local function Told()
     if not FT.db then return end
-    if FT.Ladder and not FT.Ladder.Open("fund") then return end
     FT.db.fund = FT.db.fund or {}
     local f = FT.db.fund
     local month = date("%Y-%m")
@@ -2542,6 +2573,6 @@ end
 FT.LoginOffer(function() Told() end)
 FT.On("FT_READY", function()
     C_Timer.After(1, function()
-        if FT.S and not F.MANDATES[FT.S.mandate or ""] then FT.S.mandate = (FT.Ladder and FT.Ladder.On()) and "steady" or "balanced" end
+        if FT.S and not F.MANDATES[FT.S.mandate or ""] then FT.S.mandate = "balanced" end
     end)
 end)

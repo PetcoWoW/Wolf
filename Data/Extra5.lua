@@ -4,13 +4,10 @@
 -- only a /reload.)
 --
 -- Goals: one gold goal for the account (epic riding, a raid night's kit, a sum), on Today with how far along you are
--- and how long at your pace. The ladder: four steps, each opening once the one before has paid off - sell what you
--- have (no risk), your first flip (a few gold at risk), invest (slower), run the Book (the full fund) - for a guided
--- start (Settings > Guided: on for new installs, off for anyone who had Wolf before it). The welcome: three lines the
--- first time Wolf opens.
+-- and how long at your pace. (The ladder, a guided start, was retired in Update 146 and removed in Update 168.) The
+-- welcome: three lines the first time Wolf opens.
 local _, FT = ...
 local L = FT.L
-local DAY = 86400
 
 ---------------------------------------------------------------------------
 -- Goals
@@ -133,89 +130,10 @@ FT.On("FT_GOAL_CHANGED", function()
 end)
 
 ---------------------------------------------------------------------------
--- The ladder
+-- The ladder: gone (Update 168, Jay's sweep). Retired in Update 146 (never on: one Wolf, everything for everyone),
+-- its code removed here (archived in update-168); its saved step and old setting let go
 ---------------------------------------------------------------------------
-local LD = {}
-FT.Ladder = LD
-LD.STEPS = {
-    { name = "Sell smart", what = "More gold from what you already have: the right price, the right place. No risk." },
-    { name = "Your first flip", what = "One small, safe trade: buy a few under their usual price, sell at it. The worst case is said up front." },
-    { name = "Invest", what = "Items close to what a vendor pays for them (little room to fall), and stocking up before events. Slower, still careful." },
-    { name = "Run the Book", what = "The full fund: every position with its plan, a monthly letter, a guard on losses, and Wolf's own record." },
-}
-
--- (Update 146, retired - Jay's friend on CurseForge had nothing in Invest but Farm) the guided start was on for every
--- new install and hid Dips, Levelers, Raiders and Yours until step 3; but step 2's first flip left Today in 135 and
--- never counted its income, so no one guided could reach step 3 - and nothing on screen said why. One Wolf, everything
--- for everyone: the ladder is never on. (Its steps stay here, unused, for what still asks; archived in update-146.)
-function LD.On()
-    return false
-end
-
-local function EverSold()
-    for _, e in ipairs(FT.Journal and FT.Journal.Events() or {}) do if e.k == "S" then return true end end
-    return false
-end
-local function Worth()
-    return FT.Port and FT.Port.Worth and FT.Port.Worth() or 0
-end
-
--- the step you're on (1-4): 1 until a sale through the auction house; 2 until your first flip is sold; 3 until three
--- days later with 500 gold or more to your name; then 4. Once reached, never lower (FT.db.ladder.step)
-function LD.Step()
-    if not FT.db then return 1 end
-    FT.db.ladder = FT.db.ladder or { step = 1 }
-    local d = FT.db.ladder
-    local step = d.step or 1
-    if step == 1 and EverSold() then step = 2 end
-    if step == 2 then
-        local ff = FT.db.firstFlip
-        if ff and ff.done and (ff.income or 0) > 0 then step = 3 end
-    end
-    if step == 3 then
-        d.at3 = d.at3 or time()
-        if time() - d.at3 >= 3 * DAY and Worth() >= 5000000 then step = 4 end
-    end
-    if step ~= d.step then
-        d.step = step
-        if step > 1 then FT.Tell(string.format(L["Step %d of 4 open: %s. %s"], step, L[LD.STEPS[step].name], L[LD.STEPS[step].what])) end
-        FT.Fire("FT_LADDER_CHANGED", step)
-        -- (the page buttons are made once: what just opened shows after a reload)
-        if step >= 3 and LD.On() and FT.AskReload then
-            FT.AskReload(string.format(L["Step %d is open: %s. Reload now to see it?"], step, L[LD.STEPS[step].name]))
-        end
-    end
-    return step
-end
-
--- open to you: everything when not guided, else up to your step. Page keys: "levelmats" (Invest), "crates" (step 3),
--- "fund" (the Book, step 4)
-local NEEDS = { levelmats = 3, crates = 3, fund = 4 }
-function LD.Open(key)
-    local need = NEEDS[key]
-    if not need or not LD.On() then return true end
-    return LD.Step() >= need
-end
-
--- the short line for Today: "Step 2 of 4: your first flip"
-function LD.Line()
-    if not LD.On() then return nil end
-    local s = LD.Step()
-    return string.format(L["Step %d of 4: %s"], s, L[LD.STEPS[s].name])
-end
-function LD.Tip(owner)
-    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOMLEFT")
-    GameTooltip:AddLine(L["Your steps with Wolf"], 1, 0.82, 0)
-    local s = LD.Step()
-    for i, st in ipairs(LD.STEPS) do
-        local c = i < s and { 0.4, 0.8, 0.4 } or (i == s and { 1, 0.82, 0 } or { 0.55, 0.55, 0.55 })
-        GameTooltip:AddLine(string.format("%d. %s", i, L[st.name]), c[1], c[2], c[3])
-        GameTooltip:AddLine(L[st.what], 0.7, 0.72, 0.75, true)
-    end
-    GameTooltip:AddLine(L["Each step opens once the one before has paid off. Settings > Guided shows everything now."], 0.6, 0.64, 0.7, true)
-    GameTooltip:Show()
-end
 FT.On("FT_READY", function()
-    -- (Update 146) the guided start is retired: its setting is let go
     if FT.S then FT.S.guided = nil end
+    if FT.db then FT.db.ladder = nil end
 end)

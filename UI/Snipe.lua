@@ -529,14 +529,14 @@ local function Shape(x, sized)
         local n = FT.AHVisit.Under(x.id, math.floor(x.max) + 1)
         if n == 0 then y.none = true else y.buyQty = math.min(x.qty, n) end
         local book = Fresh(x.id)
-        local real, bait = FT.Scanner.RealLevel(book.levels, FT.Owned and FT.Owned.MineOf and FT.Owned.MineOf(x.id), (Usual(x.id)))
+        local real, bait = FT.Scanner.RealLevel(book, FT.Owned and FT.Owned.MineOf and FT.Owned.MineOf(x.id), (Usual(x.id)))
         if bait and n > 0 and real and real > x.max then y.thin = { qty = n, real = real } end
     end
     y.fullQty = y.buyQty
     if sized then y.buyQty = P.SizedQty(x.id, y.buyQty) end
     if P.done.buy[x.id] then y.none, y.bought = true, true end
     local book = Fresh(x.id)
-    local low = book and book.levels and book.levels[1] and book.levels[1][1]
+    local low = (FT.Hist.LevelAt(book, 1))
     if low and not y.none and low <= x.max * 0.85 then y.hot, y.low = true, low end
     return y
 end
@@ -633,10 +633,10 @@ local function PostPrice(id)
     local low = FT.Price(id)
     local book = Fresh(id)
     local bait
-    if book and book.levels and book.levels[1] then
-        low = book.levels[1][1]
+    if FT.Hist.Depth(book) > 0 then
+        low = (FT.Hist.LevelAt(book, 1))
         if not (FT.Buy and FT.Buy.IsCommodity(id) == false) then
-            local real, b = FT.Scanner.RealLevel(book.levels, FT.Owned and FT.Owned.MineOf and FT.Owned.MineOf(id), (Usual(id)))
+            local real, b = FT.Scanner.RealLevel(book, FT.Owned and FT.Owned.MineOf and FT.Owned.MineOf(id), (Usual(id)))
             if b then low, bait = real, b end
         end
     end
@@ -656,8 +656,8 @@ local function SellsIn(id, unit, qty)
     if perDay <= 0 then return nil, L["no sales seen lately"] end
     local ahead = 0
     local book = FT.Hist.Book(id)
-    for _, lv in ipairs(book and book.levels or {}) do
-        if lv[1] < unit then ahead = ahead + (lv[2] or 0) end
+    for _, lp, lq in FT.Hist.EachLevel(book) do
+        if lp < unit then ahead = ahead + (lq or 0) end
     end
     local days = (ahead + (qty or 1)) / perDay
     local words

@@ -75,8 +75,9 @@ local SETTINGS = {
         end },
     -- (Update 109) the quest window's "Wolf's pick" on the reward worth the most gold
     -- (Update 109, full Wolf) someone asking for an enchant you know: a line with what to charge and [Whisper]
-    enchantCustomers = { "check", "Tell me about enchanting customers",
-        tip = "Someone in trade, general or a whisper asks for an enchant you know: one line from Wolf with what to charge, and a Whisper link with the offer written for you. /wolf customers lists the last ones." },
+    -- (Update 168) off unless you turn it on; quiet: no chat lines
+    enchantCustomers = { "check", "Find me enchanting customers",
+        tip = "For enchanters. Someone in trade, general or a whisper asks for an enchant you know: Wolf keeps it quietly, with what to charge. The Craft tab's Enchanting and the minimap button's right-click menu show who asked in the last hour, each with Whisper (the offer written for you). Off unless you turn it on." },
     -- (Update 121, Jay) the tip and the offer, the player's own
     enchantTip = { "choice", "Enchanting: the tip I ask", options = { { "auto", "Worked out" }, { "fixed", "My amount" }, { "none", "No tip" } },
         tip = "What the offer asks on top when the customer brings the mats. Worked out: about a tenth of what the mats cost, 50s at least, 25g at most. My amount: the amount below." },
@@ -173,8 +174,6 @@ local SETTINGS = {
     cheapestWay = { "check", "Count materials you can craft cheaper at their craft cost",
         tip = "Bars from ore, cloth bolts from cloth...: when one of your characters knows the recipe and it costs less than buying." },
 
-    eyeChat = { "check", "The wolf's notes in chat",
-        tip = "At login and /reload: your portfolio, what moved in what you hold most and watch since you were last told, and up to three moves (sell, buy, craft, gather). After a scan of yours: what moved. Only what matters; never anything on screen." },
     sessionChat = { "check", "Session summary in chat", tip = "When a session ends: one line in chat with where, how long, what it made and gold an hour. Nothing while it runs." },
     sessionPanel = { "check", "Session panel", tip = "The small panel on screen while a session runs: time, worth, gold an hour, your best loot.",
         after = function() FT.UpdateHUD() end },
@@ -189,10 +188,8 @@ local SETTINGS = {
     -- (Update 97, a fan: "I wanted to watch Mana Potions, but it added all of the ingredients") just the item
     watchMaterials = { "choice", "Watching what you craft", options = { { "ask", "Ask" }, { "always", "With its materials" }, { "never", "Just the item" } },
         tip = "Watching an item watches just that item. When one of your characters can craft it, Wolf can watch its materials too (and its recipe), together under its name: ask the first time, always, or never." },
-    farmTips = { "check", "Farm tips in chat",
-        tip = "When a raw material for your level sells well (up 15% or more this week, 20+ sold a day): one line in chat with the zones for it and [Where to farm]. At most one in two hours; never in a dungeon." },
-    undercutAlert = { "check", "Say in chat when you are undercut",
-        tip = "At the auction house: when an auction of yours is no longer the cheapest (your own other lots aside) - once per auction and price. Sell > My auctions tells whether to wait or post it again." },
+    undercutAlert = { "check", "Tell me when I'm undercut",
+        tip = "When an auction of yours is no longer the cheapest (your own other lots aside): a row in the sell alert, once a day an item. Sell > My auctions tells whether to wait or post it again." },
 
     minProfit = { "money", "Craft: minimum profit", tip = "A recipe with less profit gets WATCH instead of CRAFT." },
     minMargin = { "number", "Craft: minimum margin", suffix = "%", min = 0, max = 500 },
@@ -229,16 +226,16 @@ local SETTINGS = {
     -- (Update 146) the sell alerts (Extra\UI20.lua)
     sellAlerts = { "check", "Sell alerts",
         tip = "A slim note over your bags when something you hold is worth selling: it trades well over its usual, its raid week is on, or something you bought on Wolf's BUY bounced back. Silent, never in combat or an instance, each item once a day. Drag it to move it (or Move it, below); right-click: not today." },
-    netDeals = { "check", "Their deals in chat", tip = "A watchlist deal another Wolf user found: one line in chat (6 an hour at most)." },
     -- (Update 69) which pages get used, counted with no names: helps decide what Wolf keeps and what it folds away
     shareUsage = { "check", "Share which pages I use",
         tip = "Once a day, how many times each Wolf page was opened goes to the Wolf users in your guild - no names, no prices, no items. /wolf usage shows what your guild's Wolfs use." },
-    keepDaily = { "choice", "Keep day candles for", options = DayOptions({ 30, 60, 90, 180 }),
-        tip = "Every item seen on the auction house keeps one candle a day." },
+    keepDaily = { "choice", "Keep day candles for", options = DayOptions({ 7, 14, 21, 28 }),
+        tip = "Every item seen on the auction house keeps one candle a day. Up to 28 days: Blizzard's terms (Dec 2026) allow auction data kept no longer." },
     trackAll = { "check", "Intraday history for every item",
         tip = "Normally only the items that matter to you get intraday candles (your recipes and materials, watchlist, what you own, what you open). For every item the saved file grows a lot.",
         after = function() FT.Fire("FT_WATCH_CHANGED") end },
-    keepDays = { "choice", "Keep intraday history for", options = DayOptions({ 14, 30, 45, 90 }) },
+    keepDays = { "choice", "Keep intraday history for", options = DayOptions({ 7, 14, 21, 28 }),
+        tip = "Up to 28 days: Blizzard's terms (Dec 2026) allow auction data kept no longer." },
 }
 
 ---------------------------------------------------------------------------
@@ -477,20 +474,22 @@ end
 -- The sections, in their columns: each a list of settings and rows. basic: shown when not everything is.
 ---------------------------------------------------------------------------
 local SECTIONS = {
+    -- (Update 168, Jay's sweep) each setting once: Look, Window size, Text size, the ticker and the tooltip are Basics' (not
+    -- General's too), the memes Alerts' (not Basics' too)
     { "Basics", "left", basic = true, rows = { "look", "realmType", "windowSize", "textSize", "ahBudget", "charRole",
-        GoalRow, "mandate", "goldFloor", "dockAH", "meme", "tooltip", "ticker", "tickerMove", "showAdvanced" } },
-    { "General", "left", rows = { "look", "autoLearn", "festive", "words", "font", "textSize", "windowSize", "scale", "ticker",
-        "tickerMove", "minimap", "ahButton", "replaceAH",
-        { "tooltip", tip = "Price change, RSI, the signal and the craft profit of the item." }, "questPick", "errands", "enchantCustomers", "enchantTip", "enchantTipAmount", "enchantMsg", "enchantMsgAny", "shareAPI", "versionCheck", "altCard", "shiftCard" } },
+        GoalRow, "mandate", "goldFloor", "dockAH",
+        { "tooltip", tip = "Price change, RSI, the signal and the craft profit of the item." }, "ticker", "tickerMove", "showAdvanced" } },
+    { "General", "left", rows = { "autoLearn", "festive", "words", "font", "scale",
+        "minimap", "ahButton", "replaceAH", "questPick", "errands", "enchantCustomers", "enchantTip", "enchantTipAmount", "enchantMsg", "enchantMsgAny", "shareAPI", "versionCheck", "altCard", "shiftCard" } },
     { "Scanning", "left", rows = { "autoScan", "undercut", "deepFull", "scanPages" } },
     { "Sources", "left", rows = { "useFeed", "scanWithAuctionator", "useAuctionator", "useAuctionMaster", "useBagAddons" } },
     { "Prices", "left", rows = { "cheapestWay" } },
-    { "Alerts", "left", basic = true, rows = { "eyeChat", "sessionPanel", "sessionChat", "autoSession", "autoLoad",
+    { "Alerts", "left", basic = true, rows = { "sessionPanel", "sessionChat", "autoSession", "autoLoad",
         { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },
-        "sellAlerts", SellPlaceRow, "watchLive", "watchMaterials", "farmTips", "undercutAlert" } },
+        "sellAlerts", SellPlaceRow, "watchLive", "watchMaterials", "undercutAlert" } },
     { "Signals", "right", rows = { "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends",
         "spikeGuard", "spikeAbove", "fallBelow", "floodAbove", "dealBelow", "dealMin" } },
-    { "Exchange", "right", rows = { "sharePrices", "netRealm", "netDeals", "shareUsage", AskRow } },
+    { "Exchange", "right", rows = { "sharePrices", "netRealm", "shareUsage", AskRow } },
     { "Data", "right", rows = { "keepDaily", "trackAll", "keepDays", FootprintRow, UnseenRow, ReloadRow } },
     { "About", "right", basic = true, rows = { AboutRows } },
 }

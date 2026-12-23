@@ -145,7 +145,7 @@ local function AtTheHouse(itemID, qty)
     end
     if not price or not (qty and qty > 1) then return price end
     local book = FT.Hist.Book(itemID)
-    local fresh = book and book.levels and book.levels[1] and book.source ~= "mastercraft"
+    local fresh = FT.Hist.Depth(book) > 0 and book.source ~= "mastercraft"
         and (book.t or 0) >= (at or 0) - 600
     local total = fresh and FT.Hist.CostToBuy(itemID, qty)
     return total and total / qty or price

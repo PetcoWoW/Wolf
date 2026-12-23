@@ -168,9 +168,8 @@ function O.Competition(a)
         return { low = not mine[math.ceil(p)] and p or nil, sure = false, t = t }
     end
     local yours, low, ahead = math.ceil(a.unit), nil, 0
-    for _, level in ipairs(book.levels) do
-        local price = level[1]
-        local theirs = level[2] - (mine[price] or 0)
+    for _, price, listed in FT.Hist.EachLevel(book) do -- (Update 168: flat books)
+        local theirs = listed - (mine[price] or 0)
         if theirs > 0 then
             low = low or price
             if price < yours then ahead = ahead + theirs end
@@ -181,7 +180,7 @@ function O.Competition(a)
     local bait
     if low and not (FT.Buy and FT.Buy.IsCommodity(a.itemID) == false) then
         local st = FT.An.Stats(a.itemID)
-        local real, below = FT.Scanner.RealLevel(book.levels, mine, st and (st.fair or st.avg))
+        local real, below = FT.Scanner.RealLevel(book, mine, st and (st.fair or st.avg))
         if below then low, bait = real, below end
     end
     return { low = low, ahead = ahead, sure = true, t = book.t, bait = bait }
@@ -311,12 +310,10 @@ local function TellUndercuts()
             news[#news + 1] = { a = a, low = low }
         end
     end
-    for i = 1, math.min(#news, 4) do
-        local a = news[i].a
-        FT.Print(L["Undercut: %s - yours %s, now %s."]:format(a.link or FT.ItemText(a.itemID, 40),
-            FT.Money(math.ceil(a.unit), "short"), FT.Money(O.Undercut(a), "short")))
+    -- (Update 168) the sell-alert pop-up, not chat (the quiet log nobody saw)
+    for _, n in ipairs(news) do
+        if FT.SellAlerts and FT.SellAlerts.Undercut then FT.SellAlerts.Undercut(n.a, n.low) end
     end
-    if #news > 4 then FT.Print(L["...and %d more: Sell > My auctions."]:format(#news - 4)) end
 end
 
 local function SoonTell() FT.Debounce("undercuts", 2, TellUndercuts) end
@@ -371,11 +368,10 @@ FT.On("FT_MARKET_READY", function()
     C_Timer.After(15, function()
         local news = O.CheckSinceLast()
         if #news == 0 or FT.S.undercutAlert == false then return end
-        local names = {}
-        for i = 1, math.min(2, #news) do names[i] = news[i].link or FT.ItemText(news[i].itemID, 30) end
-        FT.Print(string.format(#news == 1 and L["Undercut since the last prices: %s. %s"] or L["%d of your auctions undercut since the last prices: %s. %s"],
-            #news == 1 and names[1] or #news, #news == 1 and FT.ChatLink("auctions", L["See it"], L["Sell > My auctions."]) or table.concat(names, ", "),
-            #news > 1 and FT.ChatLink("auctions", L["See them"], L["Sell > My auctions."]) or nil))
+        -- (Update 168) the sell-alert pop-up, not the quiet log
+        for _, a in ipairs(news) do
+            if FT.SellAlerts and FT.SellAlerts.Undercut then FT.SellAlerts.Undercut(a, O.Undercut(a)) end
+        end
     end)
 end)
 FT.On("FT_OWNED_CHANGED", SoonTell)

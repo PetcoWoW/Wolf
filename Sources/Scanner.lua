@@ -189,13 +189,16 @@ S.RobustLow = RobustLow
 -- twentieth (2 at least); what's under it is bait when that price is 25% or more over the cheapest. A staircase of
 -- small steps is just the market. Under 4 listed can't tell; with `usual` given, the cheap ones must also be a fifth
 -- under it (else the cliff is the dear ones, not bait). Returns the price to go by, and { qty, low } of the bait.
+-- (Update 168) levels: a book (flat or not) or a list of { price, qty } (the tests')
 function S.RealLevel(levels, mine, usual)
-    if type(levels) ~= "table" or not levels[1] then return nil end
+    if type(levels) ~= "table" then return nil end
+    local book = (levels.lv or levels.levels) and levels or { levels = levels }
+    if FT.Hist.Depth(book) == 0 then return nil end
     local steps, total = {}, 0
-    for _, level in ipairs(levels) do
-        local q = (level[2] or 0) - (mine and mine[level[1]] or 0)
+    for _, lp, lq in FT.Hist.EachLevel(book) do
+        local q = (lq or 0) - (mine and mine[lp] or 0)
         if q > 0 then
-            steps[#steps + 1] = { level[1], q }
+            steps[#steps + 1] = { lp, q }
             total = total + q
         end
     end

@@ -815,17 +815,72 @@ step("enchanting customers", function()
   assert(CU.Read("LFW enchanter here, can enchant crusader") == nil, "an enchanter's ad: not a customer")
   assert(CU.Read("selling linen cloth") == nil, "nothing to do with it")
   assert(CU.Read("what's the point of int?") == nil, "a word inside another isn't an enchant")
-  -- heard: one line with the charge and a Whisper link; the same person again soon: quiet
+  -- (Update 168, Jay) off unless you turn it on; on, quiet: no chat line - the Craft tab's Enchanting and the
+  -- its customers' menu say who asked in the last hour; only a real enchanter (Disenchant) hears customers
   local said = {}
   local realTell = FT.Tell
+  local realSpell = IsPlayerSpell
   FT.Tell = function(m) said[#said + 1] = m end
+  IsPlayerSpell = function(id) return id == 13262 end
+  assert(FT.DEFAULTS.enchantCustomers == false and not CU.On(), "off unless you turn it on")
+  assert(CU.Heard("LF enchanter crusader?", "Buyer-Realm") == nil, "off: nothing kept")
+  FT.S.enchantCustomers = true
   local c = CU.Heard("LF enchanter crusader?", "Buyer-Realm")
-  assert(c and c.who == "Buyer" and #said == 1 and said[1]:find("Crusader", 1, true) and said[1]:find("Haddon:WolfOfBootyBay:cust:", 1, true), "the line: " .. tostring(said[1]))
-  assert(CU.Heard("hello? crusader anyone", "Buyer-Realm") == nil and #said == 1, "the same person again soon: quiet")
+  assert(c and c.who == "Buyer" and c.enchant and c.enchant.name:find("Crusader", 1, true) and #said == 0, "on: kept, no chat line (" .. #said .. ")")
+  assert(CU.Heard("hello? crusader anyone", "Buyer-Realm") == nil, "the same person again soon: quiet")
   assert(CU.Heard("LF enchanter crusader?", UnitName("player")) == nil, "yourself: quiet")
+  assert(#CU.Recent() == 1 and CU.Summary():find("1 asked", 1, true), "who asked in the last hour: " .. tostring(CU.Summary()))
+  local items = CU.MenuItems()
+  assert(#items == 1 and items[1][1]:find("Buyer", 1, true) and items[1][1]:find("Crusader", 1, true), "the menu: who and what")
+  -- the Craft tab's Enchanting: "1 customer ›" on the line on top
+  FT.Show("craft")
+  local TC = FT.Tabs.craft
+  if TC and TC.SetProf and TC.custLink then
+    TC.SetProf("Enchanting"); TC.SetView("make"); TC.Refresh()
+    assert(TC.custLink:IsShown(), "Craft > Enchanting: the customers link")
+    TC.SetProf("Tailoring"); TC.Refresh()
+    assert(not TC.custLink:IsShown(), "another profession: not there")
+  end
+  -- not an enchanter (no Disenchant, nothing in the Skills tab): your saved enchants don't count, nobody's heard
+  IsPlayerSpell = function() return false end
+  assert(FT.IsEnchanter() == false and #CU.Known() == 0, "no Disenchant: no enchants of yours")
+  assert(CU.Heard("LF enchanter crusader?", "Third-Realm") == nil, "not an enchanter: nothing kept")
+  -- and the enchants saved by mistake are dropped (a character, its skill)
+  local ch = FT.db.chars[FT.charKey]
+  local wasProfs, wasEnch = ch and ch.profs, ch and ch.enchanting
+  if ch then ch.profs = { Enchanting = 225, Mining = 150 }; ch.enchanting = 225 end
+  assert(FT.DropStrayEnchanting() and mine.Enchanting == nil, "dropped: the enchants saved for a non-enchanter")
+  if ch then assert(ch.profs.Enchanting == nil and ch.profs.Mining == 150 and ch.enchanting == nil, "its enchanting skill too, the rest kept") end
+  assert(FT.DropStrayEnchanting() == false, "nothing left to drop")
+  if ch then ch.profs, ch.enchanting = wasProfs, wasEnch end
+  -- another player's enchanting window (a collapsed header hid the Skills tab): not kept as yours; yours: kept
+  local G = _G
+  local names = { "GetCraftDisplaySkillLine", "GetNumCrafts", "GetCraftInfo", "GetCraftItemLink", "GetCraftIcon",
+    "GetCraftNumReagents", "GetCraftReagentInfo", "GetCraftReagentItemLink", "GetNumSkillLines", "GetSkillLineInfo" }
+  local keepG = {}
+  for _, n in ipairs(names) do keepG[n] = G[n] end
+  GetCraftDisplaySkillLine = function() return "Enchanting" end
+  GetNumCrafts = function() return 1 end
+  GetCraftInfo = function() return "Enchant Bracer - Stamina", nil, "optimal", 1 end
+  GetCraftItemLink = function() return nil end
+  GetCraftIcon = function() return 1 end
+  GetCraftNumReagents = function() return 1 end
+  GetCraftReagentInfo = function() return "Dust", 1, 3, 9 end
+  GetCraftReagentItemLink = function() return "|cffffffff|Hitem:10940::::::::60:::::|h[Dust]|h|r" end
+  GetNumSkillLines = function() return 1 end
+  GetSkillLineInfo = function() return "Professions", true, false end -- (collapsed)
+  mock.fire("CRAFT_SHOW")
+  mock.run(1, 0.25)
+  assert(mine.Enchanting == nil, "another's enchanting window: not kept as yours")
+  IsPlayerSpell = function(id) return id == 13262 end
+  mock.fire("CRAFT_SHOW")
+  mock.run(1, 0.25)
+  assert(mine.Enchanting and #mine.Enchanting.list == 1, "your own: kept")
+  for _, n in ipairs(names) do G[n] = keepG[n] end
   FT.S.enchantCustomers = false
-  assert(CU.Heard("LF enchanter crusader?", "Other") == nil, "switched off: quiet")
-  FT.S.enchantCustomers = nil
+  assert(CU.Heard("LF enchanter crusader?", "Other") == nil and #CU.Recent() == 0, "switched off: quiet, nothing shown")
+  FT.S.enchantCustomers = true -- (the rest below: the charge and the whisper)
+  IsPlayerSpell = realSpell
   FT.Tell = realTell
   -- what to charge: the mats, and a tip of about a tenth (50s at least)
   local ch = CU.Charge(11394)
@@ -838,7 +893,7 @@ step("enchanting customers", function()
   local realOpen = ChatFrame_OpenChat
   FT.S.enchantTip, FT.S.enchantMsg, FT.S.enchantMsgAny = "auto", "", ""
   ChatFrame_OpenChat = function(t) opened = t end
-  SetItemRef("addon:WolfOfBootyBay:cust:" .. c.n)
+  CU.Whisper(c.who, c.enchant) -- (Update 168: the customers menu's line, no chat link)
   assert(opened and opened:find("^/w Buyer ") and opened:find("Crusader", 1, true) and not opened:find("|T", 1, true), "the whisper, ready: " .. tostring(opened))
   -- (Update 121, Jay) the player's own tip and words
   FT.S.enchantTip, FT.S.enchantTipAmount = "fixed", 30000
@@ -848,21 +903,45 @@ step("enchanting customers", function()
   local none = CU.Charge(11394)
   if none and none.mats > 0 then
     assert(none.tip == 0 and CU.ChargeLine(11394):find("no tip", 1, true), "no tip: " .. tostring(CU.ChargeLine(11394)))
-    SetItemRef("addon:WolfOfBootyBay:cust:" .. c.n)
+    CU.Whisper(c.who, c.enchant) -- (Update 168: the customers menu's line, no chat link)
     assert(not opened:find(" tip", 1, true) and opened:find("%dg"), "no tip in the offer, the price in gold: " .. tostring(opened))
   end
   FT.S.enchantTip = "fixed"
   FT.S.enchantMsg = "Hey! {enchant} for a {tip} tip, or {price} all in. Meet me in {town}"
-  SetItemRef("addon:WolfOfBootyBay:cust:" .. c.n)
+  CU.Whisper(c.who, c.enchant) -- (Update 168: the customers menu's line, no chat link)
   assert(opened:find("^/w Buyer Hey! ") and opened:find("Crusader", 1, true) and opened:find("3g", 1, true) and opened:find("{town}", 1, true),
     "my own offer: " .. tostring(opened))
   FT.S.enchantMsgAny = "Enchanter here, what do you need?"
   CU.Whisper("Someone", nil)
   assert(opened == "/w Someone Enchanter here, what do you need?", "my reply to LF enchanter: " .. tostring(opened))
   FT.S.enchantTip, FT.S.enchantTipAmount, FT.S.enchantMsg, FT.S.enchantMsgAny = "auto", 50000, "", ""
+  FT.S.enchantCustomers = false
   ChatFrame_OpenChat = realOpen
   mine.Enchanting = was
   if not hadMine then FT.db.recipes[FT.charKey] = nil end
+end)
+-- (Update 168, the chat audit) Wolf speaks in chat only to answer you: none of what happens around you - trade chat
+-- asking for enchanters, scans, new prices, loading screens, minutes of play - puts a line in chat by itself
+step("no chat on its own", function()
+  if mock.reloaded then return end
+  local told = {}
+  local realTell = FT.Tell
+  FT.Tell = function(m) told[#told + 1] = tostring(m) end
+  local wasCust = FT.S.enchantCustomers
+  FT.S.enchantCustomers = nil -- (as a player who never touched it)
+  local ok, err = pcall(function()
+    mock.fire("CHAT_MSG_CHANNEL", "LF enchanter crusader pst", "Buyer-Realm")
+    mock.fire("CHAT_MSG_WHISPER", "can you do +7 agi boots?", "Other-Realm")
+    mock.fire("FT_MARKET_READY")
+    mock.fire("FT_SCAN_DONE", "full")
+    mock.fire("PLAYER_ENTERING_WORLD", false, false)
+    mock.run(600, 1)
+  end)
+  FT.Tell = realTell
+  FT.S.enchantCustomers = wasCust
+  if not ok then error(err, 0) end
+  assert(#told == 0, "a chat line by itself: " .. tostring(told[1]))
+  print("chat on its own in 10 minutes: none")
 end)
 -- (Update 109) "does it sell at that price?": the robot's sales by price band, and the proof under a sell price
 step("sells at that price", function()
@@ -1144,6 +1223,47 @@ step("session", function()
   print("saved sessions:", #FT.Session.List(), FT.Session.List()[1].name)
   FT.Tabs.portfolio.SetView("sessions")
 end)
+-- (Update 168, Jay: "If something is bind on pickup, it should just go to vendor cost or disenchant cost, whichever is
+-- better") bound loot: never an auction price; disenchanting only for an enchanter with the skill for it
+step("session bound loot", function()
+  local S = FT.Session
+  local id = mock.reloaded and 9877001 or 9877000
+  local CI = C_Item
+  local keep = { info = CI and CI.GetItemInfo, gi = GetItemInfo, vendor = FT.VendorSell, de = FT.Enchant.Value, isE = FT.IsEnchanter, worth = FT.Worth }
+  local function Info(x)
+    if x == id then return "Bound Thing", nil, 3, 60, 55, "Armor", "Cloth", 1, "INVTYPE_CHEST", 1, 1500, 4, 1, 1 end
+    return keep.info and keep.info(x)
+  end
+  if CI then CI.GetItemInfo = Info end
+  GetItemInfo = Info
+  FT.VendorSell = function(x) if x == id then return 1500 end return keep.vendor(x) end
+  FT.Worth = function(x, ...) if x == id then return 99999, "ah", { sold = 99999 } end return keep.worth(x, ...) end
+  local de = 4000
+  FT.Enchant.Value = function(x) if x == id then return de, 150 end return keep.de(x) end
+  local me = FT.db.chars[FT.charKey]
+  local wasE = me.enchanting
+  local ok, err = pcall(function()
+    assert(S.IsBound(id), "binds when picked up")
+    FT.IsEnchanter = function() return false end
+    local v, via = S.UnitValue(id)
+    assert(v == 1500 and via == "vendor", "not an enchanter: the vendor's price, never the auction's (" .. tostring(v) .. " " .. tostring(via) .. ")")
+    FT.IsEnchanter = function() return true end
+    me.enchanting = 200
+    v, via = S.UnitValue(id)
+    assert(v == 4000 and via == "de", "an enchanter: disenchanting pays more")
+    me.enchanting = 100
+    v, via = S.UnitValue(id)
+    assert(v == 1500 and via == "vendor", "without the skill for it: the vendor")
+    me.enchanting, de = 200, 900
+    v, via = S.UnitValue(id)
+    assert(v == 1500 and via == "vendor", "the vendor pays more: the vendor")
+  end)
+  if CI then CI.GetItemInfo = keep.info end
+  GetItemInfo = keep.gi
+  FT.VendorSell, FT.Enchant.Value, FT.IsEnchanter, FT.Worth = keep.vendor, keep.de, keep.isE, keep.worth
+  me.enchanting = wasE
+  assert(ok, err)
+end)
 -- (Update 160, Jay: "rogues doing pick pocket runs, or chain opening junkboxes, or people running dungeons to vendor
 -- greens/blues"; "send a chat message when a session ends only") pockets counted with what one brought; a box worth
 -- what it holds until opened, then its contents instead; opening them in town goes back into the run; a dungeon's
@@ -1335,20 +1455,15 @@ step("auto session", function()
   FT.UpdateHUD()
   local hud = _G["WolfOfBootyBaySession"]
   assert(not (hud and hud:IsShown()), "nothing on screen")
-  -- (Update 166, Jay: "on the mini map, of course, it should just be the default") a right-click on the minimap
-  -- button: the menu, never the old session card; Show the tracker puts it on screen, Hide takes it off
+  -- (Update 168, Jay: "it would just allow you to open up the actual tracker") a right-click on the minimap button:
+  -- the tracker on screen, again: off - no menu, no session card
   local mbtn = _G["WolfOfBootyBayMinimapButton"]
   mock.click(mbtn, "RightButton")
   assert(not _G["WolfOfBootyBaySessionCard"], "no session card any more")
-  local function Item(label)
-    for _, it in ipairs(FT.MenuItems()) do if it[1] == FT.L[label] then return it end end
-  end
-  assert(Item("Show the tracker") and Item("Stop the farming session"), "the menu: show the tracker, stop")
-  Item("Show the tracker")[2]()
   hud = _G["WolfOfBootyBaySession"]
-  assert(hud and hud:IsShown(), "Show the tracker: on screen")
-  Item("Hide the tracker")[2]()
-  assert(not hud:IsShown(), "Hide the tracker: off the screen")
+  assert(hud and hud:IsShown() and FT.Session.Current() == s, "a right-click: the tracker on screen, the same session")
+  mock.click(mbtn, "RightButton")
+  assert(not hud:IsShown() and FT.Session.Current() == s, "again: off the screen, still running")
   for i = 1, 8 do mock.run(60); mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb)) end
   mock.run(400)
   assert(s.paused and s.idle, "5 quiet minutes: paused")
@@ -1881,7 +1996,6 @@ step("the eye", function()
   -- the login note and the one after the auction house
   FT.db.eyeSaid = nil
   FT.Eye.LoginNote()
-  FT.Eye.AfterAH()
   FT.Print = realPrint
   print("chat:"); for _, l in ipairs(printed) do print("  > " .. l) end
   -- the Terminal's cards
@@ -1994,18 +2108,13 @@ step("guided start", function()
   assert(T.moneyLine:IsShown() and T.goal == nil and T.tile == nil, "your money, nothing else")
   G.Set(nil)
   FT.db.goal, FT.db.goldLog = keepGoal, keepLog
-  -- (Update 146) the ladder is retired: a guided install (Jay's friend on CurseForge) sees every page - Dips, Levelers,
-  -- Raiders, Yours and the Book - at step 1, and the old setting is let go
-  local LD = FT.Ladder
+  -- (Update 168) the ladder is gone: every page for everyone, its saved step and old setting let go
+  assert(FT.Ladder == nil, "the ladder's code is gone")
   local keepGuided, keepLadder = FT.S.guided, FT.db.ladder
   FT.S.guided, FT.db.ladder = true, { step = 1 }
-  local ok2, err2 = pcall(function()
-    assert(not LD.On() and LD.Open("levelmats") and LD.Open("crates") and LD.Open("fund") and LD.Line() == nil, "retired: everything open, no step line")
-    FT.Fire("FT_READY")
-    assert(FT.S.guided == nil, "the old setting let go")
-  end)
+  FT.Fire("FT_READY")
+  assert(FT.S.guided == nil and FT.db.ladder == nil, "the old setting and step let go")
   FT.S.guided, FT.db.ladder = keepGuided, keepLadder
-  if not ok2 then error(err2, 0) end
   -- the welcome
   FT.News.Welcome(); mock.run(0.2); FT.News.Hide()
 end)
@@ -5321,6 +5430,16 @@ step("sell alerts", function()
     assert(SA.frame:IsShown(), "a watched item's alert shows though you don't hold it")
     SA.frame:Hide()
     EP.Picks, FT.db.watch = keepPicks, keepWatch
+    -- (Update 168, Jay's sweep) an undercut: a row in the pop-up (UNDERCUT, how far under), once a day an item
+    FT.db.sellAlerts = nil
+    SA.Undercut({ itemID = C, unit = 10000, qty = 5 }, 9000)
+    mock.run(2, 0.5)
+    assert(SA.frame:IsShown() and SA.frame.tag:GetText():find("UNDERCUT", 1, true) and SA.frame.right:GetText():find("-10%", 1, true),
+      "undercut: a row in the pop-up (" .. tostring(SA.frame.tag:GetText()) .. " " .. tostring(SA.frame.right:GetText()) .. ")")
+    assert(SA.frame.more:GetText():find("the cheapest now", 1, true), "yours and the cheapest")
+    SA.frame:Hide()
+    SA.Undercut({ itemID = C, unit = 10000, qty = 5 }, 8000)
+    assert(#SA.Pending() == 0, "the same item again today: quiet")
     -- off in Settings: nothing
     FT.db.sellAlerts = nil
     FT.S.sellAlerts = false
@@ -5609,7 +5728,7 @@ step("scanner: who gets each answer", function()
   mock.fire("COMMODITY_SEARCH_RESULTS_UPDATED", id)
   local l, b = H.Latest(id), H.Book(id)
   assert(l and l.source == "search" and l.p == 100, "your search: its price past the cheap 2 (" .. tostring(l and l.p) .. ")")
-  assert(b and #b.levels == 3 and b.qty == 100 and b.sellers == 3, "your search: the whole book, three sellers")
+  assert(b and FT.Hist.Depth(b) == 3 and b.lv and b.n == 3 and b.qty == 100 and b.sellers == 3, "your search: the whole book, three sellers")
 
   -- (Update 128) the sniper's search: its answer, every listing, goes to the Snipe tab, not to Live or My items
   do
@@ -5638,7 +5757,7 @@ step("scanner: who gets each answer", function()
   mock.fire("COMMODITY_SEARCH_RESULTS_UPDATED", id)
   l, b = H.Latest(id), H.Book(id)
   assert(l and l.gone and l.source == "live", "live: none listed now, said by live")
-  assert(b and #b.levels == 0 and b.source == "live", "live: an empty book")
+  assert(b and FT.Hist.Depth(b) == 0 and b.source == "live", "live: an empty book")
   assert(S.LiveOn(id), "live: kept live")
   FT.Detail.Items = realItems
   FT.S.autoScan, FT.S.liveRefresh = wasAuto, wasLive
@@ -5859,7 +5978,13 @@ step("feed days go after 28", function()
   assert(has(b, oldDay) and not has(b, oldDay).f, "a day you scanned too isn't")
   H.PruneItem(a); H.PruneItem(b)
   assert(not has(a, oldDay), "the feed-only day is gone after 28 days")
-  assert(has(b, oldDay), "yours stays")
+  -- (Update 168, Blizzard's terms of Dec 6) a day you scanned is kept 28 days at most too; one within them stays
+  assert(not has(b, oldDay), "yours goes after 28 days too")
+  local c, recent = mock.reloaded and 9876605 or 9876604, time() - 20 * 86400
+  H.Observe(c, 1150, 5, 1, recent, "full")
+  H.Observe(c, 1200, 5, 1, time(), "full")
+  H.PruneItem(c)
+  assert(has(c, FT.Day(recent)), "yours from 20 days ago stays")
 end)
 
 
@@ -6254,7 +6379,6 @@ step("ms test", function()
   mock.run(5)
   FT.Tabs.calc.Suggest("Item 1")
   Check("search results (a keystroke)", 10, function() FT.Tabs.calc.Suggest("Item 1") end)
-  Check("farm tip (looking)", 10, function() FT.Farm.BestTip(42) end)
   Check("when it sells (window)", 15, function() FT.ShowWhenSells(12360); _G.WolfOfBootyBayWhenSells:Hide() end)
   local ah = FT.SnipePanel.Get(UIParent)
   ah:SetSize(800, 440); ah:Show()
@@ -6385,34 +6509,14 @@ step("farm", function()
     end
   end
   _G.WolfOfBootyBayFarm:Hide()
-  -- the tip: mageweave up this week, selling every day, at 42
-  local r = FT.Market.Row(4338)
-  if r then
-    local ch7, price = r.ch7, r.price
-    r.ch7, r.price = 0.34, r.price or 12000
-    local real = FT.Sales.Rate
-    FT.Sales.Rate = function(id) if id == 4338 then return { perDay = 400, sold = 2800, hours = 168 } end return real(id) end
-    mock.level = 42
-    -- no professions seen: cloth only (the real feed's herbs may be up more)
-    local c = FT.db.chars[FT.charKey]
-    local profs = c.profs
-    c.profs = nil
-    local t = F.BestTip(42)
-    assert(t and FT.FarmSpots[t.id].kind ~= "herb" and FT.FarmSpots[t.id].kind ~= "ore", "no gathering tip without the profession")
-    c.profs = { Herbalism = 100 }
-    local t2 = F.BestTip(42)
-    assert(not (t2 and FT.FarmSpots[t2.id].kind == "herb" and FT.FarmSpots[t2.id].skill > 100), "no herb above your skill")
-    c.profs = profs
-    print("farm tip: " .. F.TipText(t, 42):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H[^|]*|h", ""):gsub("|h", ""))
-    FT.db.farmTip = nil
-    local said = F.MaybeTip()
-    assert(said, "said once")
-    assert(not F.MaybeTip(), "not twice in two hours")
-    FT.Sales.Rate, r.ch7, r.price = real, ch7, price
-    mock.level = 60
-  else
-    print("farm tip: no mageweave row in this feed")
+  -- (Update 168) the farm tip in chat is gone; who can get what stays (the Farm page's chips)
+  local c = FT.db.chars[FT.charKey]
+  local profs = c.profs
+  c.profs = { Herbalism = 100 }
+  for id, sp in pairs(FT.FarmSpots or {}) do
+    if sp.kind == "herb" and (sp.skill or 1) > 100 then assert(not F.CanGet(id), "no herb above your skill") break end
   end
+  c.profs = profs
   -- Best crafts from mageweave: both orders, and nothing overlapping
   FT.ShowBestUse(4338)
   local bw = _G.WolfOfBootyBayBestUse
@@ -8782,7 +8886,7 @@ step("your auctions", function()
     [14047] = { p = 900, fair = 950 },
     [8831] = { p = 3000, book = { { 3000, 4 }, { 3900, 2 } }, fair = 4000, vendor = 3500 },
   }
-  local keep = { ahOpen = FT.ahOpen, owned = FT.db.owned, undercut = FT.db.undercut, alert = FT.S.undercutAlert,
+  local keep = { ahOpen = FT.ahOpen, owned = FT.db.owned, undercut = FT.db.undercut, alert = FT.S.undercutAlert, saUndercut = FT.SellAlerts.Undercut,
     print = FT.Print, tell = FT.Tell, debug = FT.debug, price = FT.Price, book = FT.Hist.Book, stats = FT.An.Stats,
     vendor = FT.SellPriceKnown, real = FT.Scanner.RealLevel, isCommodity = FT.Buy and FT.Buy.IsCommodity,
     removed = ERR_AUCTION_REMOVED, enum = Enum and Enum.AuctionStatus, count = mock.itemCount, confirm = FT.UI.Confirm,
@@ -8795,6 +8899,10 @@ step("your auctions", function()
   local ok, err = pcall(function()
     FT.Print = function(t) W("print: " .. tostring(t)) end
     FT.Tell = function(t) W("tell: " .. tostring(t)) end
+    -- (Update 168) an undercut is a row in the sell-alert pop-up, not a line in chat
+    FT.SellAlerts.Undercut = function(a, low)
+      W(("sell alert: UNDERCUT %s - yours %s, the cheapest now %s"):format(FT.ItemText(a.itemID, 40), N(a.unit), N(low)))
+    end
     FT.S.undercutAlert = true
     FT.db.owned, FT.db.undercut = {}, {}
     Enum = Enum or {}
@@ -8806,8 +8914,10 @@ step("your auctions", function()
     FT.Hist.Book = function(id) local m = market[id] return m and m.book and { levels = m.book, t = time() - 60 } or nil end
     FT.An.Stats = function(id) local m = market[id] or {} return { fair = m.fair, sales = m.sales } end
     FT.SellPriceKnown = function(id) return market[id] and market[id].vendor end
-    FT.Scanner.RealLevel = function(levels, mine, fair)
-      for _, m in pairs(market) do if m.book == levels and m.bait then return m.bait, { levels[1][1] } end end
+    -- (Update 168) given the book (flat or not), as the real one is
+    FT.Scanner.RealLevel = function(book, mine, fair)
+      local levels = type(book) == "table" and (book.levels or book) or nil
+      for _, m in pairs(market) do if levels and m.book == levels and m.bait then return m.bait, { levels[1][1] } end end
       return nil
     end
     if FT.Buy then FT.Buy.IsCommodity = function(id) return commodity[id] == true end end
@@ -8889,6 +8999,7 @@ step("your auctions", function()
   FT.ahOpen, FT.db.owned, FT.db.undercut, FT.S.undercutAlert = keep.ahOpen, keep.owned, keep.undercut, keep.alert
   FT.Print, FT.Tell, FT.Price, FT.Hist.Book, FT.An.Stats = keep.print, keep.tell, keep.price, keep.book, keep.stats
   FT.SellPriceKnown, FT.Scanner.RealLevel = keep.vendor, keep.real
+  FT.SellAlerts.Undercut = keep.saUndercut
   if FT.Buy then FT.Buy.IsCommodity = keep.isCommodity end
   ERR_AUCTION_REMOVED, Enum.AuctionStatus, mock.itemCount, FT.UI.Confirm = keep.removed, keep.enum, keep.count, keep.confirm
   for _, k in ipairs({ "GetNumOwnedAuctions", "GetOwnedAuctionInfo", "GetItemKeyInfo" }) do rawset(AH, k, keep.ahfns[k]) end
@@ -10617,11 +10728,9 @@ step("network", function()
   mock.run(16, 4)
   local said, logN = #mock.prints, #FT.CHAT_LOG
   Msg("Friend-Realm", "G", "1", FT.houseKey, enc(id), enc(900), enc(25))
-  local afterFirst = #FT.CHAT_LOG
-  Msg("Friend-Realm", "G", "1", FT.houseKey, enc(id), enc(900), enc(25))
+  -- (Update 168, Jay's sweep) other users' deals aren't shown anywhere now: heard and dropped
   local last = FT.CHAT_LOG[#FT.CHAT_LOG] or ""
-  assert(#mock.prints == said and (logN >= 60 or afterFirst > logN) and (last:find("25% under usual", 1, true) or last:find("25% under normal", 1, true)), "a deal call: logged, not said")
-  assert(#FT.CHAT_LOG == afterFirst, "the same deal again: nothing more")
+  assert(#mock.prints == said and #FT.CHAT_LOG == logN and not last:find("25% under", 1, true), "a deal call: dropped, nothing said or logged")
   -- another auction house's: nothing
   Msg("Friend-Realm", "S", "1", "otherhouse", enc(id + 1), enc(2000), enc(5), wire)
   assert(not N.SoldText(id + 1), "another house's sale isn't taken")
@@ -10986,7 +11095,7 @@ step("v0.50", function()
   -- (v0.54) buying walks your last scan's listings at today's price when a newer price came since
   local lvb, lp, lpt = C.Levels(12363)
   local raw = FT.Hist.Book(12363)
-  if lvb and lp and lpt and raw and raw.t and lpt > raw.t + 1800 and math.abs(lp - raw.levels[1][1]) / raw.levels[1][1] > 0.01 then
+  if lvb and lp and lpt and raw and raw.t and lpt > raw.t + 1800 and math.abs(lp - FT.Hist.LevelAt(raw, 1)) / FT.Hist.LevelAt(raw, 1) > 0.01 then
     assert(lvb.shifted and lvb.levels[1][1] == lp, "the listings shifted to today's price")
   end
   print("calc listings: " .. (lvb and lvb.shifted and "shifted to today's price" or "as scanned"))

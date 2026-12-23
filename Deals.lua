@@ -52,8 +52,7 @@ local FreshBook = function(id, t) return FT.FreshBook(id, t) end
 -- first price at or over the limit, and how many there were in all
 local function TakeLots(book, limit, mine, cap)
     local qty, cost, cheap = 0, 0, 0
-    for _, level in ipairs(book.levels) do
-        local price, listed = level[1], level[2]
+    for _, price, listed in FT.Hist.EachLevel(book) do -- (Update 168: flat books)
         if price >= limit then return qty, cost, price, cheap end
         local theirs = listed - (mine and mine[price] or 0)
         if theirs > 0 then

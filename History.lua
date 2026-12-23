@@ -147,12 +147,52 @@ local function LooksText(s, from)
     return table.concat(parts)
 end
 
--- order books: { t, auctions, qty, sellers, source, levels = { { price, qty, auctions }, ... } }
+-- order books: { t, auctions, qty, sellers, source, partial, n, lv = { price, qty, auctions, price, qty, auctions, ... } }
+-- (Update 168, Jay's "order books compaction") a book's levels flat in one list, n of them: a table for each level
+-- was ~17,000 tables held for ~3,000 books after a scan (~3.6 MB). A book in the old shape (levels = { { price, qty,
+-- auctions }, ... }: the tests', and anything not through SetBook) reads the same through these three.
+function H.Depth(b)
+    if not b then return 0 end
+    if b.lv then return b.n or math.floor(#b.lv / 3) end
+    return b.levels and #b.levels or 0
+end
+function H.LevelAt(b, i)
+    if not b then return nil end
+    local lv = b.lv
+    if lv then
+        if i > (b.n or math.floor(#lv / 3)) then return nil end
+        local k = 3 * i - 2
+        return lv[k], lv[k + 1], lv[k + 2]
+    end
+    local l = b.levels and b.levels[i]
+    if l then return l[1], l[2], l[3] end
+    return nil
+end
+local LevelAt = H.LevelAt
+local function NextLevel(b, i)
+    i = i + 1
+    local p, q, a = LevelAt(b, i)
+    if p then return i, p, q, a end
+end
+-- for i, price, qty, auctions in H.EachLevel(book) do ... end (no table made)
+function H.EachLevel(b) return NextLevel, b, 0 end
+-- the old shape made flat (in place); a flat one, or none, as it is
+function H.Flatten(b)
+    if type(b) ~= "table" or b.lv or type(b.levels) ~= "table" then return b end
+    local lv, n = {}, 0
+    for _, l in ipairs(b.levels) do
+        local k = 3 * n
+        lv[k + 1], lv[k + 2], lv[k + 3] = l[1], l[2] or 0, l[3] or 0
+        n = n + 1
+    end
+    b.lv, b.n, b.levels = lv, n, nil
+    return b
+end
 local function BookText(b)
     local parts = { Enc(MinuteOf(b.t)) .. "," .. Enc(b.auctions or 0) .. "," .. Enc(b.qty or 0) .. ","
         .. Enc(b.sellers or 0) .. "," .. (b.source or "") .. ";" }
-    for i = 1, math.min(#b.levels, MAX_BOOK) do
-        local price, listed, auctions = b.levels[i][1], b.levels[i][2], b.levels[i][3]
+    for i = 1, math.min(H.Depth(b), MAX_BOOK) do
+        local price, listed, auctions = LevelAt(b, i)
         parts[i + 1] = table.concat({ Enc(price), Enc(listed), Enc(auctions or 0) }, ",") .. ";"
     end
     return table.concat(parts)
@@ -163,10 +203,14 @@ local function ReadBook(str)
         if not b then
             local minute, auctions, listed, sellers, src = rec:match(BOOK_HEAD_PAT)
             if not minute then return nil end
-            b = { t = TimeOf(Dec(minute)), auctions = Dec(auctions), qty = Dec(listed), sellers = Dec(sellers), source = src, levels = {} }
+            b = { t = TimeOf(Dec(minute)), auctions = Dec(auctions), qty = Dec(listed), sellers = Dec(sellers), source = src, lv = {}, n = 0 }
         else
             local price, listed, auctions = rec:match(BOOK_LEVEL_PAT)
-            if price then b.levels[#b.levels + 1] = { Dec(price), Dec(listed), Dec(auctions) } end
+            if price then
+                local k = 3 * b.n
+                b.lv[k + 1], b.lv[k + 2], b.lv[k + 3] = Dec(price), Dec(listed), Dec(auctions)
+                b.n = b.n + 1
+            end
         end
     end
     return b
@@ -324,7 +368,7 @@ local function TrimDays(id)
     local str = r.days[id]
     if not str then return end
     local today = FT.Day()
-    local keepFrom, feedFrom = today - (FT.S.keepDaily or 90), today - FEED_DAYS
+    local keepFrom, feedFrom = today - math.min(FT.S.keepDaily or 28, FT.KEEP_MAX or 28), today - FEED_DAYS
     local first = Dec(str:match("^(%w+),"))
     if first and first >= keepFrom then
         if first >= feedFrom then return end
@@ -370,7 +414,7 @@ local function DayLook(id, p, q, n, t, feed)
             if all then
                 all[#all + 1] = { day = cur.d, o = cur.o, h = cur.h, l = cur.l, c = cur.c, q = cur.q, n = cur.n, f = cur.f }
             end
-            if #(r.days[id] or "") + #add > ((FT.S.keepDaily or 90) + 10) * 30 then TrimDays(id) end
+            if #(r.days[id] or "") + #add > (math.min(FT.S.keepDaily or 28, FT.KEEP_MAX or 28) + 10) * 30 then TrimDays(id) end
         end
         cur = NewToday(day, p, p, p, p, q, n, minute, feed or nil)
         st.today[id] = cur
@@ -397,7 +441,7 @@ end
 
 -- looks older than Settings > Data's days, or past its count, go (the whole text is written again)
 local function TrimLooks(id, s)
-    local keepFor, cap, now = FT.S.keepDays * 86400, FT.S.maxSnaps, time()
+    local keepFor, cap, now = math.min(FT.S.keepDays or 28, FT.KEEP_MAX or 28) * 86400, FT.S.maxSnaps, time()
     local total, drop = #s.t, 0
     while drop < total and (now - s.t[drop + 1] > keepFor or total - drop > cap) do drop = drop + 1 end
     if drop == 0 then return s end
@@ -737,7 +781,7 @@ end)
 -- Order books
 ---------------------------------------------------------------------------
 function H.SetBook(id, book)
-    st.books[id] = book
+    st.books[id] = H.Flatten(book) -- (Update 168)
     if H.Tracked(id) then st.booksDirty[id] = true end
 end
 
@@ -754,22 +798,23 @@ end
 -- listed is stepped over (the same line the price draws: one cheap stray stack isn't what a hundred cost).
 function H.CostToBuy(id, qty)
     local b = H.Book(id)
-    if not b or #b.levels == 0 then return nil end
+    local depth = H.Depth(b)
+    if depth == 0 then return nil end
     local listed = 0
-    for _, lv in ipairs(b.levels) do listed = listed + (lv[2] or 0) end
+    for _, _, q in H.EachLevel(b) do listed = listed + (q or 0) end
     local skip, run, floor = math.max(1, math.ceil(listed * BOOK_FLOOR)), 0, nil
-    for _, lv in ipairs(b.levels) do
-        run = run + (lv[2] or 0)
-        if run >= skip then floor = lv[1] break end
+    for _, p, q in H.EachLevel(b) do
+        run = run + (q or 0)
+        if run >= skip then floor = p break end
     end
     local left, cost = qty, 0
-    for _, lv in ipairs(b.levels) do
-        local take = (floor and lv[1] < floor) and 0 or math.min(left, lv[2])
-        cost, left = cost + take * lv[1], left - take
+    for _, p, q in H.EachLevel(b) do
+        local take = (floor and p < floor) and 0 or math.min(left, q)
+        cost, left = cost + take * p, left - take
         if left <= 0 then break end
     end
     if left > 0 then
-        cost = cost + left * b.levels[#b.levels][1]
+        cost = cost + left * (LevelAt(b, depth))
         return cost, false, cost / qty
     end
     return cost, true, cost / qty

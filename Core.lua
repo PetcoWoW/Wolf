@@ -371,13 +371,13 @@ end
 ---------------------------------------------------------------------------
 -- Saved data
 ---------------------------------------------------------------------------
+FT.KEEP_MAX = 28 -- (Update 168) days of history kept at most (Blizzard's terms of Dec 6)
 FT.DEFAULTS = {
     tickerMove = false,
     rightClickWatch = false,
     festive = true,
     autoLearn = true,       -- (Update 104, full Wolf) the route's recipes learned at the trainer, bought at a vendor         -- (Update 99) December into early January: candy-cane stripe, a little snow, a holiday line
     watchMaterials = "ask", -- (Update 97, a fan) watching a thing you can craft: "ask" once, "always" its materials too, "never"
-    farmTips = true,        -- a raw material for your level selling well: one line in chat with where to farm it
     watchLive = true,       -- at the auction house: the watchlist searched live, a deal on one said in chat -- the Market list's right-click: on, it watches / unwatches; off, the watchlist menu     -- the ticker keeps moving under the mouse (off: it stops so the item is easy to click)
     look = "classic",       -- classic (the game's own auction house look) / dark (the exchange terminal), after a reload
     words = "plain",        -- plain (Plain English) / trader (the trader terms), after a reload
@@ -385,7 +385,6 @@ FT.DEFAULTS = {
     scanWithAuctionator = true, -- Full scan runs Auctionator's scan when it's installed (one scan feeds both)
     holdTrends = true,      -- a steady climb is held (HODL / sell half) rather than sold the day it's above average
     net = true,             -- the Wolf network: live prices, sales, farm rates and deal calls with guild and group
-    netDeals = true,        -- deal calls of other Wolf users in chat
     shareUsage = true,      -- (Update 69) page counts, no names, to the guild's Wolfs once a day
     meme = false,           -- the meme layer (off since v0.42: the six verdicts): TO THE MOON / RUG PULL banners, whale alerts, APE IN
     simple = true,          -- Simple view: the key numbers only, one clean chart (after a reload)
@@ -412,13 +411,16 @@ FT.DEFAULTS = {
     freshScan = true,       -- (Update 79) a quick full scan at the auction house when prices are over an hour old (79.1)
     deepFull = false,       -- full scan reads every auction (ReplicateItems, once every 15 minutes)
     scanPages = 2,          -- pages (50 auctions each, cheapest first) read per item in "my items"
-    keepDaily = 90,         -- days of day candles kept
+    keepDaily = 28,         -- days of day candles kept (Update 168: 28 at most, Blizzard's terms of Dec 6)
     ahCut = true,           -- the auction house's cut taken off profits (FT.Cut: as its letters say it is)
     cheapestWay = true,     -- a material you can craft cheaper counts at its craft cost
     minProfit = 2000,       -- copper: below this a craft is not a "CRAFT" signal
     dealBelow = 30,         -- percent under the fair price that makes a lot a resale deal
     dealMin = 2000,         -- copper: deals that bring less aren't shown
     goldFloor = 0,          -- copper: (Update 109) no suggested buy takes your gold under it (0: none)
+    -- (Update 168, Jay: "even for enchanters, this should be very optional") off unless you turn it on; on, it's quiet
+    -- (no chat lines): the Craft tab's Enchanting and the minimap menu say who asked
+    enchantCustomers = false,
     enchantTip = "auto",    -- (Update 121) the tip asked of an enchanting customer: "auto" (about a tenth of the mats),
     enchantTipAmount = 50000, -- "fixed" (this much, copper) or "none"
     enchantMsg = "",        -- (Update 121) the Whisper link's offer, your words ({enchant} {tip} {price}); empty: Wolf's
@@ -442,14 +444,13 @@ FT.DEFAULTS = {
     sessionChat = true,     -- (Update 160) one line in chat when a session ends: what it made, gold an hour
     autoSession = true,     -- (v0.57) a session starts by itself at your first gather or loot out of town
     autoLoad = false,       -- (v0.57) newer prices waiting: load them by itself when the auction house opens
-    eyeChat = true,         -- the wolf's notes in chat: after login and after the auction house, your moves (FT.Eye)
     recap = true,           -- (before v0.25: the login line, now the Eye's)
     sellPing = true,        -- a line when something you own has a good day to sell (once a day each)   -- Settings: every section (off: the basics, alerts and About)
     alertPopup = false,     -- alerts as pop-ups on screen (off: a line in chat, nothing to dismiss)
     alertSound = true,
     alertChat = true,
     trackAll = false,       -- intraday history for every item (more memory)
-    keepDays = 45,
+    keepDays = 28,          -- (Update 168) 28 at most
     maxSnaps = 240,
     scale = 1.1,
     windowSize = "min",     -- (v0.52) compact by default; standard and full screen in Settings
@@ -645,6 +646,16 @@ local function InitDB()
     -- prices (gone in Update 123), the Outlook's book
     for _, r in pairs(db.realms) do if type(r) == "table" then r.sfx = nil end end
     db.outlook = nil
+    -- (Update 168, Jay's sweep) the chat notes nobody saw are gone with their settings; history is kept 28 days at
+    -- most (Blizzard's terms of Dec 6): a saved longer choice comes down to 28 (the trim takes the rest on the next save)
+    local st = db.settings
+    if type(st) == "table" then
+        st.eyeChat, st.farmTips, st.netDeals = nil, nil, nil
+        for _, k in ipairs({ "keepDaily", "keepDays" }) do
+            if type(st[k]) == "number" and st[k] > FT.KEEP_MAX then st[k] = FT.KEEP_MAX end
+        end
+    end
+    db.eyeSaid, db.farmTip = nil, nil
     db.version = 6
     FT.db = db
     FT.S = db.settings
@@ -1171,7 +1182,7 @@ end
 -- (not Mastercraft's); else nil
 function FT.FreshBook(itemID, t)
     local book = FT.Hist.Book(itemID)
-    if not book or not book.levels or #book.levels == 0 or book.source == "mastercraft" then return nil end
+    if not book or FT.Hist.Depth(book) == 0 or book.source == "mastercraft" then return nil end
     if (book.t or 0) < (t or 0) - 600 then return nil end
     return book
 end

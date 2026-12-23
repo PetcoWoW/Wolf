@@ -298,13 +298,9 @@ function F.YourZones(id, n)
 end
 
 ---------------------------------------------------------------------------
--- The farm tip, in chat (never on screen): a raw material for your level (and professions) selling well - up this
--- week (15%+) and selling every day (20+) - with where to get it and [Where to farm]. Once at login and after
--- fresh prices, one tip in two hours at most, the same item not again for a day; never inside a dungeon.
+-- (Update 168, Jay's sweep) the farm tip in chat is gone (it went to a quiet log nobody read). Who can get what stays:
+-- the Farm page's chips use it
 ---------------------------------------------------------------------------
-local TIP_EVERY, SAME_AGAIN = 2 * 3600, 24 * 3600
-local UP, PER_DAY = 0.15, 20
-
 -- can this character get it: cloth and elementals anyone; herbs and ore need the profession at its skill,
 -- leather needs Skinning (professions are read from the skill list at login: none seen yet, no gathering tips)
 local NEEDS = { herb = "Herbalism", ore = "Mining", leather = "Skinning" }
@@ -318,58 +314,6 @@ function F.CanGet(id)
     if not rank then return false end
     return rank >= (s.skill or 1)
 end
-
-function F.BestTip(level)
-    level = level or Level()
-    local best, bestV
-    for id in pairs(FT.FarmSpots or {}) do
-        local r = FT.Market.Row(id)
-        if r and r.price and (r.ch7 or 0) >= UP and r.ch7 <= 3 and F.CanGet(id) and #F.ForYou(id, level, 1) > 0 then
-            local rate = FT.Sales.Rate(id)
-            local perDay = rate and rate.perDay or 0
-            if perDay >= PER_DAY then
-                local v = r.price * math.min(perDay * 0.2, 40)
-                if not bestV or v > bestV then best, bestV = { id = id, row = r, perDay = perDay }, v end
-            end
-        end
-    end
-    return best
-end
-
-function F.TipText(t, level)
-    level = level or Level()
-    local zones = F.ForYou(t.id, level, 2)
-    return string.format(L["Farm tip: %s %s each, %s this week, %s sell a day. At %d: %s."], FT.ItemText(t.id),
-        FT.Money(t.row.price, "short"), FT.C("up", FT.Pct(t.row.ch7)), FT.Num(math.floor(t.perDay + 0.5)), level,
-        table.concat(zones, ", "))
-end
-
-function F.MaybeTip()
-    if not (FT.S and FT.S.farmTips) then return end
-    if IsInInstance and IsInInstance() then return end
-    FT.db.farmTip = FT.db.farmTip or { said = {} }
-    local ft = FT.db.farmTip
-    if ft.at and time() - ft.at < TIP_EVERY then return end
-    local t = F.BestTip()
-    if not t then return end
-    if ft.said[t.id] and time() - ft.said[t.id] < SAME_AGAIN then return end
-    ft.at, ft.said[t.id] = time(), time()
-    FT.Print(F.TipText(t) .. " " .. FT.ChatLink("farm", L["Where to farm"], "", t.id))
-    return t
-end
-
-FT.ChatAction("farm", function(arg)
-    local id = tonumber(arg)
-    if id and FT.ShowFarm then FT.ShowFarm(id) end
-end)
-
-local tipped = false
-FT.On("FT_MARKET_READY", function()
-    if tipped then return end
-    tipped = true
-    C_Timer.After(30, function() pcall(F.MaybeTip) end)
-end)
-FT.On("FT_SCAN_DONE", function(mode) if mode == "mine" then return end FT.Debounce("farmTip", 25, function() pcall(F.MaybeTip) end) end)
 
 ---------------------------------------------------------------------------
 -- (Update 85.5, Jay: "it's overpriced, but you can farm it yourself") the cheapest way for YOU to get an item, when

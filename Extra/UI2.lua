@@ -584,6 +584,9 @@ end
 -- know ("LF enchanter crusader", "anyone +7 agi boots?"): one line from Wolf with what to charge and [Whisper], which
 -- opens a whisper with the offer written (you press Enter). Your own ads, sellers' ads and the same person again
 -- within 5 minutes stay quiet. Settings > General "Tell me about enchanting customers"; /wolf customers: the last ones.
+-- (Update 168, Jay: "even for enchanters, this should be very optional") off unless you turn it on, only for a real
+-- enchanter (FT.IsEnchanter: Disenchant), and quiet: no chat lines. Who asked shows on the Craft tab's Enchanting
+-- (a line over its recipes) and in the minimap button's right-click menu, each with Whisper.
 ---------------------------------------------------------------------------
 local CU = { list = {} }
 FT.Customers = CU
@@ -618,6 +621,7 @@ local function AnyOf(text, list) for _, w in ipairs(list) do if text:find(w, 1, 
 -- the enchants this character knows, each with the words that name it: { name, rid, slot words, effect words }
 local knownCache, knownAt
 function CU.Known()
+    if FT.IsEnchanter and FT.IsEnchanter() == false then return {} end -- (Update 168)
     local mine = FT.db and FT.db.recipes and FT.charKey and FT.db.recipes[FT.charKey]
     local e = mine and (mine[FT.ProfKey("Enchanting")] or mine.Enchanting)
     local list = e and e.list
@@ -736,10 +740,14 @@ local function Whisper(who, x)
     if ChatFrame_OpenChat then ChatFrame_OpenChat("/w " .. who .. " " .. text) end
 end
 CU.Whisper = Whisper
+-- (/wolf customers: its [Whisper] links)
 if FT.ChatAction then FT.ChatAction("cust", function(arg) local c = CU.list[tonumber(arg or "")] ; if c then Whisper(c.who, c.enchant) end end) end
 
+-- (Update 168) the setting: on only when you turned it on
+function CU.On() return FT.S and FT.S.enchantCustomers == true end
+
 function CU.Heard(msg, sender)
-    if (FT.S and FT.S.enchantCustomers == false) then return end
+    if not CU.On() then return end
     if not (msg and sender) then return end
     local who = Ambiguate and Ambiguate(sender, "short") or sender:match("^[^-]+") or sender
     if who == (UnitName and UnitName("player")) then return end
@@ -754,12 +762,44 @@ function CU.Heard(msg, sender)
     local c = { who = who, msg = msg, t = now, enchant = r.enchant, n = CU.n }
     CU.list[CU.n] = c
     CU.list[CU.n - CU_KEEP] = nil
-    local what = r.enchant and r.enchant.name:gsub("^Enchant%s+", "") or L["an enchanter"]
-    local charge = r.enchant and CU.ChargeLine(r.enchant.rid)
-    local link = FT.ChatLink and FT.ChatLink("cust", L["Whisper"], "", CU.n) or ""
-    FT.Tell(string.format(L["Customer: %s wants %s"], who, what) .. (charge and FT.C("dim", "  ·  ") .. charge or "") .. "  " .. link)
+    -- (Update 168) no chat line: the Craft tab and the minimap menu show it
+    FT.Fire("FT_CUSTOMERS_CHANGED")
     return c
 end
+
+-- (Update 168) who asked in the last hour, newest first
+CU.RECENT = 3600
+function CU.Recent()
+    local out, now = {}, time()
+    if not CU.On() then return out end
+    for i = (CU.n or 0), math.max(1, (CU.n or 0) - CU_KEEP + 1), -1 do
+        local c = CU.list[i]
+        if c and now - c.t <= CU.RECENT then out[#out + 1] = c end
+    end
+    return out
+end
+-- a customer in a line: "Brann wants Bracer - Greater Stamina · 12 min ago"
+function CU.Line(c)
+    local ago = math.floor((time() - c.t) / 60)
+    return string.format(L["%s wants %s"], c.who, c.enchant and c.enchant.name:gsub("^Enchant%s+", "") or L["an enchanter"])
+        .. FT.C("dim", "  ·  " .. (ago < 1 and L["now"] or string.format(L["%d min ago"], ago)))
+end
+-- the summary: "3 asked for enchants you know in the last hour" (nil: none)
+function CU.Summary()
+    local n = #CU.Recent()
+    if n == 0 then return nil end
+    return n == 1 and L["1 asked for an enchant you know in the last hour"] or string.format(L["%d asked for enchants you know in the last hour"], n)
+end
+-- a menu of them: a click whispers the offer
+function CU.MenuItems()
+    local items = {}
+    for _, c in ipairs(CU.Recent()) do
+        local charge = c.enchant and CU.ChargeLine(c.enchant.rid)
+        items[#items + 1] = { CU.Line(c) .. (charge and FT.C("dim", "  ·  " .. charge) or ""), function() Whisper(c.who, c.enchant) end }
+    end
+    return items
+end
+function CU.ShowMenu(anchor) if FT.ShowMenu then FT.ShowMenu(anchor, CU.MenuItems()) end end
 
 -- the chat a customer asks in: channels (trade, general, looking for group), say, yell, a whisper to you
 for _, ev in ipairs({ "CHAT_MSG_CHANNEL", "CHAT_MSG_SAY", "CHAT_MSG_YELL", "CHAT_MSG_WHISPER" }) do

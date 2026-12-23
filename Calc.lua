@@ -17,11 +17,12 @@ FT.Calc = C
 local function Levels(id)
     local book = FT.Hist.Book(id)
     local p, pt = FT.Price(id)
-    if not (book and book.levels and #book.levels > 0) then return nil, p, pt end
-    local low = book.levels[1][1]
+    local H = FT.Hist
+    if H.Depth(book) == 0 then return nil, p, pt end
+    local low = (H.LevelAt(book, 1))
     if p and pt and book.t and pt > book.t + 1800 and low and low > 0 and math.abs(p - low) / low > 0.01 then
         local k, levels = p / low, {}
-        for i, lv in ipairs(book.levels) do levels[i] = { math.max(1, math.floor(lv[1] * k + 0.5)), lv[2] } end
+        for i, lp, lq in H.EachLevel(book) do levels[i] = { math.max(1, math.floor(lp * k + 0.5)), lq } end
         return { levels = levels, t = pt, qty = book.qty, shifted = true }, p, pt
     end
     return book, p, pt
@@ -35,12 +36,12 @@ function C.Buy(id, qty)
     if book then
         out.shifted = book.shifted
         local left, cost, n, top = qty, 0, 0, nil
-        for _, lv in ipairs(book.levels) do
+        for _, lp, lq in FT.Hist.EachLevel(book) do
             if left <= 0 then break end
-            local take = math.min(left, lv[2])
-            cost = cost + take * lv[1]
+            local take = math.min(left, lq)
+            cost = cost + take * lp
             left = left - take
-            n, top = n + 1, lv[1]
+            n, top = n + 1, lp
         end
         out.enough = left <= 0
         out.got = qty - math.max(0, left)
@@ -75,7 +76,7 @@ function C.Sell(id, qty, unit, hours)
     qty = math.max(1, math.floor(tonumber(qty) or 1))
     local s = FT.An.Stats(id) or {}
     local book, p = Levels(id)
-    local cheapest = (book and book.levels[1] and book.levels[1][1]) or p or s.price
+    local cheapest = (FT.Hist.LevelAt(book, 1)) or p or s.price
     if not unit then
         -- under the cheapest by a copper - unless the cheapest is bait: then the normal price
         unit = (s.bait and s.fair) or (cheapest and math.max(1, cheapest - 1)) or s.fair
@@ -91,9 +92,9 @@ function C.Sell(id, qty, unit, hours)
     out.take = out.gross - out.cut
     -- how many sit cheaper than yours, and all that's listed
     local ahead, listed = 0, 0
-    for _, lv in ipairs(book and book.levels or {}) do
-        listed = listed + lv[2]
-        if lv[1] < unit then ahead = ahead + lv[2] end
+    for _, lp, lq in FT.Hist.EachLevel(book) do
+        listed = listed + lq
+        if lp < unit then ahead = ahead + lq end
     end
     if listed == 0 then listed = s.listed or 0 end
     out.ahead, out.listed = ahead, listed

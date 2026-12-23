@@ -45,15 +45,16 @@ local function MinimapTooltip(self)
             sum.perHour and FT.Money(math.floor(sum.perHour), "short") or "..."), 0.05, 0.8, 0.5)
     end
     local fresh, newer = FT.Alerts()
-    if fresh then GameTooltip:AddLine(L["Newer prices are waiting: right-click to load them."], 0.12, 1, 0.12, true) end
+    if fresh then GameTooltip:AddLine(L["Newer prices are waiting: /reload loads them."], 0.12, 1, 0.12, true) end
     if newer then
         local C = FT.Companion
-        GameTooltip:AddLine((string.format((C and C.Updates()) and (C.Pending() and L["Wolf v%s is ready: it goes in when you restart the game."] or L["Wolf v%s is ready: right-click to load it."])
+        GameTooltip:AddLine((string.format((C and C.Updates()) and (C.Pending() and L["Wolf v%s is ready: it goes in when you restart the game."] or L["Wolf v%s is ready: /reload loads it."])
             or L["Wolf v%s is out: update it in the CurseForge app or WowUp."], newer):gsub("Wolf v%S+", "Wolf " .. FT.UpdateName(newer))), 1, 0.82, 0, true)
     end
     if fresh or newer then GameTooltip:AddLine(" ") end
     for _, line in ipairs({ L["Click: open / close the window"],
-        s and L["Right-click: show the tracker, or stop the session"] or L["Right-click: start a session"], L["Drag: move"] }) do
+        s and (FT.Session.OnScreen(s) and L["Right-click: hide the tracker"] or L["Right-click: show the tracker"]) or L["Right-click: start a session"],
+        L["Drag: move"] }) do
         GameTooltip:AddLine(line, 0.8, 0.8, 0.8)
     end
     GameTooltip:Show()
@@ -61,34 +62,14 @@ end
 
 local menu, menuBlock -- the right-click menu and the click-anywhere-to-close layer under it
 
--- the right-click menu: start or stop a session, nothing else (the rest is a left-click away; pause is on the panel)
-local function MenuItems()
+-- (Update 168, Jay: "you used to be able to right click on the wolf minimap icon... it would just allow you to open up
+-- the actual tracker") a right-click on the minimap button: the tracker, nothing else - on screen or off when a session
+-- runs (stop and pause are on the tracker), a session started when none does. No menu: fresh prices and a newer Wolf
+-- are the button's glow and its tooltip (/reload loads them); enchanting customers are on Craft > Enchanting.
+function FT.MinimapRight()
     local S = FT.Session
-    local items = {}
-    local fresh, newer = FT.Alerts()
-    if fresh then items[#items + 1] = { L["Load the fresh prices"], function() ReloadUI() end, "up" } end
-    if newer then
-        local C = FT.Companion
-        if C and C.Updates() and C.Pending() then
-            items[#items + 1] = { string.format(L["%s goes in when the game restarts"], FT.UpdateName(newer)), nil, "muted" }
-        elseif C and C.Updates() then
-            items[#items + 1] = { string.format(L["Load Wolf %s (reload)"], FT.UpdateName(newer)), function() ReloadUI() end, "accent" }
-        else
-            items[#items + 1] = { string.format(L["Get %s (CurseForge)"], FT.UpdateName(newer)), function() FT.ShowCurseForge() end, "accent" }
-        end
-    end
-    if #items > 0 then items[#items + 1] = { "-" } end
-    if S.Current() then
-        -- (Update 166) what the session card did: the tracker on or off the screen
-        local on = S.OnScreen()
-        items[#items + 1] = { on and L["Hide the tracker"] or L["Show the tracker"], function() S.SetOnScreen(not on) end }
-        items[#items + 1] = { S.Current().auto and L["Stop the farming session"] or L["Stop the session"], function() S.Stop("you") end, "down" }
-    else
-        items[#items + 1] = { L["Start a session"], function() S.Start() end, "up" }
-    end
-    return items
+    if S.Current() then S.SetOnScreen(not S.OnScreen()) else S.Start() end
 end
-FT.MenuItems = MenuItems
 
 -- (v0.57) what's waiting, quietly: newer prices on disk (green ring), a newer Wolf (gold ring); nothing else
 function FT.Alerts()
@@ -109,7 +90,7 @@ function FT.UpdateMinimapDot()
     end
 end
 
--- items: { { label, fn, color } or { "-" } } (none: the session menu of the minimap button)
+-- items: { { label, fn, color } or { "-" } }
 function FT.ShowMenu(anchor, given)
     UI.ResolveFont()
     if not menuBlock then
@@ -126,7 +107,8 @@ function FT.ShowMenu(anchor, given)
         menu.rows = {}
         tinsert(UISpecialFrames, "WolfOfBootyBayMenu")
     end
-    local items = given or MenuItems()
+    local items = given or {}
+    if #items == 0 then return end
     local y, w = -6, 170
     for i, it in ipairs(items) do
         local row = menu.rows[i]
@@ -216,11 +198,10 @@ local function BuildMinimap()
     FT.Ticker(60, FT.UpdateMinimapDot)
     FT.On("FT_NEWER_VERSION", FT.UpdateMinimapDot)
     C_Timer.After(5, FT.UpdateMinimapDot)
-    -- a click: the window; right-click: the menu (start or stop a session, show the tracker, and what's waiting).
-    -- (Update 166, Jay: "on the mini map, of course, it should just be the default") the session card is gone
+    -- a click: the window; right-click: the tracker (Update 168: FT.MinimapRight)
     mb:SetScript("OnClick", function(self, button)
         if button ~= "RightButton" then FT.Toggle() return end
-        FT.ShowMenu(self)
+        FT.MinimapRight()
     end)
     -- (Update 85.4: FT.Safe - an error stops it instead of repeating every frame)
     mb:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", FT.Safe(FollowCursor)) end)
@@ -244,7 +225,7 @@ local function MakeBroker()
     ldb:NewDataObject("Wolf", {
         type = "launcher", label = "Wolf", text = "Wolf", icon = ICON,
         OnClick = function(self, button)
-            if button == "RightButton" then FT.ShowMenu(self) else FT.Toggle() end
+            if button == "RightButton" then FT.MinimapRight() else FT.Toggle() end
         end,
         OnTooltipShow = function(tt)
             if not (tt and tt.AddLine) then return end
@@ -1861,7 +1842,10 @@ function FT.SetHudSize(size)
     FT.db.ui = FT.db.ui or {}
     FT.db.ui.hudSize, FT.db.ui.hudFolded = size, nil
     if hud then hud.offset = 0 end
-    FT.UpdateHUD()
+    -- (Update 168, Jay: "when you click full... strip, it doesn't do anything") the size is kept first; a redraw that
+    -- fails is logged (/wolf errors) and tried again by the next second's, never left stuck
+    local ok, err = pcall(FT.UpdateHUD)
+    if not ok then FT.Error("tracker: " .. tostring(err)) end
 end
 local function FlipSize() FT.SetHudSize(HudSize() == "full" and "strip" or "full") end
 FT.FlipHudSize = FlipSize
@@ -1873,7 +1857,13 @@ local function HudRowTip(self)
     if GameTooltip.SetItemByID then GameTooltip:SetItemByID(it.id) end
     GameTooltip:AddLine(" ")
     GameTooltip:AddDoubleLine(L["Found"], "x" .. FT.Num(it.qty), 0.8, 0.82, 0.86, 1, 1, 1)
-    if it.via == "box" then
+    if FT.Session.IsBound(it.id) then
+        -- (Update 168) bound when picked up: the vendor or disenchanting, whichever pays more
+        local vendor, de = FT.VendorSell(it.id), FT.Session.DEFor(it.id)
+        GameTooltip:AddDoubleLine(L["A vendor pays"], vendor and FT.Money(vendor, "short") or L["nothing"], 0.8, 0.82, 0.86, 1, 1, 1)
+        if de then GameTooltip:AddDoubleLine(L["Disenchanted"], FT.Money(math.floor(de), "short"), 0.8, 0.82, 0.86, 1, 1, 1) end
+        GameTooltip:AddLine(L["Binds when picked up: counted at the vendor's price or disenchanted, whichever pays more."], 0.6, 0.64, 0.7, true)
+    elseif it.via == "box" then
         GameTooltip:AddLine(L["Counted at what one holds on average: its coin and what's inside, at their prices. Open it and what comes out counts instead."], 0.6, 0.64, 0.7, true)
     elseif FT.Session.IsGear(it.id) then
         -- (Update 160) gear: each way it pays
@@ -1929,6 +1919,8 @@ end
 local function SizeSwitch(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(#SIZES * 19 + 1, 18)
+    -- (Update 168) above the tracker's other pieces, so nothing on it can take the click
+    f:SetFrameLevel(parent:GetFrameLevel() + 10)
     f.bg = UI.RoundTex(f, "BACKGROUND", "bg0", 0.9, nil, nil, 3)
     f.bg:SetAllPoints()
     f.b = {}
@@ -1942,6 +1934,7 @@ local function SizeSwitch(parent)
         b.bar:SetSize(8, SIZE_BAR[size])
         b.bar:SetPoint("BOTTOM", 0, 3)
         b.size = size
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b:SetScript("OnClick", function() FT.SetHudSize(size) end)
         b:SetScript("OnEnter", function(self) UI.TipText(self, L[SIZE_TIP[size]], L["Strip or Full: a right-click on the tracker switches too."]) end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -2101,13 +2094,18 @@ local function BuildHUD()
         end
     end)) -- (Update 85.4: FT.Safe - an error stops it instead of repeating every frame)
     h.elapsed = 0
-    h:SetScript("OnUpdate", FT.Safe(function(self, e)
+    -- (Update 168) a redraw that fails is logged once a minute at most and tried again the next second: before, three
+    -- in a row stopped it (FT.Safe) and the tracker froze until a /reload
+    h:SetScript("OnUpdate", function(self, e)
         self.elapsed = self.elapsed + e
-        if self.elapsed >= 1 then
-            self.elapsed = 0
-            FT.UpdateHUD()
+        if self.elapsed < 1 then return end
+        self.elapsed = 0
+        local ok, err = pcall(FT.UpdateHUD)
+        if not ok and GetTime() - (self.errAt or -60) >= 60 then
+            self.errAt = GetTime()
+            FT.Error("tracker: " .. tostring(err))
         end
-    end))
+    end)
     hud = h
     return h
 end
@@ -2147,7 +2145,9 @@ local function HudLines(s, sum)
         lines[#lines + 1] = { gold = true, value = gold, text = L["Gold"] .. "  " .. FT.C("dim", table.concat(parts, " · ")) }
     end
     for _, it in ipairs(sum.items) do
-        local tag = it.via == "box" and FT.C("dim", "  " .. L["box"]) or (it.via == "vendor" and FT.Session.IsGear(it.id) and FT.C("dim", "  " .. L["vendor"]) or "")
+        local tag = it.via == "box" and FT.C("dim", "  " .. L["box"])
+            or (it.via == "de" and FT.C("dim", "  " .. L["disenchant"]))
+            or (it.via == "vendor" and (FT.Session.IsGear(it.id) or FT.Session.IsBound(it.id)) and FT.C("dim", "  " .. L["vendor"])) or ""
         lines[#lines + 1] = { item = it, value = it.value, text = FT.ItemText(it.id, 22) .. FT.C("dim", " " .. FT.Num(it.qty)) .. tag }
     end
     -- by worth: the gold row where its worth puts it
@@ -2225,6 +2225,9 @@ function FT.UpdateHUD()
             h.kind:SetPoint("TOPLEFT", 16, y - 4)
             h.kind:SetPoint("RIGHT", h, "RIGHT", -16, 0)
             h.kind:SetText(kind)
+            -- (Update 168) its background was cleared with the rest each second and never put back
+            h.kindBg:SetPoint("TOPLEFT", h.kind, "TOPLEFT", -6, 4)
+            h.kindBg:SetPoint("BOTTOMRIGHT", h.kind, "BOTTOMRIGHT", 6, -4)
             y = y - 26
         end
         h.rule:Show()

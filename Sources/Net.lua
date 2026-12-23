@@ -27,14 +27,11 @@ local DROP = 50               -- 50x: dropped
 local AGREE = 0.10
 local AGREE_WITHIN = 2 * 3600
 local FARM_EVERY = 30 * 60
-local DEAL_GAP = 30 * 60      -- the same item's deal said again at most this often
-local DEALS_AN_HOUR = 6
 local QUEUE_MAX = 300         -- (Update 132) messages waiting to go, at most
 
 local queue = {}
 local bestOf = {} -- (v0.51) the pooled loot's index: "F" / "O" -> item -> { key, per, c } (Index below)
 local pending = {} -- id -> { p, from, t } a price waiting for a second user
-local heardDeal, dealsHour, dealsHourAt = {}, 0, 0
 
 -- (Update 109) under the one switch, Share prices
 local function On() return FT.S and FT.S.net ~= false and FT.S.sharePrices ~= false end
@@ -686,18 +683,8 @@ function N.Deal(id, price, under)
     Push("G", PROTO, FT.houseKey or "?", Enc(id), Enc(price), Enc(math.floor(math.abs(under or 0) * 100)))
 end
 
-local function OnDeal(sender, side, a, b, c)
-    if side ~= FT.houseKey or FT.S.netDeals == false then return end
-    local id, price, pct = Dec(a), Dec(b), Dec(c)
-    if not (id and price and pct) or pct < 10 or pct > 95 then return end
-    if heardDeal[id] and time() - heardDeal[id] < DEAL_GAP then return end
-    if time() - dealsHourAt > 3600 then dealsHour, dealsHourAt = 0, time() end
-    if dealsHour >= DEALS_AN_HOUR then return end
-    heardDeal[id] = time()
-    dealsHour = dealsHour + 1
-    FT.Print(FT.C("accent", string.format(L["Wolf · %s"], Short(sender))) .. "  " .. string.format(L["%s listed at %s, %d%% under usual"],
-        FT.ItemText(id), FT.Money(price, "short"), pct))
-end
+-- (Update 168) other users' deals in chat are gone, with their setting: heard and dropped (older Wolfs still send them)
+local function OnDeal() end
 
 ---------------------------------------------------------------------------
 -- V: a merchant that sells a recipe (v0.43)

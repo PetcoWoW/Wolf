@@ -44,9 +44,49 @@ end
 
 local function Fighting() return InCombatLockdown and InCombatLockdown() end
 
+-- (Update 168, Jay: "I'm not even an enchanter... I don't know why I'm getting spam with this") the character knows
+-- Disenchant - every enchanter does, nobody else: the game's own answer (true or false), nil when this client can't say
+local DISENCHANT = 13262
+function FT.KnowsDisenchant()
+    for _, fn in ipairs({ IsPlayerSpell, IsSpellKnown }) do
+        if fn then
+            local ok, v = pcall(fn, DISENCHANT)
+            if ok and v ~= nil then return v and true or false end
+        end
+    end
+    return nil
+end
+local function IsEnchanting(prof) return prof and FT.ProfKey and FT.ProfKey(prof) == "Enchanting" end
+-- the character is an enchanter: Disenchant known, or the game's professions list (GetProfessions) or an open Skills
+-- tab shows Enchanting - any one is enough. false only when Disenchant is unknown and neither shows it; nil: can't say
+function FT.IsEnchanter()
+    local knows = FT.KnowsDisenchant()
+    if knows then return true end
+    if GetProfessions and GetProfessionInfo then
+        local ok, a, b = pcall(GetProfessions)
+        for _, i in ipairs(ok and { a, b } or {}) do
+            local ok2, name, _, _, _, _, _, line = pcall(GetProfessionInfo, i)
+            if ok2 and (line == 333 or IsEnchanting(name)) then return true end
+        end
+    end
+    if GetNumSkillLines and GetSkillLineInfo then
+        for i = 1, GetNumSkillLines() do
+            local name, header = GetSkillLineInfo(i)
+            if not header and IsEnchanting(name) then return true end
+        end
+    end
+    return knows
+end
+
 -- the player really has this profession (another player's linked window must not be saved as ours). A collapsed
 -- header on the Skills tab hides its lines from the game's list: then we can't tell, and say yes.
 local function HasSkill(name)
+    -- (Update 168) Enchanting: Disenchant says, whatever the Skills tab shows (a collapsed header there made it "yes",
+    -- and another player's enchanting window was kept as yours)
+    if IsEnchanting(name) then
+        local is = FT.IsEnchanter()
+        if is ~= nil then return is end
+    end
     if not (name and GetNumSkillLines and GetSkillLineInfo) then return true end
     local hidden = false
     for i = 1, GetNumSkillLines() do
@@ -273,6 +313,8 @@ local function ReadTradeModern()
     if (T.IsTradeSkillLinked and T.IsTradeSkillLinked()) or (T.IsTradeSkillGuild and T.IsTradeSkillGuild()) then return true end
     local prof, base = WindowProfession(T)
     if not prof then return false end -- not this client's window: the classic calls read it
+    -- (Update 168) someone else's enchanting (no Disenchant here): left alone, as a linked window is
+    if IsEnchanting(prof) and FT.IsEnchanter() == false then return true end
     local child = T.GetChildProfessionInfo and T.GetChildProfessionInfo()
     local childRank = type(child) == "table" and child.skillLevel
     NoteSkill(prof, (childRank and childRank > 0) and childRank or base.skillLevel)
@@ -290,6 +332,32 @@ local function ReadTradeModern()
     Keep(prof, list, true)
     return true
 end
+
+-- (Update 168) enchanting saved on a character that isn't an enchanter (another player's window, before 168): dropped
+-- once the game can say, a few seconds after login - its recipes, and the skill Craft and disenchanting read
+function FT.DropStrayEnchanting()
+    if FT.IsEnchanter() ~= false or not (FT.charKey and FT.db) then return false end
+    local mine = FT.db.recipes and FT.db.recipes[FT.charKey]
+    local key = FT.ProfKey("Enchanting")
+    local c = FT.db.chars and FT.db.chars[FT.charKey]
+    local had = mine and (mine[key] or mine.Enchanting)
+    local skill = c and ((type(c.profs) == "table" and c.profs.Enchanting) or c.enchanting)
+    if not (had or skill) then return false end
+    if mine then mine[key], mine.Enchanting = nil, nil end
+    if c then
+        if type(c.profs) == "table" then c.profs.Enchanting = nil end
+        c.enchanting = nil
+    end
+    FT.Debug("enchanting dropped from", FT.charKey, "- not an enchanter")
+    FT.Fire("FT_RECIPES_CHANGED")
+    return true
+end
+local cleaned
+FT.On("PLAYER_ENTERING_WORLD", function()
+    if cleaned then return end
+    cleaned = true
+    C_Timer.After(10, FT.DropStrayEnchanting)
+end)
 
 local function ReadTrade()
     G.retry = false

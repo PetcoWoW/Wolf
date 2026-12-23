@@ -1,8 +1,8 @@
 -- read at the auction house
-print: Undercut: [Linen Cloth] - yours 30|TInterface\MoneyFrame\UI-CopperIcon:0:0:1:0|t, now 25|TInterface\MoneyFrame\UI-CopperIcon:0:0:1:0|t.
-print: Undercut: [Thorium Bar] - yours 25|TInterface\MoneyFrame\UI-SilverIcon:0:0:1:0|t, now 24|TInterface\MoneyFrame\UI-SilverIcon:0:0:1:0|t.
-print: Undercut: [Essence of Fire] - yours 2|TInterface\MoneyFrame\UI-GoldIcon:0:0:1:0|t, now 1|TInterface\MoneyFrame\UI-GoldIcon:0:0:1:0|t 50|TInterface\MoneyFrame\UI-SilverIcon:0:0:1:0|t.
-print: Undercut: [Purple Lotus] - yours 40|TInterface\MoneyFrame\UI-SilverIcon:0:0:1:0|t, now 30|TInterface\MoneyFrame\UI-SilverIcon:0:0:1:0|t.
+sell alert: UNDERCUT |cItem 2589|r - yours 30, the cheapest now 25
+sell alert: UNDERCUT |cItem 12359|r - yours 2500, the cheapest now 2400
+sell alert: UNDERCUT |cItem 7078|r - yours 20000, the cheapest now 15000
+sell alert: UNDERCUT |cItem 8831|r - yours 4000, the cheapest now 3000
 6 auctions, live true
 #501 item 2589 x20 unit 30 | left 35997 | others' low 25, ahead 40, sure true, bait - | undercut 25
   wait at 24: 40 cheaper than yours; at 400 a day, about 166 sell in the 10 h yours has left - yours too, likely. Waiting costs nothing; posting again costs a deposit.

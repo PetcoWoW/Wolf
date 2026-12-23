@@ -273,7 +273,6 @@ end
 -- Your moves: each one { id, kind, label, gold (what it's worth to you), text, why }
 ---------------------------------------------------------------------------
 local MIN_GOLD = 50000        -- 5g: smaller isn't worth a card
-local CHAT_GOLD = 200000      -- 20g: smaller isn't worth a line in chat
 
 local function Link(id)
     local _, _, _, _, link = FT.Item(id)
@@ -418,47 +417,11 @@ function E.MovesNow(n)
 end
 
 ---------------------------------------------------------------------------
--- Chat: rarely, and only once it knows enough
----------------------------------------------------------------------------
-local function Said()
-    local today = FT.Day()
-    local s = FT.db.eyeSaid
-    if type(s) ~= "table" or s.day ~= today then
-        s = { day = today }
-        FT.db.eyeSaid = s
-    end
-    return s
-end
-
--- the moves not said today (or said, and worth half as much again since)
-local function Fresh(moves)
-    local said, out = Said(), {}
-    for _, m in ipairs(moves) do
-        local key = m.kind .. ":" .. m.id
-        if m.gold >= CHAT_GOLD and (not said[key] or m.gold >= said[key] * 1.5) then out[#out + 1] = m end
-    end
-    return out
-end
-
-local function Tell(moves, intro, max)
-    local said = Said()
-    if intro then FT.Print(intro) end
-    for i, m in ipairs(moves) do
-        if i > (max or 3) then break end
-        said[m.kind .. ":" .. m.id] = m.gold
-        FT.Print("  " .. FT.C("accent", m.label) .. "  " .. m.text)
-    end
-end
-
----------------------------------------------------------------------------
 -- What you care about: your biggest positions and your watchlist. The price of each when you were last told is
--- kept; at login, /reload and after a scan of yours, what moved since then is said - most gold first, only what
--- matters (a position: 5% and 20g or more; a watched item: 8% or more). Nothing moved: your biggest, steady.
+-- kept (Update 168: what moved isn't said in chat any more).
 ---------------------------------------------------------------------------
 local TOP_POSITIONS = 8
 local POSITION_MIN = 500000    -- 50g: smaller positions aren't followed
-local WATCH_MOVE = 0.08
-local HOLD_MOVE = 0.05
 
 local function Cared()
     local out, seen = {}, {}
@@ -485,26 +448,6 @@ local function Seen()
     return FT.db.eyePrices
 end
 
--- what moved since you were last told (skip: items a move already speaks of)
-function E.Changes(skip)
-    local base, out = Seen(), {}
-    for _, c in ipairs(Cared()) do
-        local b = base[c.id]
-        if b and (b.p or 0) > 0 and c.price and not (skip and skip[c.id]) then
-            local ch = c.price / b.p - 1
-            local gold = c.qty and c.qty * (c.price - b.p) or nil
-            local matters
-            if c.qty then matters = math.abs(ch) >= HOLD_MOVE and math.abs(gold) >= CHAT_GOLD
-            else matters = math.abs(ch) >= WATCH_MOVE end
-            if matters then
-                out[#out + 1] = { c = c, ch = ch, gold = gold, weight = gold and math.abs(gold) or math.abs(ch) * 10000000 }
-            end
-        end
-    end
-    table.sort(out, function(a, b) return a.weight > b.weight end)
-    return out
-end
-
 -- told: today's prices are the new "last time" (and what isn't followed any more is forgotten after a month)
 function E.Remember()
     local base, now = Seen(), time()
@@ -516,90 +459,22 @@ function E.Remember()
     end
 end
 
-local function Signed(copper)
-    return (copper >= 0 and "+" or "-") .. FT.Money(math.floor(math.abs(copper) + 0.5), "short")
-end
 
-local function ChangeLine(x)
-    local c = x.c
-    local pct = FT.Pct(x.ch)
-    if c.qty then
-        return string.format(L["%s %s  ·  you hold %s (%s)"], Link(c.id), pct, Thousand(c.qty),
-            FT.C(x.gold >= 0 and "up" or "down", Signed(x.gold)))
-    end
-    return string.format(L["%s %s  ·  on your watchlist, now %s"], Link(c.id), pct, FT.Money(c.price, "short"))
-end
-
-local function TellChanges(changes, max)
-    for i, x in ipairs(changes) do
-        if i > max then break end
-        FT.Print("  " .. ChangeLine(x))
-    end
-end
-
--- (Update 71) after login and /reload: one line - your portfolio, since last time, your biggest holding, and the
--- prices' age when they're old - then the login's second line (FT.LoginSecondLine: the one most important thing).
--- What moved and the moves are on Today.
-local BIG_MOVE, BIG_GOLD = 0.10, 250000
+-- (Update 168, Jay's sweep: the wolf's notes in chat went to a quiet log nobody read - removed with their setting)
+-- after login and /reload: the portfolio worth kept for "since last time" (Portfolio's recap), what you hold
+-- remembered, then the login's second line (FT.LoginSecondLine). What moved and the moves are on Today.
 function E.LoginNote()
-    if FT.S.eyeChat == false then FT.LoginSecondLine() return end
     local p = E.Profile()
     local r = FT.db.recap or {}
     FT.db.recap = r
-    local worth = p.worth + p.gold
-    local bits = { string.format(L["Portfolio %s"], FT.Money(math.floor(worth), "short")) }
-    if r.worth and r.worth > 0 and math.abs(worth / r.worth - 1) >= 0.001 then
-        bits[1] = bits[1] .. " " .. FT.Pct(worth / r.worth - 1) .. FT.C("dim", " " .. L["since last time"])
-    end
-    r.worth, r.t = worth, time()
-    -- your biggest holding
-    local top
-    for _, c in ipairs(Cared()) do
-        if c.qty and c.value and (not top or c.value > top.value) then top = c end
-    end
-    if top then
-        bits[#bits + 1] = FT.C("dim", L["biggest:"] .. " ") .. Link(top.id) .. " x" .. Thousand(top.qty)
-            .. FT.C("dim", " (" .. FT.Money(math.floor(top.value), "short") .. ")")
-    end
-    -- the prices' age, only when old
-    local t = FT.Feed and FT.Feed.On and FT.Feed.On() and FT.Feed.Time()
-    if t and time() - t > 2 * 3600 then
-        bits[#bits + 1] = FT.C("orange", string.format(L["prices %dh old"], math.floor((time() - t) / 3600)))
-    end
-    FT.Print(table.concat(bits, FT.C("dim", "  ·  ")))
+    r.worth, r.t = p.worth + p.gold, time()
     FT.LoginSecondLine()
     E.Remember()
 end
 
--- (Update 71) the login's second line can be a big move in what you hold since last time (10% and 25g or more)
-FT.LoginOffer(function()
-    if FT.S.eyeChat == false then return end
-    local changes = E.Changes()
-    local x = changes[1]
-    if x and x.c.qty and math.abs(x.ch) >= BIG_MOVE and math.abs(x.gold or 0) >= BIG_GOLD then
-        FT.Say(3, string.format(L["Moved: %s"], ChangeLine(x)))
-    end
-end)
-
--- after a scan of yours (fresh auction house prices): what moved in what you hold and watch, if anything did
-function E.AfterScan()
-    if FT.S.eyeChat == false then return end
-    local changes = E.Changes()
-    if #changes > 0 then
-        FT.Print(FT.C("accent", L["Fresh AH prices"]) .. FT.C("dim", "  " .. L["what moved in yours:"]))
-        TellChanges(changes, 4)
-    end
-    E.Remember()
-end
+-- after a scan of yours (fresh auction house prices): what you hold and watch, remembered at the new prices
+function E.AfterScan() E.Remember() end
 FT.On("FT_SCAN_DONE", function(mode) if mode == "mine" then return end C_Timer.After(3, function() pcall(E.AfterScan) end) end)
-
--- after the auction house: only what's new since
-function E.AfterAH()
-    if FT.S.eyeChat == false then return end
-    local moves = Fresh(E.Moves(6))
-    if #moves == 0 then return end
-    Tell(moves, FT.C("accent", L["After that visit"]))
-end
 
 -- it waits for what it needs: the prices (the market built), your bags read, the crafts worked out - or a
 -- minute and a half, whichever first - and a little more, so the login spam of other addons is past
@@ -626,11 +501,3 @@ FT.On("FT_CRAFTS_READY", function()
     MaybeLogin()
 end)
 
-local ahOpenedAt
-FT.On("AUCTION_HOUSE_SHOW", function() ahOpenedAt = GetTime() end)
-FT.On("AUCTION_HOUSE_CLOSED", function()
-    -- a real visit (a minute or a scan), then a moment for the prices it brought to be counted
-    if not ahOpenedAt or GetTime() - ahOpenedAt < 45 then return end
-    ahOpenedAt = nil
-    C_Timer.After(8, function() pcall(E.AfterAH) end)
-end)

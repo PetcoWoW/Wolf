@@ -75,20 +75,7 @@ FT.On("AUCTION_HOUSE_CLOSED", function()
     table.insert(past, 1, v)
     for i = #past, KEEP + 1, -1 do past[i] = nil end
     FT.Fire("FT_AH_VISIT")
-    if FT.S.eyeChat == false then return end
-    local s = V.Sum(v)
-    local bits = {}
-    if s.bought > 0 then
-        bits[#bits + 1] = string.format(L["bought %d (%s)"], s.bought, FT.Money(math.floor(s.spent), "short"))
-            .. (s.vsUsual and (" " .. FT.C(s.vsUsual <= 0 and "up" or "down", FT.Pct(s.vsUsual, true)) .. FT.C("dim", " " .. L["vs usual"])) or "")
-    end
-    if s.postedQty > 0 then
-        bits[#bits + 1] = string.format(L["posted %s (%s)"], FT.Num(s.postedQty), FT.Money(math.floor(s.posted), "short"))
-    end
-    if s.cancelled > 0 then bits[#bits + 1] = string.format(L["took off %d"], s.cancelled) end
-    local net = v.gold1 - v.gold0
-    FT.Print(FT.C("accent", L["AH visit"]) .. "  " .. table.concat(bits, FT.C("dim", "  ·  "))
-        .. FT.C("dim", "  ·  " .. L["gold"] .. " ") .. FT.C(net >= 0 and "up" or "down", FT.SignedMoney(net)))
+    -- (Update 168) the visit line in chat is gone (a quiet log nobody read): You > Sessions has the visits
 end)
 
 ---------------------------------------------------------------------------
@@ -163,10 +150,10 @@ local told = {}
 function V.Under(id, price)
     local book = FT.Hist.Book(id)
     local n, cost, low = 0, 0, nil
-    for _, lv in ipairs(book and book.levels or {}) do
-        if lv[1] < price then
-            n, cost = n + lv[2], cost + lv[1] * lv[2]
-            low = low or lv[1]
+    for _, lp, lq in FT.Hist.EachLevel(book) do -- (Update 168: flat books)
+        if lp < price then
+            n, cost = n + lq, cost + lp * lq
+            low = low or lp
         end
     end
     return n, cost, low

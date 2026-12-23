@@ -753,6 +753,20 @@ local function BuildMake(p)
         state.sells, state.pays = false, false
         T.Refresh()
     end)
+    -- (Update 168, Jay: quiet enchanting customers) on Enchanting, when you turned it on and someone asked in the last
+    -- hour for an enchant you know: "3 customers ›" at the end of the line on top; hover: who and what, click: Whisper
+    T.custLink = UI.Button(box, "", 110, 18, "ghost", function(self) if FT.Customers then FT.Customers.ShowMenu(self) end end)
+    T.custLink:Hide()
+    T.custLink:HookScript("OnEnter", function(self)
+        local CU = FT.Customers
+        if not CU then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:AddLine(CU.Summary() or "", 1, 0.82, 0)
+        for _, c in ipairs(CU.Recent()) do GameTooltip:AddLine(CU.Line(c), 1, 1, 1) end
+        GameTooltip:AddLine(L["Click: whisper one of them the offer"], 0.52, 0.56, 0.61)
+        GameTooltip:Show()
+    end)
+    T.custLink:HookScript("OnLeave", function() GameTooltip:Hide() end)
     local cols = {
         { key = "name", title = L["RECIPE"], width = "fill", make = NameCell, cellHeight = 30 },
         { key = "profit", title = L["A CRAFT"], width = 90, justify = "RIGHT" },
@@ -782,7 +796,10 @@ local function BuildMake(p)
     UI.OnSize(box, function(self, w)
         local pw = math.floor(w * PICK_SHARE)
         local lw = w - pw - 14 - 28
-        T.makeSum:SetWidth(lw - 56) -- (Update 137: "show ›" after it, not over its last words)
+        T.makeLW = lw
+        T.makeSum:SetWidth(lw - 56 - (T.custLink:IsShown() and (T.custLink:GetWidth() + 8) or 0)) -- (Update 137: "show ›" after it, not over its last words)
+        T.custLink:ClearAllPoints()
+        T.custLink:SetPoint("TOPRIGHT", self, "TOPLEFT", 14 + lw, -10)
         head:ClearAllPoints()
         head:SetPoint("TOPLEFT", 14, -50)
         head:SetWidth(lw)
@@ -837,6 +854,17 @@ function T.RefreshMake(keep)
         or string.format(L["All %d %s recipes."], total, ProfName(state.prof or ""):lower())
     local any = #hidden > 0
     T.makeSum:SetText(FT.C("text", lead) .. (any and (" " .. L["Not shown:"] .. " " .. table.concat(hidden, "  ·  ")) or ""))
+    -- (Update 168) enchanting customers, on Enchanting
+    local CU = FT.Customers
+    local cust = CU and FT.ProfKey and state.prof and FT.ProfKey(state.prof) == "Enchanting" and #CU.Recent() or 0
+    if cust > 0 then
+        T.custLink:SetLabel(cust == 1 and L["1 customer ›"] or string.format(L["%d customers ›"], cust))
+        T.custLink:SetWidth(math.max(90, math.ceil((T.custLink.label and T.custLink.label:GetStringWidth() or 80) + 20)))
+    end
+    if T.custLink:IsShown() ~= (cust > 0) then
+        T.custLink:SetShown(cust > 0)
+        if T.makeLW then T.makeSum:SetWidth(T.makeLW - 56 - (cust > 0 and (T.custLink:GetWidth() + 8) or 0)) end
+    end
     T.allLink:SetShown(any)
     if any then
         -- "show ›" right after the line's last word
@@ -1398,6 +1426,7 @@ end
 
 FT.On("FT_QUEUE_CHANGED", function() T.RefreshCart(); if T.pick and T.pick.x then T.ShowPick() end end)
 FT.On("FT_CRAFTS_READY", function() if page and page:IsVisible() then T.Refresh() end end)
+FT.On("FT_CUSTOMERS_CHANGED", function() if page and page:IsVisible() and state.view == "make" then T.RefreshMake(true) end end)
 -- the bags changed (bought, crafted): what's short follows, and the route's held mats
 FT.On("BAG_UPDATE_DELAYED", function()
     FT.Debounce("craftBags", 1, function()

@@ -21,9 +21,10 @@ FT.Tabs = FT.Tabs or {} -- (Update 136) the Reputation tab registers itself from
 -- consumables are Invest's Raiders and the event picks, its raid gear is Craft's Raid gear (archive: tools/archive/update-152)
 local TAB_ORDER = { "today", "make", "market", "craft", "reps", "you", "settings" }
 FT.TAB_ORDER = TAB_ORDER
-local TAB_LABELS = { today = "Today", desk = "The Desk", market = "Market", craft = "Craft", reps = "Reputation", make = "Invest", you = "Holdings", signals = "Invest",
-    calc = "Calculator", mass = "Invest", radar = "Raid & PvP", pvp = "Raid & PvP", raidpvp = "Raid & PvP", portfolio = "Holdings", sell = "Sell", sessions = "Your runs", settings = "Settings",
-    full = "Closed beta" } -- (Update 77) Wolf Lite's last tab (Extra/UI3.lua); (Update 81) Wolf Beta's
+-- (Update 168, Jay's sweep) the names of tabs that are gone are let go: The Desk (it opens Today), Raid & PvP (Update 152),
+-- Closed beta (Wolf Lite's, Update 77); the Raid page is Craft's Raid gear, PvP is Invest's
+local TAB_LABELS = { today = "Today", market = "Market", craft = "Craft", reps = "Reputation", make = "Invest", you = "Holdings", signals = "Invest",
+    calc = "Calculator", mass = "Invest", radar = "Raid gear", pvp = "PvP", portfolio = "Holdings", sell = "Sell", sessions = "Your runs", settings = "Settings" }
 
 -- the groups: their sections in order { key, label, page, view (the page's own view, if it has views) }
 FT.GROUPS = {
@@ -32,7 +33,7 @@ FT.GROUPS = {
     -- (Update 75) five sections: Spots, Drops and Gathering are one Farm (its Show picks herbs, mining, mob drops...)
     -- (Update 84) Invest (was Deals and Sells to levelers): what the leveling routes burn, and what's worth holding
     -- for later; vendor flips went to the auction house's Buy list
-    -- (Update 96) a guided start: Invest and Crates once you're on step 3 (FT.Ladder, Data/Extra5.lua)
+    -- (Update 96) a guided start (the ladder) hid some pages; retired in 146, removed in 168
     -- (Update 115, Jay: "When they click make gold, they want to make gold") Best right now first: every way to make
     -- gold Wolf sees, ranked; Hold: what's worth buying to hold. Enchanting's materials are in Hold now (Jay: "Enchanting
     -- should just fall under invest if there is anything worth"); its page is off the bar (old links still open it)
@@ -44,10 +45,10 @@ FT.GROUPS = {
     -- (Update 151) Home first (Jay's I1 on the event engine: the tab opens on it), then Events, its whole list
     make = { { "home", "Home", "signals", "invest:home" },
         { "events", "Events", "signals", "invest:events" },
-        { "dips", "Dips", "signals", "invest:dips", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
-        { "levelmats", "Levelers", "signals", "invest:level", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
-        { "raiders", "Raiders", "signals", "invest:raiders", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
-        { "yours", "Yours", "signals", "invest:yours", show = function() return not FT.Ladder or FT.Ladder.Open("levelmats") end },
+        { "dips", "Dips", "signals", "invest:dips" },
+        { "levelmats", "Levelers", "signals", "invest:level" },
+        { "raiders", "Raiders", "signals", "invest:raiders" },
+        { "yours", "Yours", "signals", "invest:yours" },
         { "de", "Enchanting", "signals", "make", flip = "de", nobar = true },
         -- (Update 80) Waylaid Crates went to Craft > Grow (Update 133, Jay: crates are the rep route to recipes)
         -- (Update 135) Farm: the split view (Invest's page); drops and dungeons, by link, keep the Farm list
@@ -60,9 +61,9 @@ FT.GROUPS = {
     -- (Update 75) what to buy for raid night or PvP
     raidpvp = { { "raid", "Raid", "radar" }, { "pvp", "PvP", "pvp" } },
     -- (Update 84) Your runs back with what you own - shown once you've recorded a run (most players never do)
-    -- (Update 96) the Book: what you hold as a fund sees it (full Wolf; on a guided start, from step 4)
+    -- (Update 96) the Book: what you hold as a fund sees it (full Wolf)
     you = { { "portfolio", "Holdings", "portfolio", "portfolio" }, { "journal", "Trades", "portfolio", "journal" },
-        { "fund", "The Book", "portfolio", "fund", full = true, show = function() return not FT.Ladder or FT.Ladder.Open("fund") end },
+        { "fund", "The Book", "portfolio", "fund", full = true },
         { "sessions", "Your runs", "sessions", show = function() return FT.Session and FT.Session.List and #FT.Session.List() > 0 end } },
 }
 -- the group a page belongs to (the tab that lights up for it)

@@ -753,13 +753,14 @@ function An.Stats(itemID, passing)
     -- The price to list yours at: the real wall of supply, not bait. A lone lot or two far under the next price
     -- up (with a fresh order book) is someone fishing for undercuts - list a copper under the next one instead.
     s.listAt = s.sale
-    if book and book.levels and #book.levels >= 2 and s.t and (book.t or 0) >= s.t - 600 and book.source ~= "mastercraft" then
-        local first, second = book.levels[1], book.levels[2]
+    if FT.Hist.Depth(book) >= 2 and s.t and (book.t or 0) >= s.t - 600 and book.source ~= "mastercraft" then
+        local p1, q1 = FT.Hist.LevelAt(book, 1)
+        local p2 = FT.Hist.LevelAt(book, 2)
         local few = math.max(2, (s.listed or book.qty or 0) * 0.05)
-        if first[2] <= few and second[1] >= first[1] * 1.15 then
+        if q1 <= few and p2 >= p1 * 1.15 then
             s.bait = true
-            s.listAt = math.max(s.listAt or 0, second[1] - 1)
-            if s.fair then s.listAt = math.min(s.listAt, math.max(s.fair, first[1])) end
+            s.listAt = math.max(s.listAt or 0, p2 - 1)
+            if s.fair then s.listAt = math.min(s.listAt, math.max(s.fair, p1)) end
         end
     end
     -- (Update 88.1, Jay: "Wolf loads at 200 MB") the 60 days of candles it was worked out from aren't kept: thousands
