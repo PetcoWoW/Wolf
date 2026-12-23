@@ -11173,7 +11173,7 @@ step("v0.51", function()
   assert(h and h:IsShown(), "the tracker shows")
   assert(FT.HudSize() == "strip", "folded before 160: the strip")
   assert(h.pause:IsShown() and h.stop:IsShown() and h.size:IsShown(), "pause, stop and the size switch on the strip")
-  assert(h:GetWidth() <= 300 and h:GetHeight() <= 32, "the strip: one line " .. h:GetWidth() .. "x" .. h:GetHeight())
+  assert(h:GetWidth() <= 400 and h:GetHeight() <= 32, "the strip: one line " .. h:GetWidth() .. "x" .. h:GetHeight())
   assert(not (h.title:IsShown()), "no top line on the strip")
   h.pause:GetScript("OnClick")(h.pause)
   assert(FT.Session.Current().paused, "pause from the strip")
@@ -11205,6 +11205,25 @@ step("v0.51", function()
   FT.db.ui.hudSize = "top3"
   assert(FT.HudSize() == "strip", "Top 3 from before 166: the strip")
   FT.SetHudSize("full")
+  -- (Update 168, Jay's S1 + F2) each number says what it is; Full's two tiles; the put-away button
+  assert(h.tileA:IsShown() and h.tileB:IsShown() and h.madeLbl:GetText() == FT.L["MADE"] and h.hourLbl:GetText() == FT.L["AN HOUR"],
+    "Full: MADE and AN HOUR, two tiles")
+  FT.SetHudSize("strip")
+  assert(not h.tileA:IsShown() and h.madeLbl:IsShown() and h.madeLbl:GetText() == FT.L["made"] and h.rate:GetText():find(FT.L["/hr"], 1, true),
+    "the strip: made ... /hr (" .. tostring(h.rate:GetText()) .. ")")
+  assert(h:GetWidth() <= 400, "the strip stays one short line: " .. h:GetWidth())
+  print("tracker strip: " .. h:GetWidth() .. " x " .. h:GetHeight())
+  FT.SetHudSize("full")
+  local mbtn = _G["WolfOfBootyBayMinimapButton"]
+  h.hide:GetScript("OnClick")(h.hide)
+  assert(not h:IsShown() and FT.Session.Current(), "put away: off the screen, the session runs on")
+  if mbtn and mbtn.live then
+    assert(mbtn.live:IsShown(), "the minimap button's green dot")
+    mock.click(mbtn, "RightButton")
+    assert(h:IsShown() and not mbtn.live:IsShown(), "a right-click on the minimap button: back, the dot gone")
+  else
+    FT.Session.SetOnScreen(true)
+  end
   print("tracker: strip/full ok, full " .. h:GetWidth() .. " x " .. h:GetHeight())
   FT.db.ui.hudSize, FT.db.ui.hudFolded = nil, nil
   FT.Session.Stop("you")

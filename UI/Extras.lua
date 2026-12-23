@@ -77,7 +77,15 @@ function FT.Alerts()
     local newer = FT.Ver and FT.Ver.Outdated and FT.Ver.Outdated() or nil
     return fresh, newer
 end
+function FT.UpdateMinimapLive()
+    if not (mb and mb.live) then return end
+    local S = FT.Session
+    local s = S and S.Current()
+    mb.live:SetShown(s ~= nil and not S.OnScreen(s))
+end
+FT.On("FT_SESSION_CHANGED", function() FT.UpdateMinimapLive() end)
 function FT.UpdateMinimapDot()
+    FT.UpdateMinimapLive()
     if not (mb and mb.ring) then return end
     local fresh, newer = FT.Alerts()
     local on = fresh or newer ~= nil
@@ -192,6 +200,10 @@ local function BuildMinimap()
     fade:SetSmoothing("IN_OUT")
     mb.breathe = breathe
     local icon = Art(mb, "ARTWORK", ICON, 20, "CENTER")
+    -- (Update 168) a session running with its tracker put away: a small green dot on the button
+    mb.live = UI.Dot(mb, 7, "up", 1, "OVERLAY")
+    mb.live:SetPoint("BOTTOMRIGHT", -7, 7)
+    mb.live:Hide()
     -- (Update 85) the round mask from the minimap's own files (TempPortraitAlphaMask isn't in Forever's)
     if icon.SetMask then icon:SetMask("Interface\\Minimap\\UI-Minimap-Background") end
     Art(mb, "OVERLAY", "Interface\\Minimap\\MiniMap-TrackingBorder", 52, "TOPLEFT")
@@ -1982,8 +1994,23 @@ local function BuildHUD()
     h.dot = UI.Dot(h, 7, "up", 1, "OVERLAY")
     -- Full's top line: where and how long (the newest find for a moment instead)
     h.title = UI.Text(h, 11, "muted")
+    -- (Update 168, Jay's S1 + F2) put it away: the session keeps running (a green dot on the minimap button says so;
+    -- its right-click brings the tracker back)
+    h.hide = CreateFrame("Button", nil, h)
+    h.hide:SetSize(20, 20)
+    h.hide:SetFrameLevel(h:GetFrameLevel() + 10)
+    h.hide:SetPoint("TOPRIGHT", -4, -6)
+    h.hide.tex = UI.Tex(h.hide, "OVERLAY", "muted", 1)
+    h.hide.tex:SetSize(9, 2)
+    h.hide.tex:SetPoint("CENTER")
+    h.hide:SetScript("OnClick", function() FT.Session.SetOnScreen(false) end)
+    h.hide:SetScript("OnEnter", function(self)
+        UI.SetTexColor(self.tex, "text", 1)
+        UI.TipText(self, L["Put it away"], L["The session keeps running. Right-click the minimap button to bring the tracker back."])
+    end)
+    h.hide:SetScript("OnLeave", function(self) UI.SetTexColor(self.tex, "muted", 1); GameTooltip:Hide() end)
     h.size = SizeSwitch(h)
-    h.size:SetPoint("TOPRIGHT", -7, -7)
+    h.size:SetPoint("RIGHT", h.hide, "LEFT", -2, 0)
     h.stop = Glyph(h, "stop", L["Stop the session"], function() FT.Session.Stop() end)
     h.stop:SetPoint("RIGHT", h.size, "LEFT", -4, 0)
     h.pause = Glyph(h, "pause", L["Pause"], function() FT.Session.Pause() end)
@@ -1993,6 +2020,13 @@ local function BuildHUD()
     -- what it's made, and gold an hour beside it (T2: a size apart, both read at a glance)
     h.worth = UI.Text(h, 25, "text")
     h.rate = UI.Text(h, 17, "up")
+    -- (Update 168) each number says what it is: "made" and "/hr" on the strip, MADE and AN HOUR over Full's two tiles
+    h.madeLbl = UI.Text(h, 10, "muted")
+    h.hourLbl = UI.Text(h, 10, "muted")
+    h.sep = UI.Text(h, 11, "dim")
+    h.sep:SetText("·")
+    h.tileA = UI.RoundTex(h, "BACKGROUND", "bg2", 0.9, nil, nil, 4)
+    h.tileB = UI.RoundTex(h, "BACKGROUND", "bg2", 0.9, nil, nil, 4)
     h.rateHit = CreateFrame("Frame", nil, h)
     h.rateHit:SetAllPoints(h.rate)
     h.rateHit:EnableMouse(true)
@@ -2180,23 +2214,35 @@ function FT.UpdateHUD()
     local secs = math.floor(sum.secs)
     local clock = secs >= 3600 and string.format("%d:%02d", math.floor(secs / 3600), math.floor(secs % 3600 / 60))
         or string.format("%d:%02d", math.floor(secs / 60), secs % 60)
-    local rateText = sum.perHour and (FT.Money(math.floor(sum.perHour), "short") .. FT.C("dim", L["/h"]))
-        or FT.C("dim", string.format(L["/h in %dm"], math.ceil((sum.rateIn or 0) / 60)))
+    local rateIn = string.format(L["in %dm"], math.ceil((sum.rateIn or 0) / 60))
+    local rateText
+    if strip then
+        rateText = sum.perHour and (FT.Money(math.floor(sum.perHour), "short") .. FT.C("dim", " " .. L["/hr"]))
+            or FT.C("dim", L["/hr"] .. " " .. rateIn)
+    else
+        rateText = sum.perHour and FT.Money(math.floor(sum.perHour), "short") or FT.C("dim", rateIn)
+    end
     h.worth:SetText(FT.Money(math.floor(sum.worth), "short"))
     h.rate:SetText(rateText)
     -- the newest find, lit for a moment
     local fresh = s.lastT and time() - s.lastT <= JUST_LOOTED and s.lastLoot or nil
     -- layout
-    for _, x in ipairs({ h.dot, h.title, h.time, h.worth, h.rate, h.kind, h.kindBg, h.rule, h.more, h.grip, h.track, h.thumb }) do x:ClearAllPoints() end
+    for _, x in ipairs({ h.dot, h.title, h.time, h.worth, h.rate, h.kind, h.kindBg, h.rule, h.more, h.grip, h.track, h.thumb,
+        h.madeLbl, h.hourLbl, h.sep, h.tileA, h.tileB }) do x:ClearAllPoints() end
     local y
     if strip then
-        HudFont(h.worth, 16)
+        -- S1: 12:40  made 48g 20s · 31g /hr
+        HudFont(h.worth, 15)
         HudFont(h.rate, 13)
-        h.dot:SetPoint("LEFT", h, "TOPLEFT", 11, -15)
+        h.dot:SetPoint("LEFT", h, "TOPLEFT", 11, -16)
         h.time:SetPoint("LEFT", h.dot, "RIGHT", 7, 0)
         h.time:SetText(s.paused and FT.C("accent", L["paused"]) or clock)
-        h.worth:SetPoint("LEFT", h.time, "RIGHT", 9, 0)
-        h.rate:SetPoint("LEFT", h.worth, "RIGHT", 8, 0)
+        h.madeLbl:SetText(L["made"])
+        h.madeLbl:SetPoint("LEFT", h.time, "RIGHT", 9, 0)
+        h.worth:SetPoint("LEFT", h.madeLbl, "RIGHT", 4, 0)
+        h.sep:SetPoint("LEFT", h.worth, "RIGHT", 6, 0)
+        h.rate:SetPoint("LEFT", h.sep, "RIGHT", 6, 0)
+        h.madeLbl:Show(); h.sep:Show(); h.hourLbl:Hide(); h.tileA:Hide(); h.tileB:Hide()
         h.title:Hide(); h.time:Show()
         h.kind:Hide(); h.kindBg:Hide(); h.rule:SetShown(rowsShown > 0)
         if rowsShown > 0 then
@@ -2204,8 +2250,9 @@ function FT.UpdateHUD()
         end
         y = -34
     else
-        HudFont(h.worth, 25)
-        HudFont(h.rate, 17)
+        -- F2: the top line, then MADE and AN HOUR in two tiles the same size
+        HudFont(h.worth, 18)
+        HudFont(h.rate, 18)
         h.dot:SetPoint("LEFT", h, "TOPLEFT", 11, -16)
         h.title:SetPoint("LEFT", h.dot, "RIGHT", 7, 0)
         h.title:SetPoint("RIGHT", h.pause, "LEFT", -4, 0)
@@ -2215,10 +2262,19 @@ function FT.UpdateHUD()
             h.title:SetText((s.paused and FT.C("accent", s.afk and L["paused (AFK)"] or L["paused"]) or (S.Label(s) or s.zone or ""))
                 .. FT.C("dim", " · " .. clock))
         end
-        h.title:Show(); h.time:Hide()
-        h.worth:SetPoint("TOPLEFT", 10, -32)
-        h.rate:SetPoint("BOTTOMLEFT", h.worth, "BOTTOMRIGHT", 9, 2)
-        y = -66
+        h.title:Show(); h.time:Hide(); h.sep:Hide()
+        local tw = math.floor((FULL_W - 16 - 6) / 2)
+        h.tileA:SetPoint("TOPLEFT", h, "TOPLEFT", 8, -30)
+        h.tileA:SetPoint("BOTTOMRIGHT", h, "TOPLEFT", 8 + tw, -76)
+        h.tileB:SetPoint("TOPLEFT", h, "TOPLEFT", 14 + tw, -30)
+        h.tileB:SetPoint("BOTTOMRIGHT", h, "TOPLEFT", 14 + 2 * tw, -76)
+        h.madeLbl:SetText(L["MADE"]); h.hourLbl:SetText(L["AN HOUR"])
+        h.madeLbl:SetPoint("TOPLEFT", h, "TOPLEFT", 17, -37)
+        h.hourLbl:SetPoint("TOPLEFT", h, "TOPLEFT", 23 + tw, -37)
+        h.worth:SetPoint("TOPLEFT", h.madeLbl, "BOTTOMLEFT", 0, -4)
+        h.rate:SetPoint("TOPLEFT", h.hourLbl, "BOTTOMLEFT", 0, -4)
+        h.madeLbl:Show(); h.hourLbl:Show(); h.tileA:Show(); h.tileB:Show()
+        y = -80
         local kind = KindLine(sum)
         h.kind:SetShown(kind ~= nil); h.kindBg:SetShown(kind ~= nil)
         if kind then
@@ -2230,10 +2286,11 @@ function FT.UpdateHUD()
             h.kindBg:SetPoint("BOTTOMRIGHT", h.kind, "BOTTOMRIGHT", 6, -4)
             y = y - 26
         end
-        h.rule:Show()
-        h.rule:SetPoint("TOPLEFT", 8, y); h.rule:SetPoint("TOPRIGHT", -8, y)
-        y = y - 5
+        -- (F2: no rule under the tiles)
+        h.rule:Hide()
+        y = y - 2
     end
+    local rowsTop = y
     -- the rows
     local lines = HudLines(s, sum)
     if #lines == 0 and size == "full" then lines[1] = { text = FT.C("dim", L["Loot something: it shows here."]) } end
@@ -2279,7 +2336,7 @@ function FT.UpdateHUD()
     local scroll = size == "full" and #lines > rowsShown
     h.track:SetShown(scroll); h.thumb:SetShown(scroll)
     if scroll then
-        local top = -66 - ((h.kind:IsShown()) and 26 or 0) - 5
+        local top = rowsTop
         local railH = rowsShown * ROW_H
         h.track:SetPoint("TOPRIGHT", -5, top)
         h.track:SetHeight(railH)
@@ -2293,8 +2350,9 @@ function FT.UpdateHUD()
     if strip then height = math.max(height, 30) end
     local width = FULL_W
     if strip and rowsShown == 0 then
-        local w = 11 + 7 + 7 + (h.time:GetStringWidth() or 30) + 9 + (h.worth:GetStringWidth() or 40) + 8
-            + (h.rate:GetStringWidth() or 40) + 12 + 40 + 4 + h.size:GetWidth() + 8
+        local w = 11 + 7 + 7 + (h.time:GetStringWidth() or 30) + 9 + (h.madeLbl:GetStringWidth() or 26) + 4
+            + (h.worth:GetStringWidth() or 40) + 6 + (h.sep:GetStringWidth() or 4) + 6 + (h.rate:GetStringWidth() or 40) + 12
+            + 40 + 4 + h.size:GetWidth() + 2 + 20 + 6
         width = math.floor(math.max(200, w) + 0.5)
     end
     if math.abs((h:GetWidth() or 0) - width) > 1 then h:SetWidth(width) end
