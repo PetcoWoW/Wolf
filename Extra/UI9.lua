@@ -20,7 +20,6 @@ FT.Trust = T
 local DAY = 86400
 local KEEP_SAID = 60       -- days a BUY call is remembered
 local FOLLOW = 7           -- a buy within 7 days of a BUY call followed it
-local TAKE, TAKE_ANYWAY, CUT, STALE_DAYS, STALE = 0.20, 0.40, -0.20, 21, 0.05
 
 local function Cut() return 1 - FT.Cut() end
 
@@ -96,35 +95,10 @@ function T.Buy(id)
     return { unit = x.v / x.q, qty = x.q, t = x.t, age = (time() - x.t) / DAY, sold = x.sq }
 end
 
----------------------------------------------------------------------------
--- The exit: on something you hold that Wolf told you to buy -> signal, strength, reason, label (nil: not one)
----------------------------------------------------------------------------
+-- (Update 170, the update audit) the exit on Wolf's own buys (take the profit at +20%, cut at -20%, free the gold after
+-- 21 days) went with the Book, its only reader: Wolf's buys are judged by the alerts now (bounced: SELL NOW, stuck:
+-- SELL?, else KEEP - FT.SellAlerts.WolfBuys), one set of rules instead of two that could disagree
 local function P(v) return string.format("%+d%%", math.floor(v * 100 + 0.5)) end
-
-function T.Exit(id)
-    local b = T.Buy(id)
-    if not b or (b.sold or 0) >= b.qty then return nil end
-    local now = FT.Price(id)
-    if not (now and b.unit > 0) then return nil end
-    local gain = now * Cut() / b.unit - 1
-    local call = FT.Brain and FT.Brain.Call and FT.Brain.Call(id, FT.An.Stats(id))
-    local buying = call and call.verdict == "BUY"
-    if gain >= TAKE_ANYWAY or (gain >= TAKE and not buying) then
-        return "SELL", 3, string.format(L["Take the profit: %s on what you paid, after the cut"], P(gain)), L["SELL"]
-    end
-    if gain <= CUT and not buying then
-        local holdFor = call and (call.tag == "recipewait" or call.tag == "webup")
-        local web = FT.Web and FT.Web.Signal(id)
-        if not holdFor and not (web and web.score >= 0.1) then
-            return "SELL", 2, string.format(L["Cut it: %s on what you paid, and the reason to hold it has passed"], P(gain)), L["SELL"]
-        end
-    end
-    if b.age >= STALE_DAYS and math.abs(gain) < STALE and not buying then
-        return "SELL", 1, string.format(L["Free the gold: it hasn't moved in %d days"], math.floor(b.age)), L["SELL"]
-    end
-    -- (Update 131: no price targets) how it's doing, not a price to sell at
-    return "HOLD", 2, string.format(L["Wolf's buy: %s so far"], P(gain)), nil
-end
 
 ---------------------------------------------------------------------------
 -- The score: Wolf's buys you closed these 30 days, and how many made money (after the cut)

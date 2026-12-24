@@ -1637,7 +1637,8 @@ function Ses.RealInstance()
     -- (Update 170, the audit: Update 148's lesson) the client can answer with secrets in a dungeon - a test on one is an
     -- error; then the zone's instance type, else not inside
     if FT.Secret and (FT.Secret(inside) or FT.Secret(kind)) then
-        local _, it = GetInstanceInfo and GetInstanceInfo()
+        local it
+        if GetInstanceInfo then it = select(2, GetInstanceInfo()) end
         if FT.Secret and FT.Secret(it) then return false, nil end
         inside, kind = it ~= nil and it ~= "none", it
     end

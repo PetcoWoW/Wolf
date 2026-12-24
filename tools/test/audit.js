@@ -72,7 +72,9 @@ const LUA = new Set(['ipairs','pairs','next','pcall','xpcall','select','type','t
   'format','floor','ceil','abs','max','min','sort','debugstack','securecall','issecurevariable','_G','coroutine','bit','strlower','strupper',
   // (the Update 147 audit) the game's own, lowercase: newer clients' secret chat values (Core checks it exists)
   'issecretvalue']);
-const odd = [...gReads.keys()].filter(n => (/^[a-z]/.test(n) && !LUA.has(n)) || ['L', 'UI', 'FT', 'T'].includes(n));
+// (Update 170, the audit: "attempt to call global 'P'") a one- or two-letter name is one of Wolf's own short locals
+// (P, H, SA, ...), never the game's: read as a global, its local is gone or out of reach
+const odd = [...gReads.keys()].filter(n => (/^[a-z]/.test(n) && !LUA.has(n)) || ['L', 'UI', 'FT', 'T'].includes(n) || /^[A-Z][A-Za-z]?$/.test(n));
 if (odd.length) { console.log('== SUSPICIOUS (lowercase globals: a local used before it is declared?): ' + odd.join(' ')); process.exitCode = 1; }
 
 if (early.length) { console.log('== USED BEFORE DECLARED (a global read of a name the same file makes local): ' + early.join('  ')); process.exitCode = 1; }

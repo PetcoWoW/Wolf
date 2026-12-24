@@ -11,6 +11,14 @@ REPO=$(pwd)
 python3 tools/test/rules.py . || exit 1
 T=$(mktemp -d)
 npm ls --prefix "$T/n" luaparse >/dev/null 2>&1 || npm i --silent --prefix "$T/n" luaparse >/dev/null 2>&1
+# (Update 170, the update audit) the lints that catch what reached Jay's game: a short local read as a global ("attempt
+# to call global 'P'"), several locals from one and/or (always nil), characters the game's fonts draw as squares
+for lint in audit multret glyphs; do
+  out=$(LUAPARSE="$T/n/node_modules/luaparse" node tools/test/$lint.js . 2>&1); code=$?
+  if [[ $code -ne 0 ]] || { [[ $lint != audit ]] && echo "$out" | grep -qE ":[0-9]+:"; }; then
+    echo "$lint:"; echo "$out" | grep -E "SUSPICIOUS|USED BEFORE|UNEXPECTED|:[0-9]+:" | head -20; exit 1
+  fi
+done
 python3 -c "import lupa" 2>/dev/null || pip install -q lupa --break-system-packages >/dev/null 2>&1
 gunzip -c tools/test/feeds/hourly.lua.gz > "$T/hourly.lua"
 gunzip -c tools/test/feeds/base.lua.gz > "$T/base.lua"

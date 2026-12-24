@@ -7,6 +7,9 @@
 local _, FT = ...
 local UI = FT.UI
 local L = FT.L
+-- (Update 170, the audit: Update 135/137's lesson - "▾" and "→" draw as squares in the game's fonts) a button that opens
+-- a menu ends in the game's own small down arrow
+local MENU_MARK = " |TInterface\\Buttons\\Arrow-Down-Up:12:12:0:-3|t"
 
 local T = {}
 FT.Tabs.craft = T
@@ -250,7 +253,7 @@ local function BuildTop(p)
 end
 
 -- (Update 170, Jay: "it knows what their professions are and the character they're looking at") the chips are this
--- character's professions ("Alchemy 280"), and the one you're looking at; the rest under "other professions ▾"
+-- character's professions ("Alchemy 280"), and the one you're looking at; the rest under "other professions" (a menu)
 local function Mine(profs)
     local mine = FT.Me and FT.Me.MyProfs and FT.Me.MyProfs() or {}
     local out = {}
@@ -292,7 +295,7 @@ local function FillChips()
     end
     UI.HideFrom(profChips, #profs + 1)
     if not T.otherBtn then
-        T.otherBtn = UI.Button(T.bar, L["other professions ▾"], 10, 26, "ghost", function(self)
+        T.otherBtn = UI.Button(T.bar, L["other professions"] .. MENU_MARK, 10, 26, "ghost", function(self)
             local items = { { L["Other professions"], nil, "dim" } }
             local mine = {}
             for _, p in ipairs(Mine(Professions())) do mine[p] = true end
@@ -363,7 +366,7 @@ local function FillFilters()
         local _, name = ShowKey()
         label = L["Show:"] .. " " .. L[name]:lower()
     end
-    T.showBtn:SetLabel(label .. " ▾")
+    T.showBtn:SetLabel(label .. MENU_MARK)
     T.showBtn:FitText(24)
     local placeholder = string.format(L["Search %s..."], ProfName(state.prof or ""):lower())
     T.search.ph:SetText(placeholder)
@@ -1395,7 +1398,7 @@ function T.RefreshGrow()
     if card then
         local nextStep
         for _, x in ipairs(check and check.rows or {}) do if x.kind == "step" then nextStep = x break end end
-        card.label:SetText(ProfName(prof or ""):upper() .. "  " .. (finished and "300" or (skill .. " → " .. (plan and plan.to or 300))))
+        card.label:SetText(ProfName(prof or ""):upper() .. "  " .. (finished and "300" or (skill .. " " .. L["to"] .. " " .. (plan and plan.to or 300))))
         if finished then
             card.name:SetText(L["At 300: nothing left to level"])
             card.line:SetText("")

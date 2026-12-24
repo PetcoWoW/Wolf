@@ -6445,7 +6445,7 @@ step("chat", function()
   assert(#FT.COMMANDS == 1, "one command listed")
 end)
 
--- (Update 83) Wolf's own buys: remembered, an exit called, the score kept honestly
+-- (Update 83) Wolf's own buys: remembered, the score kept honestly
 step("trust", function()
   local T = FT.Trust
   local id
@@ -6460,15 +6460,16 @@ step("trust", function()
   mock.run(2, 0.5)
   local b = T.Buy(id)
   assert(b and b.qty == 40, "a buy after a BUY call is Wolf's")
-  local sig, _, why = T.Exit(id)
-  assert(sig == "SELL" and why:find("Take the profit", 1, true), "up 50%+ on what was paid: take the profit (" .. tostring(why) .. ")")
+  -- (Update 170) no exit of its own any more: Wolf's buys are judged by the alerts' rules (the old exit went with the
+  -- Book; the alerts' own steps test them)
+  assert(T.Exit == nil, "one set of exit rules")
   -- (Update 131) the held call is the engine's alone: Wolf's-buy exits don't tag a Holdings row any more
   FT.Journal.Add("S", id, 40, 40 * math.floor(p), 0, time() - 3600)
   FT.Fire("FT_JOURNAL_CHANGED")
   mock.run(2, 0.5)
   local won, closed = T.Results(30)
   assert(closed >= 1 and won >= 1, "a closed winner counts")
-  assert(T.Exit(id) == nil, "sold: no exit")
+  assert(not T.Buy(id) or (T.Buy(id).sold or 0) >= T.Buy(id).qty, "sold: closed")
   local proof = T.Proof(id, FT.Call(id))
   assert(#proof >= 1 and proof[1]:find("Price", 1, true), "the proof starts with the price")
   print("[trust] " .. table.concat(proof, " | "))
