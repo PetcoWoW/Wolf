@@ -1001,6 +1001,91 @@ step("running low and blackwater", function()
   assert(ok, err)
 end)
 
+-- (Update 170, Jay: "we need a good system behind why the calls are being made") the record behind every call, the
+-- WAIT call, what selling really brings, and the selling words
+step("calls with a record", function()
+  local F, E, Sa = FT.Feed, FT.Engine, FT.Sales
+  local h = F.House()
+  assert(h, "a house in the feed")
+  local keepRec, keepBt, keepBtText = h.rec, h.btRaw, h.text.bt
+  local ok, err = pcall(function()
+    -- the robot's record, read
+    h.rec = "dip=" .. ("%x"):format(0) .. ",0,0,0;"
+    h.rec = "dip=y,o,4,4;trap=y,g,1,h;high=k,g,1,3;cheap=a,9,0,1;" -- dip 34 (24 right), trap 34 (16), high 20 (16), cheap 10 (9)
+    local r = F.Record("dip")
+    assert(r and r.n == 34 and r.right == 24 and r.even == 4 and r.wrong == 4, "dip: 34 graded, 24 right")
+    -- strong (70%+): STRONG word, strength 3, the record in the why
+    local c = E.Judge(1, { verdict = "BUY", tag = "dip", say = FT.L["Buy"] .. "  ·  a dip", why = {}, none = FT.L["Buy"] })
+    assert(c.strong and c.strength == 3 and c.none == FT.L["Strong buy"] and c.say:find(FT.L["Strong buy"], 1, true), "70%+: a strong buy")
+    assert(c.why[1] and c.why[1]:find("24 of 34", 1, true), "the record said: " .. tostring(c.why[1]))
+    -- under 55% over 20+: quiet - nothing to do, with the reason
+    local t = E.Judge(1, { verdict = "WAIT", tag = "trap", say = "x", why = {}, trap = true })
+    assert(t.quiet and t.verdict == "HOLD" and t.tag == "quiet" and not t.trap and t.plain:find("16 of 34", 1, true), "47%: gone quiet: " .. tostring(t.plain))
+    -- plain (55-70%): no word change
+    h.rec = "dip=y,m,8,6;"
+    local p = E.Judge(1, { verdict = "BUY", tag = "dip", say = "Buy  ·  x", why = {}, none = FT.L["Buy"] })
+    assert(not p.strong and not p.quiet and p.none == FT.L["Buy"], "64%: a plain buy")
+    -- too few graded: no record at all
+    h.rec = "dip=5,5,0,0;"
+    local f = E.Judge(1, { verdict = "BUY", tag = "dip", say = "Buy", why = {} })
+    assert(not f.record and not f.strong, "5 graded: no record")
+    -- an older feed: nothing
+    h.rec = nil
+    assert(F.Record("dip") == nil and not E.Judge(1, { verdict = "BUY", tag = "dip", say = "Buy", why = {} }).record, "no record in the feed")
+    -- the badge: STRONG BUY on a strong engine buy
+    h.rec = "dip=y,o,4,4;"
+    local keepCall = E.Call
+    E.Call = function() return { verdict = "BUY", strong = true } end
+    local b = FT.UI.Badge(UIParent, 80, 20)
+    b:Set("BUY", nil, 3, 12359)
+    assert(b.text:GetText() == FT.L["STRONG BUY"], "the badge: STRONG BUY (" .. tostring(b.text:GetText()) .. ")")
+    E.Call = function() return { verdict = "BUY" } end
+    b:Set("BUY", nil, 1, 12359)
+    assert(b.text:GetText() ~= FT.L["STRONG BUY"], "a plain buy's badge")
+    E.Call = keepCall
+    -- when it's usually cheapest: read, and placed on your clock
+    h.btRaw = h.btRaw or {}
+    local nowH = math.floor(time() / 3600)
+    local soon = (nowH + 5) % 168
+    h.btRaw[987650] = ("%s.7,%s.5"):format(FT.Feed.Enc and FT.Feed.Enc(soon) or string.format("%s", (function(n) local d, o = "0123456789abcdefghijklmnopqrstuvwxyz", "" repeat local k = n % 36; o = d:sub(k + 1, k + 1) .. o; n = math.floor(n / 36) until n == 0 return o end)(soon)), "2")
+    local times = E.CheapTimes(987650)
+    assert(times and times[1].inHours == 5 and math.abs(times[1].pct - 0.07) < 1e-9 and times[1].text:match("^%a+ %d+[ap]m$"), "the next cheap hour: in 5h, 7% (" .. tostring(times and times[1].text) .. ")")
+    -- what selling brings: a vendor when the auction gains under 1 silver; disenchanting when it brings more
+    local keepRate, keepVendor, keepRead, keepDE = F.Rate, FT.VendorSell, F.Read, FT.Session.DEFor
+    FT.VendorSell = function() return 1000 end
+    F.Read = function() return { usual = 1200 } end
+    F.Rate = function() return { sold = 2, expired = 38, perDay = 0.3 } end -- sells 5% of the time, under once a day
+    FT.Session.DEFor = function() return nil end
+    local x = Sa.Expect(987651, 1300, 1)
+    assert(Sa.HardToSell(987651, 1300), "5% sold, under one a day, at its usual: hard to sell")
+    assert(math.abs(Sa.LostDeposits(987651, 1300) - 19) < 1e-6, "19 deposits lost a sale at 5%")
+    assert(x.advice == "vendor" and x.why == "too_rare", "a slow seller: the vendor - a sale would bring more, but it's too unlikely (" .. tostring(x.advice) .. "/" .. tostring(x.why) .. ")")
+    F.Rate = function() return { sold = 30, expired = 10, perDay = 5 } end
+    local y = Sa.Expect(987651, 1100, 1)
+    assert(y.advice == "vendor" and y.why == "small_gain", "under 1 silver more at the auction house: the vendor, a small gain")
+    local z = Sa.Expect(987651, 3000, 1)
+    assert(z.advice == "ah", "well over a vendor: the auction house")
+    FT.Session.DEFor = function() return 5000 end
+    assert(Sa.Expect(987651, 3000, 1).advice == "disenchant", "disenchanting pays more")
+    FT.Session.DEFor = function() return nil end
+    assert(Sa.Expect(987651, 700, 1).advice ~= "ah", "under 70% of its usual: not sold off at the auction house")
+    -- the selling words
+    F.Rate = function() return { sold = 70, expired = 30, perDay = 10 } end
+    assert(Sa.Word(987651, 5) == "veryWell", "70% sold, half a day listed: very well")
+    assert(Sa.Word(987651, 25) == "well", "70% sold, 2.5 days listed: well")
+    F.Rate = function() return { sold = 0, expired = 20, perDay = 0 } end
+    assert(Sa.Word(987651, 5) == "poorly", "none sold: poorly")
+    F.Rate = function() return { sold = 1, expired = 2, perDay = 0.1 } end
+    assert(Sa.Word(987651, 5) == "rarely", "3 ended: too few to judge")
+    F.Rate = function() return { sold = 70, expired = 30, perDay = 1 } end
+    assert(Sa.Crowded(987651, 20) and not Sa.Crowded(987651, 9), "20 listed, two weeks of sales 14: crowded; 9: not")
+    F.Rate, FT.VendorSell, F.Read, FT.Session.DEFor = keepRate, keepVendor, keepRead, keepDE
+  end)
+  h.rec, h.btRaw, h.text.bt = keepRec, keepBt, keepBtText
+  E.Forget()
+  assert(ok, err)
+end)
+
 step("no chat on its own", function()
   if mock.reloaded then return end
   local told = {}

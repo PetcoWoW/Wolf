@@ -200,9 +200,17 @@ function P.HeldCall(id, s, total)
     -- (Update 84) the auction house is the wrong place for it (gray, a vendor's goods, quest, conjured): no call
     if FT.Tradeable and not FT.Tradeable(id) then return nil, 0, nil, nil end
     local price = s and s.price
-    local vendor = FT.SellPriceKnown and FT.SellPriceKnown(id) or 0
-    if price and vendor > 0 and vendor >= price * (1 - FT.Cut()) then
-        return "VENDOR", 2, L["A vendor pays more than the auction house after its cut"], nil
+    -- (Update 170, AuctionMaster's sell advice) what selling really brings: the auction house after its cut and the
+    -- deposits lost until it sells (19 for an item that sells 1 time in 20), against a vendor and disenchanting.
+    -- The auction house only where it brings 1 silver more than a vendor; under 70% of its usual price: hold it
+    local x = FT.Sales and FT.Sales.Expect and price and FT.Sales.Expect(id, price, 1)
+    if x and x.advice == "vendor" and (x.vendor or 0) > 0 then
+        local why = FT.Sales.WhyText(x.why)
+        return "VENDOR", 2, why and (L["A vendor pays more"] .. ": " .. why) or L["A vendor pays more than the auction house after its cut"], nil
+    end
+    if x and x.advice == "disenchant" then
+        local why = FT.Sales.WhyText(x.why)
+        return "DE", 2, L["Disenchanting brings more than selling it"] .. (why and (": " .. why) or ""), L["DISENCHANT"]
     end
     local c = FT.Engine and FT.Engine.Call(id)
     if c and (c.trap or (c.tag or ""):find("^group_")) then return "WATCH", 2, c.plain, L["FALLING"] end

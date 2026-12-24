@@ -967,12 +967,19 @@ function C.Fill(id)
         { L["Now"], s.price and Money(s.price) or FT.C("dim", L["no price yet"]) },
         { L["Usual"], usual and (Money(usual) .. (nn and FT.C("accent", "  " .. nn.usual)
             or ((s.price and usual > 0) and FT.C(s.price >= usual and "up" or "down", "  " .. FT.Pct(s.price / usual - 1)) or ""))) or FT.C("dim", "—") },
-        { L["Sells a day"], (perDay and perDay > 0) and (FT.Num(math.floor(perDay + 0.5)) .. (nn and nn.word and (FT.C("dim", "  ·  ") .. nn.word) or ""))
-            or FT.C("dim", "—") },
+        -- (Update 170, AuctionMaster's levels) how well it sells, in a word, after the number (a new normal's word first)
+        { L["Sells a day"], (perDay and perDay > 0) and (FT.Num(math.floor(perDay + 0.5)) .. (nn and nn.word and (FT.C("dim", "  ·  ") .. nn.word)
+            or (function()
+                local w = FT.Sales.WordText and FT.Sales.WordText(id, s.listed)
+                return w and (FT.C("dim", "  ·  ") .. w) or ""
+            end)()))
+            or (function() local w = FT.Sales.WordText and FT.Sales.WordText(id, s.listed) return w or FT.C("dim", "—") end)() },
         { L["Listed"], s.listed and (FT.Num(s.listed) .. (function()
             -- (Update 169) running low: how long what's listed lasts at the rate it sells
             local soon = perDay and FT.Sales.LastsText and FT.Sales.LastsText(s.listed, perDay)
-            return soon and FT.C("accent", "  " .. soon) or ""
+            if soon then return FT.C("accent", "  " .. soon) end
+            -- (Update 170) more listed than two weeks of its sales: crowded
+            return FT.Sales.Crowded and FT.Sales.Crowded(id, s.listed) and FT.C("orange", "  " .. L["crowded"]) or ""
         end)()) or FT.C("dim", "—") },
         { L["You hold"], holdText },
     }

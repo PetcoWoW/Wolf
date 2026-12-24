@@ -367,10 +367,11 @@ function M.TopByValue(n)
 end
 
 -- a move this big is a listing mispriced (1c for 1g), not the market moving: -90% to +300% are real
--- (Update 169, classicwowforever.com's swing filter) a mover is a real one: no price under a third or over three
--- times the one before (a stray listing or a misread, not a market)
+-- (Update 169, classicwowforever.com's swing filter) a mover is a real one; (Update 170, Jay's call rules) back to
+-- -90%: Wolf's prices are what sold (one stray listing can't make a move) and 10 listed keeps thin items out, while a
+-- real crash past -67% is exactly where the trap and falling calls matter most. Over 3x: still a misread
 local function Plausible(change)
-    return change >= -2 / 3 and change <= 2
+    return change >= -0.9 and change <= 2
 end
 
 -- the biggest moves: up (descending) - only what rose - or down - only what fell

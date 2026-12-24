@@ -328,6 +328,92 @@ local function Log(id, c)
     while #log > LOG_MAX do table.remove(log, 1) end
 end
 
+---------------------------------------------------------------------------
+-- (Update 170, Jay: "Wolf's biggest asset... is that we make calls... we need a good system behind why") every call
+-- carries how calls like it have done on this house: the robot replays the rules on the last 28 days and grades each
+-- call 3 days on (tools/feed/calls.mjs). Jay's R3: the record picks the word - STRONG at 70% right or better, plain
+-- at 55-70%, and under 55% (20 or more graded) the call goes quiet until it recovers. Fewer than 10 graded: no word.
+---------------------------------------------------------------------------
+E.STRONG, E.QUIET, E.QUIET_N, E.RECORD_MIN = 0.70, 0.55, 20, 10
+local RECORD_OF = { dip = "dip", snipe = "cheap", trap = "trap" }
+E.RECORD_OF = RECORD_OF
+-- kind's record: { n, right, even, wrong, rate } (nil: too few graded, or an older feed)
+function E.Record(kind)
+    local r = kind and FT.Feed and FT.Feed.Record and FT.Feed.Record(kind)
+    if not r or r.n < E.RECORD_MIN then return nil end
+    r.rate = r.right / r.n
+    return r
+end
+-- the record in words, for the hover lines: "Calls like this: right 25 of 34 these 4 weeks"
+function E.RecordText(r)
+    if not r then return nil end
+    return string.format(L["Calls like this: right %d of %d these 4 weeks (%d wrong)"], r.right, r.n, r.wrong)
+end
+local QUIET_SAY = {
+    dip = "dip buys have been right only %d of %d lately: I'm sitting this out",
+    snipe = "cheap-listing buys have been right only %d of %d lately: I'm sitting this out",
+    trap = "a dip with warning signs, but my trap calls have been right only %d of %d lately: no call",
+}
+-- the record on a call: strong, plain or quiet (a quiet call becomes "nothing to do", with the reason)
+function E.Judge(id, c)
+    local kind = RECORD_OF[c.tag or ""]
+    local r = E.Record(kind)
+    if not r then return c end
+    c.record = r
+    c.why = c.why or {}
+    c.why[#c.why + 1] = E.RecordText(r)
+    if r.n >= E.QUIET_N and r.rate < E.QUIET then
+        local say = string.format(L[QUIET_SAY[c.tag]], r.right, r.n)
+        c.quiet, c.wasTag, c.wasVerdict = true, c.tag, c.verdict
+        c.verdict, c.tag, c.rule = "HOLD", "quiet", "e_quiet"
+        c.plain, c.short = say, say
+        c.have, c.none = L["Keep"], L["Not now"]
+        c.say = L["Not now"] .. "  ·  " .. (c.where and (c.where .. "  ·  ") or "") .. say
+        c.trap, c.size, c.act, c.strength = nil, "", nil, 1
+    elseif r.rate >= E.STRONG then
+        c.strong = true
+        c.strength = 3
+        if c.verdict == "BUY" then c.none = L["Strong buy"]; c.say = L["Strong buy"] .. c.say:sub(#L["Buy"] + 1) end
+    end
+    return c
+end
+
+-- (Update 170) the item's usual cheapest hours, as they fall next on your clock: { { slot, pct, at (time), inHours,
+-- text = "Tue 3am" } } (the robot's slots are hours of the week since 1970, UTC); nil: no pattern known
+function E.CheapTimes(id)
+    local F = FT.Feed
+    local list = F and F.CheapHours and F.CheapHours(id)
+    if not list then return nil end
+    local nowH = math.floor(time() / 3600)
+    local out = {}
+    for _, q in ipairs(list) do
+        local ahead = (q.slot - nowH % 168) % 168
+        local at = (nowH + ahead) * 3600
+        local hour = tonumber(date("%H", at)) or 0
+        local h12 = hour % 12 == 0 and 12 or hour % 12
+        out[#out + 1] = { slot = q.slot, pct = q.pct, at = at, inHours = ahead,
+            text = date("%a", at) .. " " .. h12 .. (hour < 12 and "am" or "pm") }
+    end
+    return out
+end
+
+-- (Update 170, Jay's R3) the badge's word on a strong call: STRONG BUY (the engine's buy with a record of 70%+),
+-- STRONG SELL (selling 15%+ over its usual, while high sells have been right 70%+). nil: the usual word
+function E.StrongWord(id, v)
+    if not id then return nil end
+    if v == "BUY" then
+        local c = E.Call(id)
+        return c and c.strong and c.verdict == "BUY" and L["STRONG BUY"] or nil
+    end
+    if v == "SELL" then
+        local r = E.Record("high")
+        if not (r and r.rate >= E.STRONG) then return nil end
+        local x = E.Read(id)
+        return x and x.dev and x.dev >= 0.15 and L["STRONG SELL"] or nil
+    end
+    return nil
+end
+
 -- the call, in the shape the pages already read (verdict BUY / WAIT / HOLD / SKIP, have / none / say / plain / why,
 -- market, strength, rule), plus trap, flags, group
 function E.Call(id)
@@ -389,6 +475,22 @@ function E.Call(id)
         verdict, tag = "BUY", "dip"
         plain = L["selling normally: dips like this usually bounce"]
     end
+    -- (Update 170, from Better Price Tracker) when it's usually cheapest (the robot's, only where the pattern beat a flat
+    -- price on the last week): said on every call; nothing else to do and the next cheap hour within a day, 5%+ under
+    -- its week's middle - WAIT, a call of its own (no price promised: when it's usually cheaper, and by how much)
+    local times = E.CheapTimes(id)
+    if times then
+        local bits = {}
+        for _, t in ipairs(times) do bits[#bits + 1] = t.text end
+        why[#why + 1] = string.format(L["usually cheapest %s (%d%% under its week)"], table.concat(bits, ", "), math.floor(times[1].pct * 100 + 0.5))
+        local soon = times[1]
+        for _, t in ipairs(times) do if t.inHours < soon.inHours then soon = t end end
+        if verdict == "HOLD" and tag == "fair" and soon.pct >= 0.05 and soon.inHours >= 1 and soon.inHours <= 24 then
+            verdict, tag = "WAIT", "timing"
+            plain = string.format(L["usually %d%% cheaper %s (in %dh)"], math.floor(soon.pct * 100 + 0.5), soon.text, soon.inHours)
+            short = plain
+        end
+    end
     if gs and gs.state == "settling" then why[#why + 1] = string.format(L["%s settled: this is its new usual"], gs.name or L["its group"]) end
     if nn and nn.state == "settled" then
         why[#why + 1] = string.format(L["a new normal since %s (was %s): this is its usual"], (date("!%b %d", nn.since):gsub(" 0", " ")),
@@ -399,16 +501,17 @@ function E.Call(id)
         local pc = math.floor(math.abs(x.dev) * 100 + 0.5)
         where = x.dev <= -0.03 and string.format(L["%d%% under its usual"], pc) or x.dev >= 0.03 and string.format(L["%d%% over its usual"], pc) or L["at its usual price"]
     end
-    local HAVE = { BUY = L["Add more"], WAIT = tag == "risky" and L["Keep"] or L["Falling: watch it"], HOLD = L["Keep"] }
-    local NONE = { BUY = L["Buy"], WAIT = tag == "risky" and L["Not now"] or L["Don't buy"], HOLD = L["Not now"] }
+    local HAVE = { BUY = L["Add more"], WAIT = (tag == "risky" or tag == "timing") and L["Keep"] or L["Falling: watch it"], HOLD = L["Keep"] }
+    local NONE = { BUY = L["Buy"], WAIT = tag == "risky" and L["Not now"] or tag == "timing" and L["Wait"] or L["Don't buy"], HOLD = L["Not now"] }
     local verb = NONE[verdict]
     c = { verdict = verdict, tag = tag, size = verdict == "BUY" and "half" or "", act = verdict == "BUY" and mk and mk.now or nil,
         have = HAVE[verdict], none = NONE[verdict], plain = plain, short = short or plain, where = where, why = why, market = mk, t = x.t,
         say = verb .. "  ·  " .. (where and (where .. "  ·  ") or "") .. plain,
         strength = verdict == "BUY" and 2 or (tag == "trap" or tag:sub(1, 6) == "group_") and 2 or 1,
         rule = "e_" .. tag, trap = tag == "trap" or nil, flags = x.flags, group = gs, dip = x.dip and plain or nil }
+    E.Judge(id, c)
     cache[id] = c
-    if verdict ~= "HOLD" then Log(id, c) end
+    if c.verdict ~= "HOLD" then Log(id, c) end
     -- a buy that follows a BUY is Wolf's (Extra\UI9.lua keeps their score)
     if verdict == "BUY" and FT.Trust and FT.Trust.Said then FT.Trust.Said(id) end
     return c

@@ -271,12 +271,13 @@ end }
 
 -- (Update 74, the rulebook 7) a slow seller comes back unsold and loses its deposit each time: about 15% of what a
 -- vendor pays, a listing, for each time it'll likely be listed again (three at most)
-local function DepositsLost(itemID, vendorPays, qty)
-    local rate = FT.Sales and FT.Sales.Rate(itemID)
-    local perDay = rate and rate.perDay
-    if not (perDay and perDay < 1 and vendorPays and vendorPays > 0) then return nil end
-    local again = math.min(3, math.max(0, math.ceil(1 / math.max(perDay, 0.05)) - 1))
-    return math.floor(vendorPays * qty * 0.15 * again)
+-- (Update 170, AuctionMaster's maths) the deposits lost on average for one sale, from the share that sells: 19 at 5%
+-- for an item that hardly sells (FT.Sales.LostDeposits), not a flat three at most. unit: the price it would ask
+local function DepositsLost(itemID, vendorPays, qty, unit)
+    if not (vendorPays and vendorPays > 0 and FT.Sales and FT.Sales.LostDeposits) then return nil end
+    local lost = FT.Sales.LostDeposits(itemID, unit)
+    if not lost or lost <= 0 then return nil end
+    return math.floor(vendorPays * qty * 0.15 * lost)
 end
 
 function C.Eval(r)
@@ -298,7 +299,7 @@ function C.Eval(r)
         e.revenue, e.via = e.vendorRevenue, "vendor"
     end
     if e.via == "ah" then
-        e.depositLoss = DepositsLost(r.output, vendorPays, made)
+        e.depositLoss = DepositsLost(r.output, vendorPays, made, e.sellUnit)
         if e.depositLoss then e.revenue = e.revenue - e.depositLoss end
     end
     if e.complete and e.revenue then

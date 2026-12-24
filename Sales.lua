@@ -393,3 +393,127 @@ local function UseHouse()
 end
 FT.On("FT_HOUSE_CHANGED", UseHouse)
 FT.On("FT_HOUSE_USE", UseHouse)
+
+---------------------------------------------------------------------------
+-- (Update 170, from AuctionMaster's sell advice; Jay: "make sure we have a good system behind why the calls are being
+-- made") what selling really brings, and the plain words for how well it sells
+---------------------------------------------------------------------------
+Sa.MIN_SELL_RATE = 0.02    -- no item is taken to sell less often: no sale seen doesn't mean none ever
+Sa.UNKNOWN_SELL_RATE = 0.5 -- a sell rate nobody knows: half a deposit lost a sale
+Sa.RARE_SALES = 1          -- hardly sells: under one a day...
+Sa.RARE_PRICE = 0.9        -- ...and not because it was asked too little: at 90% of its usual price or more
+Sa.MIN_GAIN = 100          -- (1 silver) the auction house is only advised where it brings this much more than a vendor
+Sa.HOLD_BELOW = 0.7        -- a price under 70% of its usual: hold it, don't sell it off
+
+-- of what ended this week, the share that sold (house-wide, the feed); nil: unknown
+function Sa.SellRate(itemID)
+    local r = FT.Feed and FT.Feed.Rate and FT.Feed.Rate(itemID)
+    if not (r and r.sold) then return nil end
+    local ended = r.sold + (r.expired or 0)
+    if ended < 5 then return nil end
+    return r.sold / ended, r
+end
+
+-- hardly sells, with good evidence (a wrong yes sends a valuable item to a vendor, so in doubt it's no): the house's
+-- data only, the item traded regularly (a usual price), below epic, under one sold a day, and the price not under its
+-- usual (else the others may just have asked too much)
+function Sa.HardToSell(itemID, unit)
+    local rate, r = Sa.SellRate(itemID)
+    if not (rate and r and r.perDay) or r.perDay >= Sa.RARE_SALES then return false end
+    local read = FT.Feed and FT.Feed.Read and FT.Feed.Read(itemID)
+    local usual = read and read.usual
+    if not usual then return false end
+    local q = select(3, FT.GetItemInfo(itemID))
+    if not q or q >= 4 then return false end
+    return (unit or 0) >= usual * Sa.RARE_PRICE
+end
+
+-- deposits lost, on average, for one sale: for an item that hardly sells, the failed tries until it sells
+-- ((1 - rate) / rate: 19 at 5%); else the share of a single deposit (half while no rate is known)
+function Sa.LostDeposits(itemID, unit)
+    local rate = Sa.SellRate(itemID)
+    if Sa.HardToSell(itemID, unit) then
+        rate = math.max(rate or 0, Sa.MIN_SELL_RATE)
+        return (1 - rate) / rate
+    end
+    return 1 - (rate or Sa.UNKNOWN_SELL_RATE)
+end
+
+-- the deposit of posting qty for a day: an estimate from the vendor price (Forever charges about 15% of it a day)
+function Sa.Deposit(itemID, qty)
+    local v = FT.VendorSell and FT.VendorSell(itemID) or 0
+    return math.floor(v * (qty or 1) * 0.15 + 0.5)
+end
+
+-- what qty bring at unit: auction (after the cut, less the deposits lost until it sells), vendor, disenchanting
+-- (when a character of yours can, for one), then the advice: "ah", "vendor", "disenchant" or "hold", with its reason
+-- (nil: the usual one) and what the advice brings. { ah, vendor, de, deposit, lost, advice, why, total }
+function Sa.Expect(itemID, unit, qty)
+    qty = qty or 1
+    local out = { vendor = (FT.VendorSell and FT.VendorSell(itemID) or 0) * qty }
+    if unit and unit > 0 then
+        local proceeds = math.floor(unit * qty * (1 - FT.Cut()))
+        out.deposit = Sa.Deposit(itemID, qty)
+        out.lost = Sa.LostDeposits(itemID, unit)
+        out.ah = proceeds - math.floor(out.deposit * out.lost)
+        out.proceeds = proceeds
+    end
+    if FT.Session and FT.Session.DEFor then
+        local de = FT.Session.DEFor(itemID)
+        out.de = de and math.floor(de * qty) or nil
+    end
+    local ah, vendor = out.ah or 0, out.vendor
+    local read = FT.Feed and FT.Feed.Read and FT.Feed.Read(itemID)
+    local usual = read and read.usual
+    if out.de and out.de > math.max(ah, vendor) then
+        out.advice, out.total = "disenchant", out.de
+        if out.proceeds and out.proceeds - (out.deposit or 0) > out.de then out.why = "too_rare" end
+    elseif vendor > 0 and ah - vendor < Sa.MIN_GAIN then
+        out.advice, out.total = "vendor", vendor
+        if out.proceeds and out.proceeds - (out.deposit or 0) > vendor then out.why = "too_rare"
+        elseif ah > vendor then out.why = "small_gain" end
+    elseif unit and usual and unit < usual * Sa.HOLD_BELOW then
+        out.advice, out.total = "hold", ah
+    elseif out.ah then
+        out.advice, out.total = "ah", ah
+        if Sa.Word(itemID) == "poorly" then out.why = "slow" end
+    end
+    return out
+end
+
+-- the reason in words
+Sa.WHY = {
+    slow = "sells slowly",
+    small_gain = "only a small gain over a vendor",
+    too_rare = "a sale would bring more, but it's too unlikely",
+}
+function Sa.WhyText(why) return why and FT.L[Sa.WHY[why]] or nil end
+
+-- how well it sells, in a word, from the house's week (AuctionMaster's levels): "veryWell" (60%+ of what ended sold,
+-- what's listed gone within a day), "well" (45%, 3 days), "moderately" (25%, 7 days), "poorly" (no sale), "rarely"
+-- (fewer than 5 ended in the week: too few to judge); nil: unknown. listed: how many are listed now
+local LEVELS = { { "veryWell", 0.60, 1 }, { "well", 0.45, 3 }, { "moderately", 0.25, 7 } }
+function Sa.Word(itemID, listed)
+    local r = FT.Feed and FT.Feed.Rate and FT.Feed.Rate(itemID)
+    if not (r and r.sold) then return nil end
+    local ended = r.sold + (r.expired or 0)
+    if r.sold <= 0 then return ended >= 5 and "poorly" or "rarely" end
+    if ended < 5 then return "rarely" end
+    local thru = r.sold / ended
+    local days = listed and r.perDay and r.perDay > 0 and listed / r.perDay or nil
+    for _, lv in ipairs(LEVELS) do
+        if thru >= lv[2] and (not days or days <= lv[3]) then return lv[1] end
+    end
+    return "poorly"
+end
+local WORDS = { veryWell = "sells very well", well = "sells well", moderately = "sells moderately", poorly = "sells poorly", rarely = "rarely traded" }
+local WORD_COLOR = { veryWell = "up", well = "up", moderately = "text", poorly = "down", rarely = "muted" }
+function Sa.WordText(itemID, listed)
+    local w = Sa.Word(itemID, listed)
+    return w and FT.C(WORD_COLOR[w], FT.L[WORDS[w]]) or nil, w
+end
+-- crowded: 10 or more listed and over two weeks of its sales
+function Sa.Crowded(itemID, listed)
+    local r = FT.Feed and FT.Feed.Rate and FT.Feed.Rate(itemID)
+    return listed ~= nil and listed >= 10 and r ~= nil and r.perDay ~= nil and listed > r.perDay * 14
+end

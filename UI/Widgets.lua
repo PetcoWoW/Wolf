@@ -1551,6 +1551,11 @@ function UI.Badge(parent, w, h)
             if kind == "BUY" then label = L["APE IN"] elseif kind == "HOLD" then label = L["DIAMOND HANDS"] end
         end
         local word = label and FT.VerdictLabel(label) or FT.SignalText(kind)
+        -- (Update 170, Jay's R3) a call whose kind has been right 70%+ of the time on this house: STRONG BUY / SELL
+        if id and word and word ~= "" and not FT.S.meme and FT.Engine and FT.Engine.StrongWord then
+            local sw = FT.Engine.StrongWord(id, FT.Verdict(label and FT.Verdict(label) and label or kind))
+            if sw then word = sw end
+        end
         -- (Update 83) no word, no chip. (Update 85, Jay) WAIT is the quiet one: grey words, no chip
         local v = FT.Verdict(label and FT.Verdict(label) and label or kind)
         -- (85.4) HOLD and OVERPRICED are calls again, with their chips

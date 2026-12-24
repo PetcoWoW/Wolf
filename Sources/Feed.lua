@@ -267,7 +267,7 @@ F.Decode = Decode
 -- Reading a house's feed: one pass over its text keeps each item's part (h.raw). That pass is ~15 ms for 7,000+
 -- items - done in the background a little each frame right after login (Warm), so nothing waits for it in one
 -- frame; whatever asks before it's done finishes the rest at once.
-local FIELDS = { "data", "sold", "hourly", "month", "press", "at", "rd", "nn", "fr" } -- (159) nn: the new normals; (160) fr: new on the AH
+local FIELDS = { "data", "sold", "hourly", "month", "press", "at", "rd", "nn", "fr", "bt" } -- (159) nn: the new normals; (160) fr: new on the AH; (170) bt: when it's usually cheapest
 -- (95.14, Jay: "on login Wolf takes up too much memory") each item's part is kept as where it starts in the feed's
 -- own text, not as a copy of it: the copies were ~5 MB a house on top of the text (the hourly lines alone ~3 MB).
 -- An item's part: F.Piece(text, where) (a string there - put in by hand, the tests - is the part itself)
@@ -277,7 +277,7 @@ local function Piece(text, at)
 end
 F.Piece = Piece
 local function NewRead(h)
-    return { h = h, field = 1, pos = 1, n = 0, raw = {}, sold = {}, hourly = {}, month = {}, press = {}, at = {}, rd = {}, nn = {}, fr = {} }
+    return { h = h, field = 1, pos = 1, n = 0, raw = {}, sold = {}, hourly = {}, month = {}, press = {}, at = {}, rd = {}, nn = {}, fr = {}, bt = {} }
 end
 
 -- read on until done (true) or the clock passes stopAt (false)
@@ -327,9 +327,9 @@ local function Finish(st)
     -- when asked for (F.SoldDays, F.Hourly)
     -- text: the feed's own texts the parts are read from (raw: id -> where its part starts in text.data)
     return { t = h.t, firstDay = h.firstDay, items = items, raw = raw, count = st.n, seen = seen, est = h.est, own = h.own,
-        text = { data = h.data, sold = h.sold, hourly = h.hourly, month = h.month, at = h.at, rd = h.rd, nn = h.nn, fr = h.fr },
+        text = { data = h.data, sold = h.sold, hourly = h.hourly, month = h.month, at = h.at, rd = h.rd, nn = h.nn, fr = h.fr, bt = h.bt },
         soldRaw = st.sold, soldFirst = h.soldFirst, hourRaw = st.hourly, hourFirst = h.hourFirst, monthRaw = st.month, pressRaw = st.press, atRaw = st.at, rdRaw = st.rd,
-        nnRaw = st.nn, frRaw = st.fr }
+        nnRaw = st.nn, frRaw = st.fr, btRaw = st.bt, rec = h.rec }
 end
 
 local function Parse(h, st)
@@ -551,6 +551,31 @@ end
 -- (Update 160, Jay: "dig around... you might be surprised") new on the auction house: first listed in the last 7
 -- days on a house the robot has watched for three weeks (tools/feed/normal.mjs) - Forever hides 40% of its items until
 -- someone finds one, so a new listing is often a new drop. { since (unix time, its first day), sold, avg } or nil
+-- (Update 170) Wolf's record on this house: each call type replayed on the last 28 days and graded 3 days on (the
+-- robot, tools/feed/calls.mjs): kind ("dip", "trap", "high", "cheap") -> { n, right, even, wrong }; nil: an older feed
+function F.Record(kind, house)
+    local h = F.House(house)
+    local text = h and h.rec
+    if type(text) ~= "string" or not kind then return nil end
+    local n, r, e, w = text:match(kind .. "=(%w+),(%w+),(%w+),(%w+);")
+    if not n then return nil end
+    return { n = Dec(n) or 0, right = Dec(r) or 0, even = Dec(e) or 0, wrong = Dec(w) or 0 }
+end
+
+-- (Update 170) when the item is usually cheapest on this house (the robot's, only where it beat "the price stays flat"
+-- on the last week): { { slot = hour of the week (UTC, hours since 1970 mod 168), pct = 0.07 }, ... } or nil
+function F.CheapHours(itemID, house)
+    local h = F.House(house)
+    local at = h and h.btRaw and h.btRaw[itemID]
+    if not at then return nil end
+    local out = {}
+    for slot, pct in (Piece(h.text.bt, at) or ""):gmatch("(%w+)%.(%w+)") do
+        local sl, pc = Dec(slot), Dec(pct)
+        if sl and pc then out[#out + 1] = { slot = sl, pct = pc / 100 } end
+    end
+    return #out > 0 and out or nil
+end
+
 function F.Fresh(itemID, house)
     local h = F.House(house)
     local at = h and h.frRaw and h.frRaw[itemID]
