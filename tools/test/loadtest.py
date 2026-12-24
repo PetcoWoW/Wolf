@@ -6794,6 +6794,104 @@ step("every tab and page timed", function()
   assert(#over == 0, table.concat(over, "; "))
 end)
 
+-- (Update 170, the update audit: a link written in one update to a page a later one moved - the Book, the Reputation
+-- tab, Raid & PvP, Make gold's old sections) every page link written in Wolf's code still lands on a page that's there
+step("every link lands", function()
+  local said, keepErr = {}, FT.Error
+  FT.Error = function(msg, ...) said[#said + 1] = tostring(msg); return keepErr(msg, ...) end
+  local links = {
+    { "sub", "you", "portfolio" }, { "sub", "you", "fund" }, { "sub", "you", "sessions" }, { "sub", "you", "journal" },
+    { "sub", "make", "farm" }, { "sub", "make", "spots" }, { "sub", "make", "levelmats" }, { "sub", "make", "raid" },
+    { "sub", "make", "de" }, { "sub", "make", "raiders" }, { "sub", "make", "make" }, { "sub", "make", "events" },
+    { "sub", "make", "crates" }, { "sub", "make", "pvp" }, { "sub", "make", "mass" }, { "sub", "make", "craft" },
+    { "sub", "make", "crafts" }, { "sub", "make", "drops" }, { "sub", "make", "gather" }, { "sub", "make", "home" },
+    { "sub", "raidpvp", "pvp" }, { "sub", "raidpvp", "raid" },
+    { "tab", "calc" }, { "tab", "craft" }, { "tab", "desk" }, { "tab", "portfolio" }, { "tab", "radar" },
+    { "tab", "raidpvp" }, { "tab", "settings" }, { "tab", "today" }, { "tab", "reps" },
+    { "show", "craft" }, { "show", "market" }, { "show", "portfolio" }, { "show", "sell" }, { "show", "sessions" },
+    { "show", "settings" }, { "show", "signals" }, { "show", "today" },
+  }
+  local bad = {}
+  FT.Show("today") -- (links are clicked inside Wolf's window: open)
+  for _, l in ipairs(links) do
+    local name = table.concat(l, " ")
+    local ok, err = pcall(function()
+      if l[1] == "sub" then FT.ShowSub(l[2], l[3]) elseif l[1] == "tab" then FT.SelectTab(l[2]) else FT.Show(l[2]) end
+    end)
+    mock.run(1, 0.02)
+    if not ok then bad[#bad + 1] = name .. ": " .. tostring(err) end
+    local cur = FT.currentTab
+    local tab = cur and FT.Tabs[cur]
+    if not tab then bad[#bad + 1] = name .. ": no page (" .. tostring(cur) .. ")" end
+    -- (the page the link opened is on screen: no tab shown with nothing under it)
+    local pg = tab and (tab.frame or tab.page)
+    if pg and pg.IsVisible and not pg:IsVisible() then
+      bad[#bad + 1] = name .. ": its page is hidden (" .. tostring(cur) .. ", window " .. tostring(_G.WolfOfBootyBayFrame and _G.WolfOfBootyBayFrame:IsShown()) .. ", shown " .. tostring(pg:IsShown()) .. ")"
+    end
+  end
+  FT.Error = keepErr
+  assert(#bad == 0, table.concat(bad, "; "))
+  assert(#said == 0, "errors logged opening links: " .. table.concat(said, " | "))
+end)
+
+-- (Update 170, Jay's "History.lua: script ran too long" opening Wolf) Today's group charts read each item's week of
+-- lows: never through the 60-day build, and once a day - a new hourly price file builds nothing again
+step("group charts read a week", function()
+  local E, F, H = FT.Engine, FT.Feed, FT.Hist
+  local BD = select(2, debug.getupvalue(H.DailyFresh, 1))
+  local function Up(fn, name)
+    for i = 1, 60 do
+      local k, v = debug.getupvalue(fn, i)
+      if not k then return nil end
+      if k == name then return v end
+    end
+  end
+  -- (the charts' read: E.Series > BaseOf > UsualLow; the test's items have no item classes, so no groups to chart)
+  local UsualLow = Up(Up(E.Series, "BaseOf"), "UsualLow")
+  assert(UsualLow, "the usual low found")
+  local ids = {}
+  for _, r in ipairs(FT.Market.Rows()) do if r.id then ids[#ids + 1] = r.id end; if #ids >= 200 then break end end
+  assert(#ids >= 50, "items to read: " .. #ids)
+  local n, long = 0, 0
+  debug.sethook(function()
+    if debug.getinfo(2, "f").func == BD then
+      n = n + 1
+      local _, days = debug.getlocal(2, 2)
+      if (days or 60) > 8 then long = long + 1 end
+    end
+  end, "c")
+  local h = F.House()
+  local keepT = h.t
+  local ok, err = pcall(function()
+    -- (a new day: nothing kept - said to it, the clock left alone: the steps after keep their day)
+    for i = 1, 60 do
+      local k = debug.getupvalue(UsualLow, i)
+      if not k then break end
+      if k == "lowDay" then debug.setupvalue(UsualLow, i, nil) end
+    end
+    h.t = h.t + 3600
+    FT.Fire("FT_PRICES_CHANGED")
+    local t0 = os.clock()
+    local got = 0
+    for _, id in ipairs(ids) do if UsualLow(id) then got = got + 1 end end
+    local ms = (os.clock() - t0) * 1000
+    local first = n
+    h.t = h.t + 3600
+    FT.Fire("FT_PRICES_CHANGED")
+    n = 0
+    for _, id in ipairs(ids) do UsualLow(id) end
+    print(string.format("group charts: %d items, %d with a usual low, %d builds (%.1f ms) the first time, %d after the next price file, %d of 60 days",
+      #ids, got, first, ms, n, long))
+    assert(first == #ids, "each item's week read once: " .. first)
+    assert(long == 0, "built 60 days for a week's lows: " .. long)
+    assert(n == 0, "the next price file built again: " .. n)
+  end)
+  debug.sethook()
+  h.t = keepT
+  FT.Fire("FT_PRICES_CHANGED")
+  assert(ok, err)
+end)
+
 step("ms test", function()
   local function T(f) local t0 = os.clock(); f(); return (os.clock() - t0) * 1000 end
   -- the usual cost: the middle of five (one run can catch the computer busy, or the garbage collector)

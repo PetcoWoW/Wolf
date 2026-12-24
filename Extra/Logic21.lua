@@ -67,16 +67,31 @@ local function Med(t)
 end
 E.Med = Med
 
+-- (Update 170, Jay's "History.lua: script ran too long" opening Wolf) the median low of the week before today. Today's
+-- charts ask it of 40 items in each of up to six groups, and it read them through the shared 60-day build - after
+-- every hourly price file, 240 items' 60 days (your scans, Auctionator's, the robot's) in the one frame Wolf opened in.
+-- Now: only the 8 days it reads (H.RecentDays, not kept), and kept for the day - days before today don't change
 local lowsBuf = {}
+local lowOf, lowDay = {}, nil
 local function UsualLow(id)
-    if not (FT.Hist and FT.Hist.Daily) then return nil end
+    if not (FT.Hist and (FT.Hist.RecentDays or FT.Hist.Daily)) then return nil end
     local today = FT.Day()
+    -- (and when the robot's file starts a new day: its lows of yesterday come with it)
+    local ft = FT.Feed and FT.Feed.Time and FT.Feed.Time()
+    local stamp = today * 100000 + (ft and FT.Day(ft) or 0) % 100000
+    if lowDay ~= stamp then wipe(lowOf); lowDay = stamp end
+    local c = lowOf[id]
+    if c ~= nil then return c or nil end
     wipe(lowsBuf)
-    for _, d in ipairs(FT.Hist.Daily(id, 8) or {}) do
+    for _, d in ipairs((FT.Hist.RecentDays or FT.Hist.Daily)(id, 8) or {}) do
         if d.day < today and d.l and d.l > 0 then lowsBuf[#lowsBuf + 1] = d.l end
     end
-    return #lowsBuf >= 4 and Med(lowsBuf) or nil
+    c = #lowsBuf >= 4 and Med(lowsBuf) or nil
+    lowOf[id] = c or false
+    return c
 end
+-- (a new day of your own scans for yesterday, a house switch: read again)
+FT.On("FT_HOUSE_CHANGED", function() lowDay = nil end)
 
 ---------------------------------------------------------------------------
 -- 4 Events: the group's state, from every item the robot read in it (cached until the feed changes)
@@ -688,6 +703,26 @@ function E.Series(g, range)
     seriesN = seriesN + 1
     return c
 end
+
+-- (Update 170) the week's lows Today's charts stand on, read ahead in the background when the day (or the robot's
+-- day) turns: the first opening of the day draws from what's kept instead of reading 240 items in its one frame
+local warmedFor
+local function WarmLows()
+    local F = FT.Feed
+    if not (F and F.ReadIDs and FT.Job) then return end
+    local ft = F.Time and F.Time()
+    local stamp = FT.Day() * 100000 + (ft and FT.Day(ft) or 0) % 100000
+    if warmedFor == stamp then return end
+    warmedFor = stamp
+    local want = { [709] = true, [706] = true, [707] = true }
+    for i, m in ipairs(E.Movers()) do if i > 6 then break end want[m.key] = true end
+    local ids = {}
+    for id in pairs(F.ReadIDs()) do if want[Group(id) or 0] then ids[#ids + 1] = id end end -- (one pass)
+    if #ids == 0 then return end
+    FT.Job("chartLows", #ids, function(i) UsualLow(ids[i]) end, nil, 1)
+end
+FT.On("FT_PRICES_CHANGED", function() FT.Debounce("chartLows", 8, WarmLows) end)
+FT.On("FT_READY", function() FT.Debounce("chartLows", 20, WarmLows) end)
 
 -- a price came in: the live states again (at most once a minute), and every call is worked out again
 local function LiveCheck()

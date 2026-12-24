@@ -127,12 +127,8 @@ plain["CARRY OVER"] = "AH TO AH"
 plain["Portfolio %s"] = "Your money %s"
 plain["%d worth selling (Portfolio > Sell yours)"] = "%d worth selling (Holdings > Sell yours)"
 plain["BEST ASSET"] = "WORTH THE MOST"
-plain["The Book"] = "Saved to sell later"
-plain["The Book has a plan for each."] = "Each has a plan under Saved to sell later."
-plain["What you own is %s under its peak: Wolf holds back new buys until it recovers (the Book: go on anyway)."] =
-    "What you own is %s under its peak: I'm holding back new buys until it recovers (Saved to sell later: go on anyway)."
-plain["What you own is %s under its peak: the Book says what to trim first."] =
-    "What you own is %s under its peak: Saved to sell later says what to sell first."
+plain["What you own is %s under its peak: Wolf holds back new buys until it recovers (Holdings: go on anyway)."] =
+    "What you own is %s under its peak: I'm holding back new buys until it recovers (Holdings: go on anyway)."
 plain["%d positions, %s with your gold"] = "%d saved to sell later, %s with your gold"
 plain["%s under your peak of %s: trim the positions marked Rethink first."] = "%s under your peak of %s: sell the ones marked Rethink first."
 plain["Each position's plan comes from what you paid and your mandate; Wolf's own buys get Wolf's exit."] =

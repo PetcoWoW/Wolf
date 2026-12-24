@@ -114,7 +114,7 @@ C.KINDS.spot = { fill = function(f, key)
     local chips = {}
     if need then chips[#chips + 1] = { (L[need] or need) .. " " .. skill, { "prof", need } } end
     chips[#chips + 1] = { L[sp.zone] or sp.zone, nil, { L[sp.zone] or sp.zone, w and (FT.C("dim", L["Where you are"]) .. ": " .. K.Here()) or nil } }
-    if yours then chips[#chips + 1] = { L["Your runs"], { "run", true } } end
+    if yours then chips[#chips + 1] = { L["Your sessions"], { "run", true } } end -- (Update 170: Your runs are Sessions)
     chips[#chips + 1] = { L["All farm spots"], { "spots", sp.n } }
     C.SetChips(f, chips)
     f.open:SetLabel(L["Show it on Make gold"])

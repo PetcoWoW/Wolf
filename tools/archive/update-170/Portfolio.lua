@@ -200,9 +200,17 @@ function P.HeldCall(id, s, total)
     -- (Update 84) the auction house is the wrong place for it (gray, a vendor's goods, quest, conjured): no call
     if FT.Tradeable and not FT.Tradeable(id) then return nil, 0, nil, nil end
     local price = s and s.price
-    local vendor = FT.SellPriceKnown and FT.SellPriceKnown(id) or 0
-    if price and vendor > 0 and vendor >= price * (1 - FT.Cut()) then
-        return "VENDOR", 2, L["A vendor pays more than the auction house after its cut"], nil
+    -- (Update 170, AuctionMaster's sell advice) what selling really brings: the auction house after its cut and the
+    -- deposits lost until it sells (19 for an item that sells 1 time in 20), against a vendor and disenchanting.
+    -- The auction house only where it brings 1 silver more than a vendor; under 70% of its usual price: hold it
+    local x = FT.Sales and FT.Sales.Expect and price and FT.Sales.Expect(id, price, 1)
+    if x and x.advice == "vendor" and (x.vendor or 0) > 0 then
+        local why = FT.Sales.WhyText(x.why)
+        return "VENDOR", 2, why and (L["A vendor pays more"] .. ": " .. why) or L["A vendor pays more than the auction house after its cut"], nil
+    end
+    if x and x.advice == "disenchant" then
+        local why = FT.Sales.WhyText(x.why)
+        return "DE", 2, L["Disenchanting brings more than selling it"] .. (why and (": " .. why) or ""), L["DISENCHANT"]
     end
     local c = FT.Engine and FT.Engine.Call(id)
     if c and (c.trap or (c.tag or ""):find("^group_")) then return "WATCH", 2, c.plain, L["FALLING"] end
@@ -1193,13 +1201,20 @@ function Ses.Summary(s)
     s = s or FT.db.session
     if not s then return nil end
     local items, worth, unpriced = {}, (s.money or 0) + (s.trade or 0), 0
+    -- (Update 170, KiraFarm) the same finds at a vendor (the floor), beside their worth; and a price that went missing
+    -- since (the item's price unknown now) keeps what it was worth when found, marked stale, instead of counting 0
+    local vendorWorth, stale = (s.money or 0) + (s.trade or 0), 0
     for id, qty in pairs(s.items or {}) do
         local unit, via = Ses.UnitValue(id)
+        local thenUnit = s.found and s.found[id] and qty > 0 and s.found[id] / qty or nil
+        local isStale
+        if (not unit or unit <= 0) and thenUnit and thenUnit > 0 then unit, via, isStale = thenUnit, "then", true; stale = stale + 1 end
         local v = (unit or 0) * qty
         worth = worth + v
+        vendorWorth = vendorWorth + (FT.VendorSell and FT.VendorSell(id) or 0) * qty
         if not unit then unpriced = unpriced + 1 end
-        items[#items + 1] = { id = id, qty = qty, value = v, unit = unit, via = via,
-            thenUnit = s.found and s.found[id] and qty > 0 and s.found[id] / qty or nil, last = s.lastLoot == id }
+        items[#items + 1] = { id = id, qty = qty, value = v, unit = unit, via = via, stale = isStale,
+            thenUnit = thenUnit, last = s.lastLoot == id }
     end
     table.sort(items, function(a, b)
         if a.value ~= b.value then return a.value > b.value end
@@ -1213,7 +1228,8 @@ function Ses.Summary(s)
     local out = { worth = worth, perHour = ok and worth / secs * 3600 or nil,
         perHourNoBest = ok and #items > 1 and (worth - best) / secs * 3600 or nil, bestItem = items[1],
         items = items, money = s.money or 0, trade = s.trade or 0, trades = s.trades or 0, secs = secs, unpriced = unpriced,
-        rateIn = math.max(0, RATE_AFTER - secs) }
+        rateIn = math.max(0, RATE_AFTER - secs), vendorWorth = vendorWorth, stale = stale,
+        vendorPerHour = ok and vendorWorth / secs * 3600 or nil }
     -- (Update 160) pockets picked: how many and what one brought
     if (s.pockets or 0) > 0 then
         out.pockets = s.pockets
@@ -1243,6 +1259,11 @@ function Ses.Start(auto)
     if cur and not (cur.auto and not auto) then return end
     -- (v0.57) your own session takes over from a farming one: that one is saved first
     if cur then Ses.Stop("your own session") end
+    -- (Update 170) a farming session parked for a dungeon: saved too (yours takes over from both)
+    if not auto and FT.db.parked then
+        FT.db.session, FT.db.parked = FT.db.parked, nil
+        Ses.Stop("your own session")
+    end
     local inside, ikind = false, nil
     if IsInInstance then inside, ikind = IsInInstance() end
     FT.db.session = { start = time(), since = time(), secs = 0, items = {}, money = 0, zone = Zone(), auto = auto or nil,
@@ -1532,7 +1553,7 @@ end
 -- not counted. A backstop for whatever else ends one that shouldn't have ended.
 local TAKE_BACK = 900
 local FINAL = { you = true, hearth = true, flight = true, instance = true, ["your own session"] = true,
-    ["farming now"] = true, ["trading now"] = true, ["logged out"] = true }
+    ["farming now"] = true, ["trading now"] = true, ["logged out"] = true, ["left the instance"] = true, ["parked too long"] = true }
 function Ses.TakeBack()
     if FT.db.session then return nil end
     local now, z = time(), Zone()
@@ -1579,7 +1600,8 @@ end
 -- them a farming session only ends for your hearth, a flight, a trade or real loot elsewhere; the quiet rules (an inn,
 -- 15 minutes paused) wait until the 3 minutes are up, and "somewhere else" isn't trusted.
 local HOP_WINDOW = 180
-local HOP_ENDS = { hearth = true, flight = true, ["farming now"] = true, ["trading now"] = true, instance = true }
+local HOP_ENDS = { hearth = true, flight = true, ["farming now"] = true, ["trading now"] = true, instance = true,
+    ["left the instance"] = true } -- (Update 170: leaving a dungeon is a loading screen too)
 Ses.hopUntil = 0
 function Ses.Hopping() return time() < (Ses.hopUntil or 0) end
 function Ses.NoteHop() Ses.hopUntil = time() + HOP_WINDOW end
@@ -1792,17 +1814,104 @@ FT.On("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
     if PICK_POCKET[spellID] then
         pocketAt = time()
         local s = FT.db and FT.db.session
+        -- (Update 170, KiraFarm: every source counted once) the same mob picked twice counts once
+        local guid = UnitGUID and UnitGUID("target")
+        if guid and FT.Secret and FT.Secret(guid) then guid = nil end
+        if guid and s then
+            s.picked = type(s.picked) == "table" and s.picked or {}
+            if s.picked[guid] then return end
+            s.picked[guid] = true
+            local n = 0
+            for _ in pairs(s.picked) do n = n + 1 end
+            if n > 300 then s.picked = { [guid] = true } end
+        end
         if s and not s.paused then s.pockets, pendingPocket = (s.pockets or 0) + 1, false else pendingPocket = true end
     end
 end)
 -- a dungeon or a battleground: done out there (one inside starts on its own); back into the dungeon after leaving it:
 -- the run before is closed
+---------------------------------------------------------------------------
+-- (Update 170, from KiraFarm) a dungeon or raid sets a farming session aside: entering one parks it (paused, kept), the
+-- run inside is a session of its own, and leaving brings the farming session back as it was. A corpse run never
+-- ends the run; grouped, stepping outside (a summon, a vendor trip) keeps it until 5 seconds alone outside alive, or a
+-- different instance. Solo, a living exit ends it. Your own (manual) sessions aren't parked: they keep their runs.
+---------------------------------------------------------------------------
+local PARK_MAX = 3 * 3600   -- parked longer than this (you logged off inside, say): saved, not brought back
+local GROUP_GRACE = 5       -- grouped and outside: this long alone, alive, ends the run
+function Ses.Park()
+    local s = FT.db.session
+    if not (s and s.auto) then return end
+    s.secs = Ses.Elapsed(s)
+    s.since, s.paused, s.parkedAt = nil, true, time()
+    FT.db.parked, FT.db.session = s, nil
+    FT.Debug("farming session parked: a dungeon")
+    FT.Fire("FT_SESSION_CHANGED")
+end
+function Ses.Unpark()
+    local p = FT.db.parked
+    if not p or FT.db.session then return end
+    FT.db.parked = nil
+    FT.db.session = p
+    if time() - (p.parkedAt or 0) > PARK_MAX then
+        Ses.Stop("parked too long")
+        return
+    end
+    p.parkedAt, p.paused, p.idle, p.since, p.lastAt = nil, nil, nil, time(), time()
+    FT.Debug("farming session back from the dungeon")
+    FT.Fire("FT_SESSION_CHANGED")
+end
+function Ses.Parked() return FT.db and FT.db.parked end
+local function Dead() return UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") and true or false end
+local function Grouped() return IsInGroup and IsInGroup() and true or false end
+-- out of a run: ends it, then the parked farming session comes back
+local function LeaveRun(why)
+    local s = FT.db.session
+    if s and s.auto and s.runZone then AutoEnd(why) end
+    if not FT.db.session then Ses.Unpark() end
+end
+local outsideCheck = 0
+local function CheckOutside()
+    outsideCheck = outsideCheck + 1
+    local ticket = outsideCheck
+    C_Timer.After(GROUP_GRACE, function()
+        if ticket ~= outsideCheck then return end
+        local s = FT.db.session
+        local inside = Ses.RealInstance()
+        if inside or Dead() then return end
+        if s and s.auto and s.runZone and Grouped() then s.outside = true; return end -- (still grouped: the run waits)
+        LeaveRun("left the instance")
+    end)
+end
+FT.On("GROUP_ROSTER_UPDATE", function()
+    local s = FT.db and FT.db.session
+    if s and s.auto and s.runZone and s.outside and not Grouped() then CheckOutside() end
+end)
+
 FT.On("PLAYER_ENTERING_WORLD", function(login, reload)
     if not (login or reload) then Ses.NoteHop() end -- (Update 166) a loading screen: maybe a layer hop
     local s = FT.db and FT.db.session
-    if not (s and IsInInstance) then return end
+    if not IsInInstance then return end
     local inside, kind = Ses.RealInstance() -- (Update 166: was IsInInstance - a layer hop read as an instance)
-    if s.auto and inside and Zone() ~= (s.runZone or s.zone) then return AutoEnd("instance") end
+    local dungeon = inside and (kind == "party" or kind == "raid")
+    -- (Update 170) out in the world with a farming session parked and no run: it comes back (a reload included)
+    if not s then
+        if not inside and Ses.Parked() and not Dead() then Ses.Unpark() end
+        return
+    end
+    -- (Update 170) a farming session out in the world, into a dungeon or raid: parked, not ended
+    if s.auto and dungeon and not s.runZone then return Ses.Park() end
+    if s.auto and inside and Zone() ~= (s.runZone or s.zone) then
+        AutoEnd("instance") -- (a different instance: the run before is over; a parked one stays parked)
+        return
+    end
+    -- (Update 170) out of the instance alive: grouped, the run waits (a summon, a vendor trip) until 5 seconds alone
+    -- outside; solo, it's over and the parked farming session comes back. A corpse run changes nothing
+    if s.auto and s.runZone and not inside then
+        if Dead() then return end
+        if Grouped() then s.outside = true; CheckOutside(); return end
+        return LeaveRun("left the instance")
+    end
+    if s.auto and s.runZone and inside then s.outside = nil end
     if inside and (kind == "party" or kind == "raid") then
         s.runZone = s.runZone or Zone()
         if Zone() == s.runZone and s.leftRun then
@@ -1849,7 +1958,22 @@ local function Wake(s, id, n, msg)
     return false
 end
 
+-- (Update 170, KiraFarm: "item and coin messages are ignored while the mailbox, merchant or trade window is open")
+-- a vendor's goods you buy, your mail and a trade arrive as "You receive item:" too: none of it is loot. While one of
+-- the three is open, and for 0.6 seconds after (the last line can come just after it closes), no line counts - a
+-- trade's gold is counted on its own (TRADE_*), what you sell to a vendor never was
+local busy, busyUntil = {}, 0
+local BUSY_AFTER = 0.6
+for open, close in pairs({ MAIL_SHOW = "MAIL_CLOSED", MERCHANT_SHOW = "MERCHANT_CLOSED", TRADE_SHOW = "TRADE_CLOSED" }) do
+    FT.On(open, function() busy[open] = true end)
+    FT.On(close, function() busy[open] = nil; busyUntil = GetTime() + BUSY_AFTER end)
+end
+function Ses.Busy()
+    return next(busy) ~= nil or GetTime() < busyUntil
+end
+
 FT.On("CHAT_MSG_LOOT", function(msg)
+    if Ses.Busy() then return end
     if not FT.db.session and type(msg) == "string" then Ses.AutoMaybe(msg) end
     local s = FT.db.session
     local id, n = Ses.ParseLoot(msg)
@@ -1884,6 +2008,7 @@ FT.On("CHAT_MSG_LOOT", function(msg)
     end
 end)
 FT.On("CHAT_MSG_MONEY", function(msg)
+    if Ses.Busy() then return end -- (Update 170: no coin counts while the mailbox, a vendor or a trade is open)
     -- (Update 142) coin looted after trading in town: the trading session ends, a farming one starts
     local t = FT.db.session
     if t and t.trading and Ses.ParseMoney(msg) > 0 and OutInTheWorld() then AutoEnd("farming now") end
@@ -2350,7 +2475,7 @@ local function WeeklyRecap()
     if picked >= 10000 then bits[#bits + 1] = string.format(L["picked up %s"], FT.Money(math.floor(picked), "gold")) end
     if FT.ChatAction then FT.ChatAction("trades", function() FT.Show(); FT.ShowSub("you", "journal") end) end
     FT.Say(6, string.format(L["Your week: %s."], table.concat(bits, ", ")) .. " "
-        .. (FT.ChatLink and FT.ChatLink("trades", L["Trades"], "") or ""), function() FT.db.told.recap = week end)
+        .. (FT.ChatLink and FT.ChatLink("trades", L["Sales"], "") or ""), function() FT.db.told.recap = week end)
 end
 FT.LoginOffer(function() WeeklyRecap() end)
 FT.WeeklyRecap = WeeklyRecap

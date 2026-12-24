@@ -2648,7 +2648,7 @@ function F.Letter()
         return table.concat(t, ", ")
     end
     if #up > 0 then out[#out + 1] = { L["What worked"], Names(up) } end
-    if #down > 0 then out[#out + 1] = { L["What didn't"], Names(down) .. ". " .. L["The Book has a plan for each."] } end
+    if #down > 0 then out[#out + 1] = { L["What didn't"], Names(down) .. ". " .. L["Holdings has a call for each."] } end
     local rec = FT.Trust and FT.Trust.Line and FT.Trust.Line()
     out[#out + 1] = { L["Wolf's record"], rec or L["Too few of Wolf's buys closed this month to say."] }
     local ev = {}
@@ -2690,8 +2690,8 @@ local function Told()
     end
     local g, dd = F.Guard()
     if g and f.told ~= g .. ":" .. FT.Day() then
-        FT.Say(3, g == "stop" and string.format(FT.L["What you own is %s under its peak: Wolf holds back new buys until it recovers (the Book: go on anyway)."], FT.Pct(dd):gsub("^%+", ""))
-            or string.format(FT.L["What you own is %s under its peak: the Book says what to trim first."], FT.Pct(dd):gsub("^%+", "")),
+        FT.Say(3, g == "stop" and string.format(FT.L["What you own is %s under its peak: Wolf holds back new buys until it recovers (Holdings: go on anyway)."], FT.Pct(dd):gsub("^%+", ""))
+            or string.format(FT.L["What you own is %s under its peak: Holdings says what to sell first."], FT.Pct(dd):gsub("^%+", "")),
             function() f.told = g .. ":" .. FT.Day() end)
     end
 end
