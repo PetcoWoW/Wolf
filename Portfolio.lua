@@ -223,6 +223,17 @@ function P.HeldCall(id, s, total)
     return "OWN", 0, c and c.market and c.plain or nil, nil
 end
 
+-- (Update 170, the update audit: Sell yours said SELL on everything a vendor didn't pay more for, while the tooltip and
+-- Sessions said KEEP) what to do with something you hold, the one way: the sell alerts' call first (SELL, with why),
+-- then the Holdings call (VENDOR, DISENCHANT, SELL DOWN, FALLING); else KEEP. -> signal, label, reason
+function P.WhatToDo(id, s)
+    local a = FT.SellAlerts and FT.SellAlerts.CallFor and FT.SellAlerts.CallFor(id)
+    if a and not a.buy then return "SELL", a.tag, a.line end
+    local sig, _, reason, label = P.HeldCall(id, s or (FT.An and FT.An.Stats(id)))
+    if sig == "VENDOR" or sig == "DE" or sig == "WATCH" or sig == "SELL" then return sig, label, reason end
+    return "HOLD", nil, reason
+end
+
 -- What's held that has a price, the most valuable first: { id, qty, price, value, ch7, stats, signal, strength,
 -- reason, label, chars }; then what it's all worth, and what it was worth a week ago (by each one's week change)
 -- (Update 170, Jay's "script ran too long") a dozen pages and the brain ask for these rows, and each ask read every

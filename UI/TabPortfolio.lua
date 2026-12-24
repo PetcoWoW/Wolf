@@ -1203,13 +1203,16 @@ local function Clock(t) return (date("%I:%M %p", t):gsub("^0", ""):lower()) end
 local function WhatToDo(id)
     local held = FT.Port and FT.Port.Count(id) or 0
     if held <= 0 then return FT.C("dim", L["not in your bags"]) end
-    local a = FT.SellAlerts and FT.SellAlerts.CallFor and FT.SellAlerts.CallFor(id)
-    if a and not a.buy then return FT.C("accent", a.tag) .. "  " .. FT.C("dim", a.right or ""), true, held end
-    local sig, _, _, label = FT.Port.HeldCall(id, FT.An.Stats(id))
+    -- (Update 170, the audit) the one call for what you hold (FT.Port.WhatToDo), in this list's words
+    local sig, label = FT.Port.WhatToDo(id)
+    if sig == "SELL" then
+        local a = FT.SellAlerts and FT.SellAlerts.CallFor and FT.SellAlerts.CallFor(id)
+        if a and not a.buy then return FT.C("accent", a.tag) .. "  " .. FT.C("dim", a.right or ""), true, held end
+        return FT.C("accent", label or L["SELL"]), true, held
+    end
     if sig == "VENDOR" then return FT.C("text", L["VENDOR"]) .. "  " .. FT.C("dim", FT.Sales.Word(id) == "rarely" and L["rarely sells"] or L["a vendor pays more"]) end
     if sig == "DE" then return FT.C("purple", label or L["DISENCHANT"]) end
     if sig == "WATCH" then return FT.C("orange", label or L["FALLING"]) end
-    if sig == "SELL" then return FT.C("accent", label or L["SELL"]), true, held end
     local c = FT.Engine and FT.Engine.Call(id)
     local word = FT.Sales.WordText and FT.Sales.WordText(id)
     return FT.C("text", L["KEEP"]) .. "  " .. FT.C("dim", (c and c.where) or (word and word:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) or "")

@@ -525,13 +525,11 @@ local function ListView(p, onClick, onEnter, rightClick)
     return f
 end
 
--- Sell yours: each thing you own (every character) and the best way to turn it into gold - the vendor, this
--- auction house, or the other one when it pays clearly more after its cut; how many to list at once
+-- Sell yours: each thing you own (every character) and what to do with it - Wolf's one call for what you hold; how
+-- many to list at once
 local function SellYours()
     local out = {}
     local here = FT.house
-    local other = (here == "neutral") and "faction" or "neutral"
-    local H = FT.House
     for _, h in ipairs((FT.Port.Rows())) do
         local id = h.id
         -- the price to list at here: not under a bait lot, not at a spike that won't last (FT.An.Stats listAt)
@@ -539,25 +537,18 @@ local function SellYours()
         local listAt = (st and st.listAt) or h.price
         local netHere = listAt * (1 - FT.Cut(here))
         local vendor = FT.SellPriceKnown(id) or 0
-        -- only this house since v0.28 (no "sell it at the other house")
-        local pOther = nil
-        local netOther = pOther and pOther * (1 - FT.Cut(other)) or 0
         local x = { id = id, qty = h.qty }
-        local unit, house
-        if vendor > 0 and vendor >= netHere and vendor >= netOther then
-            x.signal, unit = "VENDOR", vendor
-            x.reason = L["A vendor pays more than the auction house"]
-        elseif netOther > netHere * 1.1 then
-            x.signal, x.label, unit, house = "HOUSES", L["AH TO AH"], netOther, other
-            x.reason = string.format(L["%s pays %s (here %s)"], H.Name(other), FT.Money(pOther, "short"),
-                FT.Money(h.price, "short"))
+        local unit, house = netHere, here
+        -- (Update 170, the update audit) the one call for what you hold (FT.Port.WhatToDo): the same word here as in
+        -- the tooltip, Holdings and Sessions - KEEP where there's no reason to sell (it said SELL on everything)
+        local sig, label, reason = FT.Port.WhatToDo(id, st)
+        x.signal, x.label = sig, label
+        if sig == "VENDOR" then
+            unit, house = vendor, nil
+            x.reason = reason or L["A vendor pays more than the auction house"]
         else
-            unit, house = netHere, here
-            local own = h.signal == "SELL" or h.signal == "HOLD" or h.signal == "TRIM"
-            x.signal = own and h.signal or "SELL"
-            x.label = (not own) and L["SELL"] or nil
-            x.reason = h.reason or string.format(L["%s each here"], FT.Money(listAt, "short"))
-            if st and st.bait then
+            x.reason = reason or string.format(L["%s each here"], FT.Money(listAt, "short"))
+            if st and st.bait and sig == "SELL" then
                 x.reason = x.reason .. FT.C("dim", "  ·  ") .. FT.C("accent", string.format(L["list at %s: the cheapest one looks like bait"], FT.Money(listAt, "short")))
             end
         end
