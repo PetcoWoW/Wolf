@@ -984,22 +984,6 @@ end
 -- A link to copy (the game can't open a browser): support the author, the project on GitHub
 local linkDialog
 
--- (Update 170, Jay's "ChatFrameEditBox.lua:171: bad argument #1 to 'SetText' ... Secret values are only allowed during
--- untainted execution", 40x) Wolf never opens the chat box itself any more: ChatFrame_OpenChat run by an add-on taints the
--- game's chat box for the rest of the session (the box it remembers as the last one used), and later the game's own
--- updates of it - a whisper reply, a channel change in an instance - fail on the secret names there. The words go in a
--- chat box you're typing in; with none open, in Wolf's copy box (Ctrl+C, then paste in chat).
-function FT.ToChat(text, title)
-    if type(text) ~= "string" or text == "" or (FT.Secret and FT.Secret(text)) then return false end
-    local box = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-    if box and box.Insert then box:Insert(text) return true end
-    if FT.ShowLink then
-        FT.ShowLink(title or L["For chat"], L["Copy it (Ctrl+C), then paste it in chat (Ctrl+V)."], text)
-        return true
-    end
-    return false
-end
-
 function FT.ShowLink(title, body, url)
     if not linkDialog then
         local d, Close = InputDialog("WolfOfBootyBayLinkDialog", 440, { bar = true })
@@ -2412,5 +2396,5 @@ function FT.ShareTip(itemID)
     end
     text = text .. " - Wolf"
     local prefix = (IsInGuild and IsInGuild()) and "/g " or ""
-    FT.ToChat(prefix .. text, L["Share the price"]) -- (Update 170: never ChatFrame_OpenChat)
+    if ChatFrame_OpenChat then ChatFrame_OpenChat(prefix .. text) else FT.Print(text) end
 end

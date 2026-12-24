@@ -514,7 +514,7 @@ function H.FillHome(f)
         { "Levelers", L["what leveling burns"], function() Go("levelmats") end },
         { "Raiders", L["sell before raid night"], function() Go("raiders") end },
         { "Farm", L["where to farm now"], function() Go("spots") end },
-        { "Crates", cheapest and string.format(L["best crate: %s a Favor"], FT.Money(math.floor(cheapest), "short")) or L["Waylaid Crates, cheapest Favor first"], function() Go("crates") end },
+        { "Crates", cheapest and string.format(L["from %s a Favor"], FT.Money(math.floor(cheapest), "short")) or L["Waylaid Crates, cheapest Favor first"], function() Go("crates") end },
     })
 end
 

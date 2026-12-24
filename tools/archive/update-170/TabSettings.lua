@@ -224,12 +224,8 @@ local SETTINGS = {
     shiftCard = { "check", "Shift-click a chat link: its card",
         tip = "Shift-click an item link in chat while you aren't typing: its card opens in Wolf." },
     -- (Update 146) the sell alerts (Extra\UI20.lua)
-    -- (Update 170) the alerts: Jay's T1, a bar under the top edge when new prices come in
-    sellAlerts = { "check", "Price alerts",
-        tip = "A slim bar at the top of your screen when new prices come in (the hourly prices or your scan), only for something new: what you hold that's worth selling (1g or more after the cut), strong buys, your watch list, and undercuts. Silent, never in combat, an instance or while you type. Hover for the list; right-click: not today; drag it to move it." },
-    -- (Update 170) the bag marks (Extra\UI20.lua)
-    bagMarks = { "check", "Marks on bag slots",
-        tip = "A small gold corner on a bag slot whose item has a sell call - the same calls as the sell alerts. Hover the item: its tooltip says why." },
+    sellAlerts = { "check", "Sell alerts",
+        tip = "A slim note over your bags when something you hold is worth selling: it trades well over its usual, its raid week is on, or something you bought on Wolf's BUY bounced back. Silent, never in combat or an instance, each item once a day. Drag it to move it (or Move it, below); right-click: not today." },
     -- (Update 69) which pages get used, counted with no names: helps decide what Wolf keeps and what it folds away
     shareUsage = { "check", "Share which pages I use",
         tip = "Once a day, how many times each Wolf page was opened goes to the Wolf users in your guild - no names, no prices, no items. /wolf usage shows what your guild's Wolfs use." },
@@ -437,9 +433,9 @@ local function UnseenRow(s)
     end)
 end
 
--- (Update 148) where the alert bar shows: a sample to drag, and back to the top center (Update 170)
+-- (Update 148) where the sell alert shows: a sample to drag, and back over the bags
 local function SellPlaceRow(s)
-    local _, move = ButtonRow(s, "Where the alert bar shows", "Move it", nil, function()
+    local _, move = ButtonRow(s, "Where the sell alert shows", "Move it", nil, function()
         if FT.SellAlerts then FT.SellAlerts.Place() end
     end)
     local reset = UI.Button(s, L["Reset"], 10, 24, "default", function()
@@ -490,7 +486,7 @@ local SECTIONS = {
     { "Prices", "left", rows = { "cheapestWay" } },
     { "Alerts", "left", basic = true, rows = { "sessionPanel", "sessionChat", "autoSession", "autoLoad",
         { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },
-        "sellAlerts", SellPlaceRow, "bagMarks", "watchLive", "watchMaterials", "undercutAlert" } },
+        "sellAlerts", SellPlaceRow, "watchLive", "watchMaterials", "undercutAlert" } },
     { "Signals", "right", rows = { "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends",
         "spikeGuard", "spikeAbove", "fallBelow", "floodAbove", "dealBelow", "dealMin" } },
     { "Exchange", "right", rows = { "sharePrices", "netRealm", "shareUsage", AskRow } },

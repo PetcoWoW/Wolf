@@ -1358,11 +1358,12 @@ local function Block(cal, i)
     b.sel:SetPoint("BOTTOMRIGHT", 2, -2)
     b.bg = UI.Tex(b, "BORDER", "accent", 1)
     b.bg:SetAllPoints()
+    if b.SetClipsChildren then b:SetClipsChildren(true) end
     b.label = UI.Text(b, 10, "black")
     b.label:SetPoint("TOPLEFT", 4, -3)
     b.label:SetPoint("RIGHT", -3, 0)
     b.label:SetJustifyH("LEFT")
-    if b.label.SetWordWrap then b.label:SetWordWrap(true) end
+    if b.label.SetWordWrap then b.label:SetWordWrap(false) end
     b:SetScript("OnClick", function(self, button)
         if not self.s then return end
         if button == "RightButton" and self.s ~= FT.Session.Current() then ST.Menu(self.s) return end
@@ -1465,27 +1466,67 @@ local function DrawWeek(f, sessions, ws)
         local r = s ~= FT.Session.Current() and Rate(s)
         if r and (s.secs or 0) >= 1200 and (not bestRate or r > bestRate) then bestRate, best = r, s end
     end
+    -- (Update 170, the layout audit) each block's place first: sessions whose blocks meet on one day share its column
+    -- side by side (lanes), so no block or its words lie over another's
+    local place = {}
     for i, s in ipairs(sessions) do
-        local b = Block(cal, i)
-        b.s = s
         local day = math.floor((s.start - ws) / DAY)
         local day0 = ws + day * DAY
         local a = (s.start - day0) / 3600
         local len = math.max(Secs(s), ((s.stop or time()) - s.start)) / 3600
         local top = headH + 4 + (a - lo) * pxh
         local h = math.max(16, math.min(len * pxh, H - 4 - top))
+        if top + h > H - 2 then top = math.max(headH + 4, H - 2 - h) end -- (a short last block stays inside)
+        place[i] = { day = day, top = top, h = h }
+    end
+    local byDay = {}
+    for i, x in ipairs(place) do byDay[x.day] = byDay[x.day] or {}; table.insert(byDay[x.day], i) end
+    for _, list in pairs(byDay) do
+        table.sort(list, function(a, b) return place[a].top < place[b].top end)
+        -- clusters of blocks that meet, each block in the first lane free at its top
+        local cluster, ends, clusterEnd = {}, {}, -1
+        local function Close()
+            for _, i in ipairs(cluster) do place[i].lanes = #ends end
+            cluster, ends = {}, {}
+        end
+        for _, i in ipairs(list) do
+            local x = place[i]
+            if x.top >= clusterEnd then Close(); clusterEnd = -1 end
+            local lane
+            for k, e in ipairs(ends) do if e <= x.top then lane = k; break end end
+            lane = lane or (#ends + 1)
+            ends[lane] = x.top + x.h + 1
+            x.lane = lane
+            cluster[#cluster + 1] = i
+            clusterEnd = math.max(clusterEnd, x.top + x.h + 1)
+        end
+        Close()
+    end
+    for i, s in ipairs(sessions) do
+        local b = Block(cal, i)
+        b.s = s
+        local x = place[i]
+        local laneW = math.max(10, colW - 8) / (x.lanes or 1)
+        local h = x.h
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", cal, "TOPLEFT", LABEL_W + day * colW + 4, -top)
-        b:SetSize(math.max(10, colW - 8), h)
+        b:SetPoint("TOPLEFT", cal, "TOPLEFT", LABEL_W + x.day * colW + 4 + (x.lane - 1) * laneW, -x.top)
+        b:SetSize(math.max(6, laneW - ((x.lanes or 1) > 1 and 2 or 0)), h)
         local color, alpha, ink = Shade(s, usual)
         if s == FT.Session.Current() then color, alpha, ink = "blue", 0.85, "black" end
         UI.SetTexColor(b.bg, color, alpha)
         local r = Rate(s)
-        local place = (s == FT.Session.Current() and (L["Now"] .. " · ") or "") .. PlaceOf(s)
+        local where = (s == FT.Session.Current() and (L["Now"] .. " · ") or "") .. PlaceOf(s)
         local rate = r and (FT.Money(math.floor(r), "gold") .. L["/hr"]) or FT.Duration(Secs(s))
         local ic = UI.C[ink] or UI.C.text
         b.label:SetTextColor(ic[1], ic[2], ic[3])
-        b.label:SetText(place .. (h >= 30 and "\n" or " · ") .. rate .. (s == best and ("  " .. L["best"]) or ""))
+        -- (the words fit the block or don't show: whole bits off the end - the rate, then "best" - and a block too
+        -- narrow even for its place says it all on hover)
+        b.label:SetShown(laneW >= 36 and h >= 14)
+        if b.label:IsShown() then
+            UI.FitBits(b.label, where .. "  ·  " .. rate .. (s == best and ("  ·  " .. L["best"]) or ""))
+            local fits = (b.label:GetStringWidth() or 0) <= (b.label:GetWidth() or 0) + 0.5 and not (b.label:GetText() or ""):find("%.%.%.$")
+            b.label:SetShown(fits)
+        end
         b.sel:SetShown(s == picked)
         b:Show()
     end
