@@ -1,5 +1,56 @@
 # Wolf
 
+## Update 170 - Calls with a record, a quieter alert bar, simpler tabs, and an audit of every update
+
+**Calls you can check**
+
+- **Every call shows its track record on your house:** "Calls like this: right 25 of 34 these 4 weeks". 70% or better
+  is STRONG; a kind of call under 55% (20 or more graded) goes quiet until it recovers. When in doubt, no call.
+- **Every buy says the gold behind it, worked out one way everywhere** (Invest, Today, the alerts): what it sells back
+  for at its usual after the auction house's cut, times how often calls like it have been right.
+- **One call for what you hold,** the same in the tooltip, Holdings, Sell yours and Sessions: SELL (with why), VENDOR,
+  DISENCHANT, SELL DOWN, FALLING, else KEEP. Sell yours no longer says SELL on everything.
+- **The tooltip says SELL** on something you hold that's worth selling now, with the gold. Optional: a small mark on
+  it in your bags (Settings).
+- **No price targets anywhere:** the Book's "take the profit over your X target" plan is gone.
+
+**The alert bar** (your T1)
+
+- One line at the top when new prices come in: "WOLF new prices · 2 SELL · 1 BUY", the gold beside it. Hover: the
+  list; click a row: that item; right-click: not today.
+- Once per price update, only what's new or got stronger; sells of what you hold worth 1g+ after the cut and the
+  deposits it'll likely lose; buys STRONG BUY only, and your watch list. Never in combat, an instance or while typing.
+
+**Simpler tabs**
+
+- **Settings** opens on a short list, with a quick off switch for anything that pops up or talks. Everything else is
+  under All settings.
+- **Sessions** (was Your runs): your week as a calendar, each session a block shaded against your usual; click one for
+  its loot and what to do with each, and a button to sell the SELLs.
+- **Holdings** holds what Saved to sell later had (what you paid and since when); **Trades is Sales**.
+- **Invest opens on Wolf's best buy right now,** with the gold and a Buy button. **Crates** moved here; the Reputation
+  tab is gone (a Wowhead link on any item has its rep details).
+- **Craft is Make and Train.** Make opens on the best thing this character can craft right now; Train is one card to
+  300. Other professions are under one menu.
+
+**Fixes from your games**
+
+- **"History.lua: script ran too long" opening Wolf:** Today's market charts read 60 days of history for 240 items in
+  the frame Wolf opened in, after every hourly price file. They read the 8 days they use now, kept for the day.
+- **Wolf's list of what you hold** (every character's bags, banks and mail) was worked out again by each of a dozen
+  pages; it's kept until what you hold or the prices change.
+- **The chat box error** ("Secret values are only allowed during untainted execution"): Wolf never opens the chat box
+  itself any more.
+- **Craft opens 6 times faster** with lots of items and history; every page draws once per click (some drew twice or
+  three times).
+
+**The update audit** (every update since the first, checked against 170)
+
+- Every page link Wolf ever wrote still lands on a page that's there (the Book, Reputation, Raid & PvP, the Desk...).
+- The Sessions calendar and the Invest tiles fit at every window size.
+- Squares instead of arrows on the new Craft buttons, fixed - and the checks that catch squares, missing helpers and
+  dungeon secret values now run with every test.
+
 ## Update 169 - No "too fast" on new zones; running low and Blackwater on the item card
 
 **Fix: "You're doing that too fast" whenever you entered a new zone**
