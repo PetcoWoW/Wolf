@@ -419,8 +419,8 @@ end
 
 -- (Update 170, Jay: "get alerted when new prices come in, if they need to sell something or if they need to buy
 -- something") the buys: STRONG BUY only (a call whose kind has been right 70%+ on your house), worth 1g+ after the cut
--- on what sells in a day (20 at most); the watch list's buys come with the picks. Looked for once per price update, in
--- the background
+-- on what sells in a day (20 at most); the watch list's buys come with the picks. Looked for once per price update,
+-- among the clean dips Invest's scan already found (no second pass over the market)
 local strongBuys, buysAt = {}, nil
 local function StrongBuy(id)
     local E = FT.Engine
@@ -621,18 +621,17 @@ function SA.Check()
         end, 8)
         return
     end
-    if buysAt ~= t and FT.Job then
-        -- the strong buys, a few rows a frame
-        local rows = FT.Market and FT.Market.Rows and FT.Market.Rows() or {}
+    if buysAt ~= t then
+        -- the strong buys: of the clean dips Invest backs (its scan, worked out once per price file - the same list
+        -- Invest's home leads with), the ones whose kind has a 70%+ record. The scan calls back when it's done
+        local acc = FT.Invest and FT.Invest.Scan and FT.Invest.Scan(function() SA.Check() end)
+        if FT.Invest and FT.Invest.Scan and not acc then return end
         local into = {}
-        job = FT.Job("sellAlertBuys", #rows, function(i)
-            local a = rows[i] and StrongBuy(rows[i].id)
+        for _, x in ipairs(acc and acc.buys or {}) do
+            local a = StrongBuy(x.id)
             if a then into[#into + 1] = a end
-        end, function()
-            strongBuys, buysAt, job = into, t, nil
-            SA.Check()
-        end, 4)
-        return
+        end
+        strongBuys, buysAt = into, t
     end
     local day = Today()
     for id, d in pairs(s.hide) do if d ~= day then s.hide[id] = nil end end

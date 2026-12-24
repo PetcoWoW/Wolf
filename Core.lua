@@ -301,6 +301,8 @@ end
 -- the last auction house visit's work: { at, jobs = { [name] = { runs, ms, worst } } }
 FT.On("AUCTION_HOUSE_SHOW", function() FT.ahPerf = { at = time(), jobs = {} } end)
 
+-- (Update 170) the jobs running now, by name (/wolf perf and the tests ask)
+FT.jobsNow = setmetatable({}, { __mode = "k" })
 -- step(i) for i = 1..n, as many as fit in each frame's share; done() at the end. A step returning false stops the
 -- job (done isn't called). The job: job:Cancel().
 -- budget: ms per frame for a job nobody waits on (the lists made ahead: deals, crafts) - lighter on the frame rate
@@ -311,9 +313,11 @@ function FT.Job(name, n, step, done, budget)
     local began = GetTime()
     local ticker, over, waited = nil, false, 0
     running = running + 1
+    FT.jobsNow[job] = name
     local function Over() -- (once: the job no longer counts among those sharing the frame)
         if over then return end
         over = true
+        FT.jobsNow[job] = nil
         running = math.max(0, running - 1)
         ticker:Cancel()
     end

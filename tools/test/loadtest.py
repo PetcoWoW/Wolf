@@ -223,14 +223,12 @@ end)
 
 step("slash", function() SlashCmdList["WOLFOFBOOTYBAY"]("") end)
 mock.run(1)
-for _, tab in ipairs({ "today", "market", "make", "you", "signals", "radar", "pvp", "calc", "portfolio", "sessions", "sell", "settings", "craft", "reps" }) do
+-- (Update 170, Jay) no Reputation tab; Craft opens on Make (its home went)
+for _, tab in ipairs({ "today", "market", "make", "you", "signals", "radar", "pvp", "calc", "portfolio", "sessions", "sell", "settings", "craft" }) do
   step("tab " .. tab, function()
-    -- (Update 157, Jay: "Reputation doesn't land us on our main reputation page instantly") the tab row's order: home
-    -- asked for, then the tab - on its very first opening, before the page is built
-    if (tab == "craft" or tab == "reps") and FT.Tabs[tab].Home then FT.Tabs[tab].Home() end
+    if tab == "craft" and FT.Tabs[tab].Home then FT.Tabs[tab].Home() end
     FT.Show(tab)
-    if tab == "reps" then assert(FT.Tabs.reps.Section() == "home", "Reputation's first opening: its home, not " .. tostring(FT.Tabs.reps.Section())) end
-    if tab == "craft" then assert(FT.Tabs.craft.View() == "home", "Craft's first opening: its home") end
+    if tab == "craft" then assert(FT.Tabs.craft.View() == "recipes", "Craft's first opening: Make") end
   end)
   mock.run(1)
 end
@@ -1985,12 +1983,16 @@ step("session survives a layer hop", function()
   S.hopUntil = 0
   for _ = 1, 4 do mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb)); mock.run(90) end
   assert(S.Current(), "farming again")
+  -- (Update 170) a dungeon no longer ends a farming session: it waits outside, and comes back when you leave
+  local farmS = S.Current()
   GetRealZoneText = function() return "Scholomance" end
   IsInInstance = function() return true, "party" end
   mock.fire("PLAYER_ENTERING_WORLD", false, false)
   IsInInstance = realInst
-  assert(not S.Current() and FT.db.sessionEnds[1].why == "instance", "into a dungeon: over")
+  assert(not S.Current() and S.Parked() == farmS, "into a dungeon: the farming session waits outside")
   GetRealZoneText = function() return "Felwood" end
+  mock.fire("PLAYER_ENTERING_WORLD", false, false)
+  assert(S.Current() == farmS and not S.Parked(), "out again: the same session back")
   -- the backstop: ended for an unknown reason, the next loot here within 15 minutes takes it back up
   S.hopUntil = 0
   for _ = 1, 4 do mock.fire("CHAT_MSG_LOOT", string.format(LOOT_ITEM_SELF, herb)); mock.run(90) end
@@ -4241,14 +4243,23 @@ step("intel", function()
     if r.output == 274273 then flask = r end
   end
   print("intel: " .. #I.Entries() .. " entries, " .. open .. " recipes nobody has found")
-  assert(flask and I.Unfound(flask), "Intel says the Hyjal flask's recipe isn't found")
-  local w = I.Waiting(248822)
-  assert(#w >= 1, "Death Lotus waits on the flasks: " .. #w)
+  -- (Update 170: the Blizzard API's recipe list, Update 169, has where the Hyjal flask's recipe comes from now, so it
+  -- isn't "nobody has found it" any more; the test takes any recipe still unfound, the flask when it is)
+  local target = flask and I.Unfound(flask) and flask or nil
+  if not target then for _, r in ipairs(FT.Craft.AllRecipes()) do if I.Unfound(r) then target = r break end end end
+  assert(open == 0 or target, "a recipe nobody has found")
+  if target == flask then
+    local w = I.Waiting(248822)
+    assert(#w >= 1, "Death Lotus waits on the flasks: " .. #w)
+  end
+  flask = target or flask
   -- a sighting: found, and Today says so once
+  if target then
   I.Found(flask, "ah")
   assert(not I.Unfound(flask), "found")
   local card = FT.Tabs.today.RecipeFound()
   assert(card and card.label, "Today: a recipe found")
+  end
   -- the bets and the Outlook's hold
   for _, id in ipairs({ 248821, 248823, 11382 }) do
     local b = FT.Bets.For(id)
@@ -5715,8 +5726,9 @@ step("sell alerts", function()
     -- (Update 170, T1) the bar: only when new prices come in; never in combat or while typing; several as one line
     -- with the gold; each call once until it's stronger; right-click: not today
     local pt = time()
-    local keepPT, keepEdit = SA.PriceTime, ChatEdit_GetActiveWindow
+    local keepPT, keepEdit, keepScan = SA.PriceTime, ChatEdit_GetActiveWindow, FT.Invest.Scan
     SA.PriceTime = function() return pt end
+    FT.Invest.Scan = function() return { buys = {} } end -- (the strong buys come from Invest's dip scan)
     local function Bar() return Plain(SA.frame and SA.frame.name:GetText() or "") end
     mock.combat = true
     SA.Check()
@@ -5858,6 +5870,7 @@ step("sell alerts", function()
     assert(#SA.Pending() == 0, "turned off: nothing")
     FT.S.sellAlerts = nil
     SA.PriceTime = keepPT
+    FT.Invest.Scan = keepScan
   end)
   F.Read, F.ReadT, FT.Price, FT.Sales.Rate, P.Count, P.EachHolding = keep.read, keep.readT, keep.price, keep.rate, keep.count, keep.each
   E.Call, E.GroupState, SA.Events, SA.EventsStale, FT.db.sellAlerts = keep.call, keep.group, keep.events, keep.stale, keep.store
@@ -10385,7 +10398,9 @@ step("auctionator's link", function()
     local stamp = A.ScanStamp()
     A.ScanDays()
     mock.run(30, 0.02)
-    assert(A.ScanStamp() == stamp + 1, "Auctionator's scan days counted over frames")
+    local names = {}
+    for _, nm in pairs(FT.jobsNow) do names[#names + 1] = tostring(nm) end
+    assert(A.ScanStamp() == stamp + 1, "Auctionator's scan days counted over frames (stamp " .. A.ScanStamp() .. " vs " .. stamp .. ", jobs: " .. table.concat(names, ",") .. ")")
     for _, d in ipairs(A.ScanDays()) do days[#days + 1] = "today" .. (d - today) end
     W("scan days: " .. table.concat(days, " ") .. "; again: " .. tostring(A.ScanDays() == A.ScanDays()))
     W("keeps: " .. J(A.HistoryDays()))

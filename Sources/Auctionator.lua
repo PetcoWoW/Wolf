@@ -95,7 +95,9 @@ function A.ScanDays()
     if not db then return {} end
     local saved = Saved()
     if not scanDays.list then scanDays.list = saved and saved[FT.houseKey] or {} end
-    if (scanDays.at and GetTime() - scanDays.at < 300) or scanDays.job then return scanDays.list end
+    -- (a clock that went back - a test's day travel - counts as stale, never as "just counted")
+    local since = scanDays.at and GetTime() - scanDays.at
+    if (since and since >= 0 and since < 300) or scanDays.job then return scanDays.list end
     scanDays.at = GetTime()
     local keys = {}
     for k in pairs(db) do keys[#keys + 1] = k end
