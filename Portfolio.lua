@@ -225,7 +225,24 @@ end
 
 -- What's held that has a price, the most valuable first: { id, qty, price, value, ch7, stats, signal, strength,
 -- reason, label, chars }; then what it's all worth, and what it was worth a week ago (by each one's week change)
+-- (Update 170, Jay's "script ran too long") a dozen pages and the brain ask for these rows, and each ask read every
+-- holding's stats - all your characters' bags, banks and mail; with stats ten minutes old, every holding's 60 days of
+-- history at once. Kept now until what you hold, the prices or your settings change (a minute at most). Read them,
+-- never change them.
+local rowsMemo = {}
+FT.On("FT_SETTINGS_CHANGED", function() rowsMemo.rows = nil end)
+for _, ev in ipairs({ "FT_OWNED_CHANGED", "FT_AH_BOUGHT", "FT_JOURNAL_CHANGED", "FT_WATCH_CHANGED" }) do
+    FT.On(ev, function() rowsMemo.rows = nil end)
+end
 function P.Rows()
+    local h, m = P.Holdings(), FT.Market and FT.Market.Rows and FT.Market.Rows()
+    local c = rowsMemo
+    if c.rows and c.h == h and c.m == m and GetTime() - c.at < 60 then return c.rows, c.worth, c.weekAgo end
+    local rows, worth, weekAgo = P.RowsNow()
+    c.rows, c.worth, c.weekAgo, c.h, c.m, c.at = rows, worth, weekAgo, h, m, GetTime()
+    return rows, worth, weekAgo
+end
+function P.RowsNow()
     local rows, worth, weekAgo = {}, 0, 0
     for id, item in pairs(P.Holdings()) do
         local stats = FT.An.Stats(id)
