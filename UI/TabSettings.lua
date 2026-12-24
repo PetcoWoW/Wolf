@@ -99,7 +99,7 @@ local SETTINGS = {
     goldFloor = { "money", "Keep at least this much gold", tip = "No buy Wolf suggests ever takes your gold under this: the Buy list, flips, Today's moves. 0: no floor." },
     mandate = { "choice", "Your mandate", options = { { "steady", "risk:steady" }, { "balanced", "Balanced" }, { "aggressive", "Aggressive" } },
         when = function() return FT.Fund ~= nil end,
-        tip = "How much risk Wolf takes for you. Steady: small, safe positions, a quarter of your gold at most in new buys, flagged deals left out. Balanced: half. Aggressive: three quarters, bigger and longer bets. It also sets each position's plan in the Book and how far under your peak Wolf warns you.",
+        tip = "How much risk Wolf takes for you. Steady: small, safe positions, a quarter of your gold at most in new buys, flagged deals left out. Balanced: half. Aggressive: three quarters, bigger and longer bets. It also sets how far under your peak Wolf warns you.",
         after = function() FT.Fire("FT_INVENTORY_CHANGED") end },
     dockAH = { "check", "Beside the auction house",
         tip = "While you're at the auction house, Wolf's window sits next to the game's, smaller to fit, and the one you click comes to the front. Off: where you left it.",

@@ -2586,27 +2586,11 @@ local function Kind(id, pos, price)
 end
 F.KINDS = { event = "Event", raid = "Raid stock", wolf = "Wolf's buy", floor = "Near the floor", craft = "Craft material", other = "Held" }
 
--- the plan for a position: Wolf's own exit on its buys; on yours, from what you paid and the mandate
-local function Plan(id, pos)
-    if FT.Trust and FT.Trust.Exit then
-        local sig, _, reason = FT.Trust.Exit(id)
-        if sig then return reason, sig end
-    end
-    if not (pos and pos.unit and pos.unit > 0 and pos.now) then return nil end
-    local _, m = F.Mandate()
-    local keep = 1 - FT.Cut()
-    local target = pos.unit * (1 + m.take) / keep
-    local floor = pos.unit * (1 + m.cut)
-    if pos.now * keep >= pos.unit * (1 + m.take) then
-        return string.format(FT.L["Take the profit: it's over your %s target"], FT.Money(math.floor(target), "short")), "SELL"
-    end
-    if pos.now <= floor then
-        return string.format(FT.L["Rethink it: under %s, your mandate's line"], FT.Money(math.floor(floor), "short")), "SELL"
-    end
-    return string.format(FT.L["Sell from %s; rethink under %s"], FT.Money(math.floor(target), "short"), FT.Money(math.floor(floor), "short")), nil
-end
+-- (Update 170, Jay: yes - the audit found it) the Book's plan for each position went: "take the profit over your X
+-- target", "rethink under Y" were price targets, against Wolf's rule (no targets, no sell-by dates), and it could say
+-- SELL where Wolf's own call said KEEP. A holding's call is Wolf's one call now (P.HeldCall, the tooltip, Holdings)
 
--- every position: { id, qty, value, kind, kindName, paid (each), pct, plan, planSignal, days (held), share (of your
+-- every position: { id, qty, value, kind, kindName, paid (each), pct, days (held), share (of your
 -- worth), flags = { "a quarter of what you own", ... }, signal, label, reason }, the biggest first; and your worth
 function F.Positions()
     local rows, total = P.Rows()
@@ -2615,14 +2599,13 @@ function F.Positions()
     for _, r in ipairs(rows) do
         local pos = FT.Position(r.id, r.qty)
         local kind = Kind(r.id, pos, r.price)
-        local plan, planSig = Plan(r.id, pos)
         local x = { id = r.id, qty = r.qty, value = r.value, kind = kind, kindName = FT.L[F.KINDS[kind]], paid = pos and pos.unit,
             -- (Update 97, Jay: "it's saying I bought Death Lotus... I farmed all of it") how it was got: auction
             -- buys, loot (its worth when looted) or held before Wolf (its worth the first day seen) - "paid" only for buys
             bought = pos and pos.bought or 0, boughtEach = pos and pos.boughtEach, picked = pos and pos.picked or 0,
             seeded = pos and pos.seeded or nil,
-            pct = pos and pos.pct, plan = plan, planSignal = planSig, days = pos and pos.since and math.floor((time() - pos.since) / DAY) or nil,
-            share = worth > 0 and r.value / worth or 0, signal = planSig or r.signal, label = r.label, reason = r.reason, flags = {} }
+            pct = pos and pos.pct, days = pos and pos.since and math.floor((time() - pos.since) / DAY) or nil,
+            share = worth > 0 and r.value / worth or 0, signal = r.signal, label = r.label, reason = r.reason, flags = {} }
         if x.share >= 0.25 then x.flags[#x.flags + 1] = FT.L["a quarter of what you own"] end
         if pos and pos.demandDays and pos.demandDays > 7 then
             x.flags[#x.flags + 1] = string.format(FT.L["%d days of the server's sales: sell a few a day"], math.floor(pos.demandDays + 0.5))

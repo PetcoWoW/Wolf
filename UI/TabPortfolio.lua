@@ -835,7 +835,6 @@ function T.View() return state.view end
 -- what each view is, in a line under the bar
 local VIEW_LINES = {
     portfolio = "Bags, banks and mailboxes of your characters on this server, at auction house prices",
-    fund = "Everything you hold as a fund sees it: what kind of position, what you paid, the plan to get out",
     journal = "What you bought and sold at the auction house, and what it brought",
     chars = "Every character on this server: gold, what it holds, when it was last seen",
     sell = "Everything you own and the best way to turn each into gold",
@@ -1075,7 +1074,7 @@ function T.HoldingsLine()
         return FT.C("down", string.format(L["%s under your peak of %s: Wolf holds back new buys until it recovers."], FT.Pct(dd):gsub("^%+", ""), FT.Money(math.floor(peak), "short")))
             .. FT.C("dim", "  ·  " .. L["click to go on anyway"])
     elseif g == "warn" then
-        return FT.C("orange", string.format(L["%s under your peak of %s: trim the positions marked Rethink first."], FT.Pct(dd):gsub("^%+", ""), FT.Money(math.floor(peak), "short")))
+        return FT.C("orange", string.format(L["%s under your peak of %s: sell what Wolf calls SELL first."], FT.Pct(dd):gsub("^%+", ""), FT.Money(math.floor(peak), "short")))
     end
     T.salesWeek = nil
     local J = FT.Journal

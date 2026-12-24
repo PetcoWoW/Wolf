@@ -129,19 +129,15 @@ plain["%d worth selling (Portfolio > Sell yours)"] = "%d worth selling (Holdings
 plain["BEST ASSET"] = "WORTH THE MOST"
 plain["What you own is %s under its peak: Wolf holds back new buys until it recovers (Holdings: go on anyway)."] =
     "What you own is %s under its peak: I'm holding back new buys until it recovers (Holdings: go on anyway)."
-plain["%d positions, %s with your gold"] = "%d saved to sell later, %s with your gold"
-plain["%s under your peak of %s: trim the positions marked Rethink first."] = "%s under your peak of %s: sell the ones marked Rethink first."
-plain["Each position's plan comes from what you paid and your mandate; Wolf's own buys get Wolf's exit."] =
-    "Each one's plan comes from what you paid and how careful you set me to be; my own buys get my exit plan."
+plain["%s under your peak of %s: sell what Wolf calls SELL first."] = "%s under your peak of %s: sell what I call SELL first."
 plain["Everything you hold as a fund sees it: what you paid, the plan to get out, your mandate, a guard on your losses and a monthly letter."] =
     "Everything you're holding to sell later: what you paid, when to sell, a guard on your losses and a monthly letter."
-plain["Rethink it: under %s, your mandate's line"] = "Rethink it: under %s, past how careful you set me to be"
 plain["Your mandate"] = "How careful"
 plain["risk:steady"] = "Careful"
 -- ("Balanced" stays: "Normal" is a realm type's word, which Wolf reads to tell the auction houses apart)
 plain["Aggressive"] = "Bold"
-plain["How much risk Wolf takes for you. Steady: small, safe positions, a quarter of your gold at most in new buys, flagged deals left out. Balanced: half. Aggressive: three quarters, bigger and longer bets. It also sets each position's plan in the Book and how far under your peak Wolf warns you."] =
-    "How careful I am with your gold. Careful: small, safe buys, a quarter of your gold at most, risky deals left out. Balanced: half. Bold: three quarters, bigger and longer bets. It also sets when I say to sell what you're holding, and how far under your peak I warn you."
+plain["How much risk Wolf takes for you. Steady: small, safe positions, a quarter of your gold at most in new buys, flagged deals left out. Balanced: half. Aggressive: three quarters, bigger and longer bets. It also sets how far under your peak Wolf warns you."] =
+    "How careful I am with your gold. Careful: small, safe buys, a quarter of your gold at most, risky deals left out. Balanced: half. Bold: three quarters, bigger and longer bets. It also sets how far under your peak I warn you."
 plain["Small, safe positions: items near their floor, small flips, flagged deals left out. A quarter of your gold at most in new buys."] =
     "Small, safe buys: items near their floor, small flips, risky deals left out. A quarter of your gold at most in new buys."
 plain["Bigger positions and longer holds: events, bets on recipes, more room to fall. Three quarters of your gold at most in new buys."] =
