@@ -19,7 +19,9 @@ FT.Tabs = FT.Tabs or {} -- (Update 136) the Reputation tab registers itself from
 -- change the order of it so Today comes first") Today first, Invest right after
 -- (Update 152, Jay: "does Raid/PvP tab matter if it's weaved into Invest anyways") the Raid & PvP tab is gone: its
 -- consumables are Invest's Raiders and the event picks, its raid gear is Craft's Raid gear (archive: tools/archive/update-152)
-local TAB_ORDER = { "today", "make", "market", "craft", "reps", "you", "settings" }
+-- (Update 170, Jay: "anything that we have on here should be dedicated towards making gold") no Reputation tab: its
+-- crates are Invest's Crates, a recipe that needs rep says so in Craft with a Wowhead link
+local TAB_ORDER = { "today", "make", "market", "craft", "you", "settings" }
 FT.TAB_ORDER = TAB_ORDER
 -- (Update 168, Jay's sweep) the names of tabs that are gone are let go: The Desk (it opens Today), Raid & PvP (Update 152),
 -- Closed beta (Wolf Lite's, Update 77); the Raid page is Craft's Raid gear, PvP is Invest's
@@ -53,6 +55,8 @@ FT.GROUPS = {
         -- (Update 80) Waylaid Crates went to Craft > Grow (Update 133, Jay: crates are the rep route to recipes)
         -- (Update 135) Farm: the split view (Invest's page); drops and dungeons, by link, keep the Farm list
         { "spots", "Farm", "signals", "invest:farm", farm = "spots" },
+        -- (Update 170, Jay) Waylaid Crates, from the Reputation tab (which went): Favor is a way to make gold
+        { "crates", "Crates", "signals", "invest:crates" },
         -- (Update 115, Jay: the dungeons "doesn't seem that useful in terms of practicality") off the bar
         { "dungeons", "Dungeons", "signals", "farm", farm = "dungeons", nobar = true },
         -- (Update 85) Mass craft was a section here; (Update 133, Jay) it's Craft's cart now, open over any view
@@ -72,7 +76,7 @@ local GROUP_OF = { signals = "make", portfolio = "you", sessions = "you", sell =
 local groupBars = { make = {}, you = {}, raidpvp = {} }
 local groupLast = { make = "home", you = "portfolio", raidpvp = "raid" }
 -- (Update 135) an Invest page's section key
-FT.INVEST_KEY = { dips = "dips", level = "levelmats", raiders = "raiders", yours = "yours", farm = "spots", home = "home", events = "events" }
+FT.INVEST_KEY = { dips = "dips", level = "levelmats", raiders = "raiders", yours = "yours", farm = "spots", home = "home", events = "events", crates = "crates" }
 -- (Update 72) a section of Make gold by its old name (Flip it, Farm it, Craft it), and by a Flip / Farm mode
 local OLD_MAKE = { make = "dips", farm = "spots", craft = "craft", raid = "radar", pvp = "pvp", drops = "drops", gather = "gather" }
 local FARM_KEY = { spots = "spots", drops = "spots", dungeons = "dungeons", all = "spots" }
@@ -877,12 +881,7 @@ function FT.ShowSub(group, key, reopen)
         if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("recipes") end
         return
     end
-    -- (Update 136) Waylaid Crates: the Reputation tab's second section
-    if group == "make" and key == "crates" then
-        FT.SelectTab("reps")
-        if FT.Tabs.reps and FT.Tabs.reps.SetSection then FT.Tabs.reps.SetSection("crates") end
-        return
-    end
+    -- (Update 136) Waylaid Crates were the Reputation tab's; (Update 170) they're Invest's Crates again, below
     if group == "make" and key == "mass" then
         FT.SelectTab("craft")
         local C = FT.Tabs.craft
@@ -1008,6 +1007,8 @@ function FT.SelectTab(name, ...)
     return r
 end
 function FT.SelectTabNow(name)
+    -- (Update 170) the Reputation tab went: its links open Invest's Crates
+    if name == "reps" then return FT.ShowSub("make", "crates") end
     -- a group's tab: the section shown there last
     if FT.GROUPS[name] then
         local saved = FT.db and FT.db.ui and FT.db.ui.groupLast

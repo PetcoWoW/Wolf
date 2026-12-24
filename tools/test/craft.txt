@@ -36,7 +36,7 @@ not crafting: 9107 300
   9104 x2: 28 vendor~ nil = 56
   liquidity=high signal=WATCH strength=1 reason=Small profit: 34|TInterface\MoneyFrame\UI-CopperIcon:0:0:1:0|t (38%) sell=SELL sellStrength=2 sellReason=sell? 100 risks=
   the same again: true; materials to follow: 
-9105:Elixir B: cost 0 complete false missing 9106 sell 300 raw 300 spike nil revenue 570 via ah vendor 80 lost nil profit nil margin nil roi nil
+9105:Elixir B: cost 0 complete false missing 9106 sell 300 raw 300 spike nil revenue 564 via ah vendor 80 lost 6 profit nil margin nil roi nil
   9106 x3: nil nil nil = nil
   liquidity=low signal=NODATA strength=0 reason=No price for Item 9106 sell=SELL sellStrength=2 sellReason=sell? 300 risks=falling fast
   the same again: true; materials to follow: 9106
@@ -53,7 +53,7 @@ not crafting: 9107 300
   9112 x2: 50 ah nil = 100
   liquidity=low signal=CRAFT strength=3 reason=Profit 8|TInterface\MoneyFrame\UI-SilverIcon:0:0:1:0|t (89%) sell=SELL sellStrength=2 sellReason=sell? 400 risks=
   the same again: true; materials to follow: 9112
-9114:Slow Seller: cost 15 complete true missing nil sell 200 raw 200 spike nil revenue 186 via ah vendor 10 lost 4 profit 171 margin 0.919355 roi 11.4
+9114:Slow Seller: cost 15 complete true missing nil sell 200 raw 200 spike nil revenue 190 via ah vendor 10 lost 0 profit 175 margin 0.921053 roi 11.6667
   9116 x3: 5 vendor~ nil = 15
   liquidity=medium signal=RISKY strength=2 reason=flooded; more sellers sell=SELL sellStrength=2 sellReason=sell? 200 risks=flooded; more sellers
   the same again: true; materials to follow: 

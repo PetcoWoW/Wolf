@@ -251,6 +251,8 @@ function K.Menu(id, anchor, extras)
         items[#items + 1] = { L["Watch it"], function() M.Watch(id) end }
     end
     items[#items + 1] = { L["Watch options..."], function() FT.UI.WatchMenu(id, anchor) end }
+    -- (Update 170, Jay: "we could just give them a Wowhead link") its page on Wowhead, a link to copy
+    if FT.Farm and FT.Farm.Wowhead then items[#items + 1] = { L["Wowhead link"], function() FT.Farm.Wowhead(id) end } end
     if FT.Shop and FT.Shop.Add then
         if FT.Shop.Has and FT.Shop.Has(id) then
             items[#items + 1] = { FT.C("dim", L["On your Buy list"]) }

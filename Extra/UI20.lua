@@ -315,6 +315,28 @@ local function FromEvent(id, held)
         line = text .. "  ·  " .. (q < held and L["sell %s of your %s"]:format(FT.Num(q), FT.Num(held)) or L["sell your %s"]:format(FT.Num(held))) }
 end
 
+-- (Update 170, Jay's Invest mock-up) your buys on Wolf's calls, for Invest's home: each lot still held, what it's
+-- done since (after the cut), and what to do now - SELL NOW (bounced), SELL? (not bouncing), else KEEP. Newest first
+function SA.WolfBuys()
+    local s = Store()
+    local out = {}
+    if not s then return out end
+    for id in pairs(s.buys) do
+        local held = Held(id)
+        local lot = held > 0 and Lot(id)
+        if lot then
+            local r = FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
+            local cur = Live(id) or (r and r.vwap) or FT.Price(id)
+            local a = FromWolfBuy(id, held)
+            out[#out + 1] = { id = id, qty = math.min(held, lot.q), unit = lot.unit, t = lot.t, now = cur,
+                pct = cur and lot.unit > 0 and (cur * (1 - FT.Cut()) / lot.unit - 1) or nil,
+                status = a and (a.kind == "bounced" and "SELL NOW" or "SELL?") or "KEEP", why = a and a.right or nil }
+        end
+    end
+    table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
+    return out
+end
+
 -- (153) Invest's picks, by item (worked out once a check)
 local function PickMap()
     local E, out = FT.EventPicks, {}

@@ -3938,9 +3938,9 @@ step("guide everywhere", function()
     if f then assert(f.badge and f.badge:IsShown() and (f.badge.text:GetText() or "") ~= "", name .. ": the tag drawn") end
   end
   FT.ShowSub("make", "de"); mock.run(1); check("Enchanting", FT.EnchantView.Frame().list, true); tags("Enchanting", FT.EnchantView.Frame().list)
-  FT.ShowSub("make", "crates"); mock.run(1); tags("Crates", FT.Tabs.reps.crates.list)
+  FT.ShowSub("make", "crates"); mock.run(1); tags("Crates", FT.Invest.pages.crates.list.list)
   -- (Update 135) Invest's old list went: its pages have no guide view (Extra\UI21.lua)
-  FT.ShowSub("make", "crates"); mock.run(1); check("Crates", FT.Tabs.reps.crates.list, true)
+  FT.ShowSub("make", "crates"); mock.run(1); check("Crates", FT.Invest.pages.crates.list.list, true)
   -- (Update 135) Spots are Farm's split view (Jay's signed picture: no guide view); the drops list keeps it
   FT.ShowSub("make", "drops"); mock.run(1); check("Drops", FT.Tabs.signals.farmView.list, true)
   FT.ShowSub("make", "dungeons"); mock.run(1); check("Dungeons", FT.Tabs.signals.farmView.list, true)
@@ -4096,7 +4096,7 @@ step("craft: chips and production", function()
   end
   -- (Update 133) Mass craft is Craft's cart: the old view name opens it
   T.SetView("queue")
-  assert(T.cart:IsVisible(), "the cart, open")
+  assert(T.cart:IsVisible(), "the cart, open (" .. tostring(FT.currentTab) .. ", shown " .. tostring(T.cart:IsShown()) .. ", window " .. tostring(WolfOfBootyBayFrame:IsShown()) .. ", parent " .. tostring(T.cart:GetParent() and T.cart:GetParent():IsVisible()) .. ")")
   T.RefreshCart()
   T.ToggleCart(false)
   -- what it's missing is on the auction house tab's Buy list
@@ -4350,113 +4350,51 @@ step("crates", function()
   FT.Tabs.market.ShowItem(2772)
   mock.run(0.3)
   FT.S.itemView = nil
-  -- (Update 136, Jay) crates moved to the Reputation tab: the old way there opens them there
+  -- (Update 170, Jay) the Reputation tab went: crates are Invest's Crates - the camp, the cheapest Favor, every crate
+  FT.Show("make")
   FT.ShowSub("make", "crates")
   mock.run(0.3)
-  assert(FT.currentTab == "reps" and FT.Tabs.reps.crates:IsVisible(), "the crates, in Reputation")
-  FT.Tabs.reps.SetSection("path")
-  assert(not FT.Tabs.reps.crates:IsVisible(), "back to the camp path")
+  local cp = FT.Invest.pages.crates
+  assert(FT.Invest.lane == "crates" and cp:IsVisible() and cp.list:IsVisible(), "the crates, in Invest")
+  assert(cp.camp.stand:GetText() and cp.camp.stand:GetText() ~= "", "where you stand at the camp")
+  assert(cp.card.name:GetText() and cp.card.name:GetText() ~= "", "the cheapest Favor today: " .. tostring(cp.card.name:GetText()))
+  FT.SelectTab("reps")
+  assert(FT.Invest.lane == "crates", "an old link to Reputation opens Crates")
   FT.ShowSub("make", "dips")
 end)
--- (Update 136, Jay's signed R1) the Reputation tab: the camp path as Attune draws a chain, today's writs, the Favor;
--- the Waylaid Crates its second section
+-- (Update 136) the camp's model: standing, writs, unlocks, the camp's recipes. (Update 170, Jay) its page went with the
+-- Reputation tab; the model stays (Invest > Crates reads where you stand)
 step("reputation", function()
-  local R, T = FT.Reps, nil
+  local R = FT.Reps
   assert(#FT.REPS.writs == 150, "150 writs: " .. #FT.REPS.writs)
   local n = 0
   for _ in pairs(FT.REPS.sells.Alliance) do n = n + 1 end
   assert(n > 300, "the camp's recipes: " .. n)
-  -- a new character: Neutral, nothing done
   mock.rep, mock.questsDone, mock.questLog = {}, {}, {}
-  WolfOfBootyBayFrame:Show()
-  FT.SelectTab("reps")
-  T = FT.Tabs.reps
-  T.SetSection("path")
-  mock.run(0.3)
   local total, st = R.Standing()
   assert(total == 0 and st == 0, "Neutral: " .. total .. " " .. st)
-  local B = T.mid.tree.box
-  assert(B[1]:IsShown() and B[1].title:GetText() == "Fill a crate", "the first step: " .. tostring(B[1].title:GetText()))
-  assert(B[1].dot:IsShown(), "a new character is at the first crate")
-  -- Friendly 1,200 into Friendly, the label done, You're Hired! one crate in (the picture's character)
   mock.rep[2586] = 4200
-  mock.questsDone[98247] = true
-  mock.questLog[100360] = { 1, 3 }
-  T.Refresh()
   total, st = R.Standing()
   assert(total == 4200 and st == 1, "Friendly: " .. total .. " " .. st)
-  assert(B[1].tick:IsShown() and B[2].tick:IsShown() and B[3].tick:IsShown(), "started: three green")
-  assert(B[4].dot:IsShown(), "You're Hired! is where you are")
-  assert((B[4].lines[1]:GetText() or ""):find("1 of 3", 1, true), "its crates: " .. tostring(B[4].lines[1]:GetText()))
-  assert((T.left.card.sub:GetText() or ""):find("1,200", 1, true), "the camp's bar: " .. tostring(T.left.card.sub:GetText()))
-  -- the writs: priced, cheapest first; the receipt; the standings' gold
   local writs = R.Writs()
-  local priced, last = 0, 0
-  for _, x in ipairs(writs) do
-    if x.per then priced = priced + 1; assert(x.per >= last, "cheapest first"); last = x.per end
-  end
-  local beat = R.Beat()
-  print(string.format("reputation: %d of 150 writs priced, %d beat a receipt (%s a rep), %d rep a day", priced, #beat,
-    tostring(R.ReceiptPerRep() and FT.Money(math.floor(R.ReceiptPerRep()), "short")), R.RepADay()))
-  local need, gold, days = R.ToStanding(2)
+  local last = 0
+  for _, x in ipairs(writs) do if x.per then assert(x.per >= last, "cheapest first"); last = x.per end end
+  local need = R.ToStanding(2)
   assert(need == 4800, "4,800 to Honored: " .. need)
-  if #beat > 0 then assert(gold and gold > 0 and days >= 1, "Honored's gold") end
-  -- today's writs on the right: five, then every one
-  local shown = 0
-  for _, r in ipairs(T.right.rows) do if r:IsShown() then shown = shown + 1 end end
-  assert(shown == math.min(5, #beat), "five writs: " .. shown)
-  if shown > 0 then
-    mock.click(T.right.shop)
-    assert(#FT.Shop.Items() > 0, "the writs on the Buy list")
-    FT.Shop.Clear()
-  end
-  T.ShowAll(true)
-  assert(T.right.allBox:IsShown() and not T.right.rows[1]:IsShown(), "every writ in its place")
-  T.ShowAll(false)
-  -- the unlocks: Engineering's, the Pack Kodo last
-  T.Refresh()
   local un = R.Unlocks(202)
   assert(un[#un].kodo, "the Pack Kodo last")
-  assert(#un >= 2 and #un <= 4, "three unlocks and the mount: " .. #un)
-  for _, x in ipairs(un) do if x.payback then assert(x.payback > 0, "a payback in crafts") end end
-  -- Blacksmithing: nothing of it trades, so what binds
-  local bs = R.Unlocks(164)
-  assert(#bs == 4, "Blacksmithing's three and the mount")
-  -- (Update 137, Jay's R2) Recipes: every camp recipe of a profession under its standing, the best value first
-  T.SetSection("recipes")
-  mock.run(0.3)
-  assert(T.Section() == "recipes" and T.book.mid:IsVisible(), "Recipes shown")
   local book = R.Book(202)
-  local n, last = 0, -1
-  for _, g in ipairs(book) do
-    assert(g.standing > last, "standings in order"); last = g.standing
-    n = n + #g.items
-  end
-  local _, total = R.KnownCount(202)
-  assert(n == total and n >= 26, "every Engineering camp recipe: " .. n)
-  local shownNodes = 0
-  for _, b in ipairs(T.book.mid.nodes) do if b:IsShown() then shownNodes = shownNodes + 1 end end
-  assert(shownNodes == n, "a node for each: " .. shownNodes)
-  -- the picked one on the right: the best value you don't know, its numbers
-  assert(T.book.right.name:IsShown() and (T.book.right.name:GetText() or "") ~= "", "a recipe picked")
-  -- clicking a node picks it
-  local other = T.book.mid.nodes[2]
-  mock.click(other)
-  assert(T.book.right.name:GetText() == other.x.name, "the click picks it")
-  -- a locked one says what unlocks it (this character: Friendly)
-  for _, b in ipairs(T.book.mid.nodes) do
-    if b:IsShown() and b.x.standing >= 2 then mock.click(b); break end
-  end
-  assert((T.book.right.unlock.title:GetText() or "") == "To unlock it", "a locked recipe: " .. tostring(T.book.right.unlock.title:GetText()))
-  assert(T.book.right.go:IsShown(), "Writs to its standing")
-  mock.click(T.book.right.go)
-  assert(T.Section() == "path", "the writs: the camp path")
-  -- the crates section
-  T.SetSection("crates")
+  local m, lastSt = 0, -1
+  for _, g in ipairs(book) do assert(g.standing > lastSt, "standings in order"); lastSt = g.standing; m = m + #g.items end
+  local _, known = R.KnownCount(202)
+  assert(m == known and m >= 26, "every Engineering camp recipe: " .. m)
+  -- Invest > Crates: the camp's bar from the model
+  FT.ShowSub("make", "crates")
   mock.run(0.3)
-  assert(T.crates:IsVisible() and not T.mid:IsVisible(), "the crates in the camp path's place")
-  T.SetSection("path")
+  local line = FT.Invest.pages.crates.camp.line:GetText() or ""
+  assert(line:find("1,200", 1, true), "the camp's bar on Crates: " .. line)
   mock.rep, mock.questsDone, mock.questLog = {}, {}, {}
+  FT.ShowSub("make", "dips")
 end)
 -- (Update 78) Wolf's window beside the auction house while you're there, back in place after
 -- (Update 80) Raid crafts: every recipe that takes Malleable Essence, their materials, the brain, the page, the Buy list
@@ -7586,81 +7524,27 @@ step("homes click through", function()
     local home = FT.Invest.pages.home
     assert(home:IsShown(), "the home shows")
     assert(not FT.Tabs.signals.viewSeg:IsShown(), "no section bar on the home")
-    local picks = FT.EventPicks.Picks()
-    assert(#picks > 0, "picks on a December day")
-    assert(home.picks.list.items[1] and home.card.tag:IsShown(), "the first pick's card")
-    -- (Update 160) the rows' charts clear their price and "sell in...", the card's chart one smooth curve
+    -- (Update 170, Jay's signed Invest mock-up) the best buy right now, or why there's none; the rest under it
+    assert(home.hero:IsShown() and (home.hero.empty:IsShown() or home.hero.name:IsShown()), "the best buy, or why there's none")
+    if home.hero.x then
+      local m = FT.InvestHome.BuyMath(home.hero.x)
+      assert(m and m.n >= 1 and m.expected > 0, "how many, and the gold it should bring")
+      local shopWas = FT.db.shop
+      home.hero.buy:GetScript("OnClick")(home.hero.buy)
+      assert(FT.Shop.Has(home.hero.x.id), "Buy: on the auction house's Buy list")
+      FT.db.shop = shopWas
+    end
+    assert(home.buys:IsShown(), "your buys on Wolf's calls")
     mock.layout.Settle(WolfOfBootyBayFrame)
     local paint = os.getenv("WOLF_PAINT")
     if paint and paint ~= "" then
-      local shown = WolfOfBootyBayFrame:IsShown()
       WolfOfBootyBayFrame:Show()
-      if FT.Invest.pages.home.Refresh then FT.Invest.pages.home:Refresh() end
       mock.layout.Settle(WolfOfBootyBayFrame)
-      if not shown then C_Timer.After(0, function() end) end
-      local fh = io.open(paint .. "/invest_home_picks.paint", "w")
+      local fh = io.open(paint .. "/invest_home.paint", "w")
       if fh then fh:write(table.concat(mock.layout.Paint(WolfOfBootyBayFrame), "\n")); fh:close() end
     end
-    -- a filter chip
-    for _, chip in ipairs(home.picks.chips) do if chip.key == "SELL" then chip:GetScript("OnClick")(chip) end end
-    for _, p in ipairs(home.picks.list.items) do assert(p.divider or p.tag == "SELL", "Sell shows sells only") end
-    for _, chip in ipairs(home.picks.chips) do if chip.key == "all" then chip:GetScript("OnClick")(chip) end end
-    -- an event card filters, again shows all
-    local card = home.cards[1]
-    card:GetScript("OnClick")(card)
-    for _, p in ipairs(home.picks.list.items) do assert(p.divider or p.card == card.key, "the card's event only") end
-    card:GetScript("OnClick")(card)
-    local n = 0
-    for _, p in ipairs(home.picks.list.items) do if not p.divider then n = n + 1 end end
-    assert(n == #picks, "all again")
-    -- (153, K1) the lanes: a line over each, the rows under it in that lane
-    local lane
-    for _, p in ipairs(home.picks.list.items) do if p.divider then lane = true else assert(lane, "a lane's line before its rows") end end
-    -- (157: shown when it fits - the smallest window has room for the call and why only; the check below)
-    assert(home.card.watching:GetText() ~= "", "Wolf watches it")
-    -- (Update 157, Jay's screenshot: the track record ran under the buttons) at every window size and on every pick -
-    -- the longest words Wolf writes (a 3-digit rise, a long event name) - nothing runs under the buttons
-    do
-      local card, keepSize = home.card, FT.S.windowSize
-      local longest = { id = picks[1].id, tag = "BUY", ev = picks[1].ev, now = picks[1].now, usual = picks[1].usual, perDay = picks[1].perDay,
-        held = 0, x = { id = picks[1].id, role = "item" }, lift = 102, lane = "hold", sellText = FT.L["sell in 1-3 weeks"], card = picks[1].card }
-      for _, size in ipairs({ "min", "std", "max" }) do
-        FT.SetWindowSize(size)
-        for _, p in ipairs({ longest, picks[1], picks[#picks] }) do
-          card:Show1(p)
-          mock.layout.Settle(card)
-          local top = card.buy:IsShown() and card.buy:GetTop() or card.watch:GetTop()
-          for _, t in ipairs({ card.call, card.why, card.watching, card.rec }) do
-            if t:IsShown() and t:GetText() ~= "" then
-              assert(t:GetBottom() >= top + 2, ("%s window: the card's text runs under its buttons (%s)"):format(size, t:GetText():sub(1, 40)))
-            end
-          end
-          assert(card.call:IsShown() and card.why:IsShown(), size .. " window: the call and why always show")
-        end
-      end
-      FT.SetWindowSize(keepSize)
-      card:Show1(picks[1])
-    end
-    -- pick a BUY: + buy list and watch
-    local buy
-    for _, p in ipairs(picks) do if p.tag == "BUY" then buy = p break end end
-    if buy then
-      local shopWas = FT.db.shop
-      home.picks.list.opts.onClick(buy)
-      assert(home.card.buy:IsShown(), "a buy has Add to buy list")
-      home.card.buy:GetScript("OnClick")(home.card.buy)
-      assert(FT.Shop.Has(buy.id), "on the buy list")
-      home.card.watch:GetScript("OnClick")(home.card.watch)
-      assert(FT.Market.IsWatched(buy.id), "watched")
-      home.card.watch:GetScript("OnClick")(home.card.watch)
-      FT.db.shop = shopWas -- (the later steps' buy list as it was)
-    end
-    -- the raid night card goes to Raiders
-    for _, c in ipairs(home.cards) do if c.kind == "raid" then c:GetScript("OnClick")(c) end end
-    assert(FT.Invest.lane == "raiders", "raid night opens Raiders")
     -- the tiles
-    FT.ShowSub("make", "home")
-    local want = { "events", "dips", "level", "raiders", "yours", "farm" }
+    local want = { "events", "dips", "level", "raiders", "farm", "crates" }
     for i, t in ipairs(home.tiles.tiles) do
       if t:IsShown() then
         FT.ShowSub("make", "home")
@@ -7669,36 +7553,60 @@ step("homes click through", function()
       end
     end
     assert(FT.Tabs.signals.viewSeg:IsShown(), "the bar is back off the home")
-    -- Craft: home, its chips, its tiles
+    -- the Events page: the picks, their filters and card (the picks list was the I1 home's)
+    FT.ShowSub("make", "events")
+    local ev = FT.Invest.pages.events
+    local picks = FT.EventPicks.Picks()
+    assert(#picks > 0, "picks on a December day (" .. tostring(date("%Y-%m-%d", time())) .. ")")
+    assert(ev.picks.list.items[1] and ev.card.tag:IsShown(), "the first pick's card")
+    for _, chip in ipairs(ev.picks.chips) do if chip.key == "SELL" then chip:GetScript("OnClick")(chip) end end
+    for _, p in ipairs(ev.picks.list.items) do assert(p.divider or p.tag == "SELL", "Sell shows sells only") end
+    for _, chip in ipairs(ev.picks.chips) do if chip.key == "all" then chip:GetScript("OnClick")(chip) end end
+    local card = ev.cards[1]
+    card:GetScript("OnClick")(card)
+    for _, p in ipairs(ev.picks.list.items) do assert(p.divider or p.card == card.key, "the card's event only") end
+    card:GetScript("OnClick")(card)
+    local n = 0
+    for _, p in ipairs(ev.picks.list.items) do if not p.divider then n = n + 1 end end
+    assert(n == #picks, "all again")
+    local lane
+    for _, p in ipairs(ev.picks.list.items) do if p.divider then lane = true else assert(lane, "a lane's line before its rows") end end
+    -- (Update 157) at every window size, nothing on the card runs under its buttons
+    do
+      local c, keepSize = ev.card, FT.S.windowSize
+      local longest = { id = picks[1].id, tag = "BUY", ev = picks[1].ev, now = picks[1].now, usual = picks[1].usual, perDay = picks[1].perDay,
+        held = 0, x = { id = picks[1].id, role = "item" }, lift = 102, lane = "hold", sellText = FT.L["sell in 1-3 weeks"], card = picks[1].card }
+      for _, size in ipairs({ "min", "std", "max" }) do
+        FT.SetWindowSize(size)
+        for _, p in ipairs({ longest, picks[1], picks[#picks] }) do
+          c:Show1(p)
+          mock.layout.Settle(c)
+          local top = c.buy:IsShown() and c.buy:GetTop() or c.watch:GetTop()
+          for _, t in ipairs({ c.call, c.why, c.watching, c.rec }) do
+            if t:IsShown() and t:GetText() ~= "" then
+              assert(t:GetBottom() >= top + 2, ("%s window: the card's text runs under its buttons (%s)"):format(size, t:GetText():sub(1, 40)))
+            end
+          end
+          assert(c.call:IsShown() and c.why:IsShown(), size .. " window: the call and why always show")
+        end
+      end
+      FT.SetWindowSize(keepSize)
+      c:Show1(picks[1])
+    end
+    for _, c in ipairs(ev.cards) do if c.kind == "raid" then c:GetScript("OnClick")(c) end end
+    assert(FT.Invest.lane == "raiders", "raid night opens Raiders")
+    -- Craft (Update 170, Jay's mock-up): no home - it opens on Make, the best for you on top; the cart; a search
     FT.SelectTab("craft")
     FT.Tabs.craft.Home()
-    assert(FT.Tabs.craft.View() == "home", "Craft's home")
+    assert(FT.Tabs.craft.View() == "recipes", "Craft opens on Make")
     FT.Tabs.craft.SetView("queue")
     assert(FT.Tabs.craft.View() == "recipes", "the cart opens over Make")
     FT.Tabs.craft.ToggleCart(false)
-    FT.Tabs.craft.Home()
     FT.Tabs.craft.HeaderFilter("bolt")
-    assert(FT.Tabs.craft.View() == "recipes", "a search from the home goes to Make")
+    assert(FT.Tabs.craft.View() == "recipes", "a search goes to Make")
     FT.Tabs.craft.HeaderFilter("")
-    -- Reputation: home, a tile, the Factions page
-    FT.SelectTab("reps")
-    FT.Tabs.reps.Home()
-    assert(FT.Tabs.reps.Section() == "home", "Reputation's home")
+    -- the factions' model (Reputation's page went in Update 170): rows, and the Horde's own
     assert(FT.Factions and #FT.Factions.Rows() >= 1, "faction rows")
-    if os.getenv("WOLF_DEBUG") then
-      for _, r in ipairs(FT.Factions.Rows()) do print("FAC", r.x.name, "best", FT.Name(r.best.makes) or r.best.makes, r.best.standing, math.floor(r.best.profit), math.floor(r.best.perDay), "cost", r.cost and math.floor(r.cost) or "farmed") end
-      for _, h in ipairs(FT.Factions.Heroes()) do print("HERO", h.why, h.row.x.name, tostring(h.row.best.cooldown)) end
-      for _, g in ipairs(FT.Factions.Grinders(6)) do print("GRIND", FT.Name(g.id) or g.id, g.was, g.now, string.format("%.2f", g.rise)) end
-      for i, c in ipairs(FT.CraftHome.Rows(false)) do if i <= 8 then print("CRAFT", c.prof, FT.Name(c.id) or c.id, math.floor(c.profit), math.floor(c.perDay)) end end
-      for _, t in ipairs(FT.CraftHome.Train()) do print("TRAIN", t.prof, math.floor(t.cost)) end
-    end
-    FT.RepsHome.OpenFaction("Timbermaw Hold")
-    assert(FT.Tabs.reps.Section() == "factions", "a faction tile opens Factions")
-    FT.RepsHome.OpenFaction("Merchant's Favor")
-    assert(FT.Tabs.reps.Section() == "recipes", "the camps' tile opens the camp's recipes")
-    FT.RepsHome.OpenFaction(nil)
-    assert(FT.Tabs.reps.Section() == "factions", "All factions")
-    -- Horde: Kirin Tor leaves, the Earthen Ring comes
     local side = UnitFactionGroup
     UnitFactionGroup = function() return "Horde", "Horde" end
     mock.now = mock.now + 601 -- (the rows are kept ten minutes)
@@ -7782,8 +7690,9 @@ step("layout", function()
     { "portfolio: sell", "portfolio", function() FT.Tabs.portfolio.SetView("sell") end },
     { "portfolio: chars", "portfolio", function() FT.Tabs.portfolio.SetView("chars") end },
     { "sessions", "sessions" },
-    -- (Update 151) Craft's home: the tab opens on it
+    -- (Update 170, Jay's mock-up) Craft opens on Make, the best for you on top (its home went)
     { "craft: home", "craft", function() FT.Tabs.craft.Home() end },
+    { "craft: train", "craft", function() FT.Tabs.craft.SetView("grow") end },
     -- (Update 152) Craft's Raid gear: the old Raid & PvP tab's Gear
     { "craft: raid gear", "radar", function() FT.SelectTab("craft"); FT.Tabs.craft.SetView("gear") end },
     { "craft", "craft", function() if FT.Tabs.craft and FT.Tabs.craft.SetView then FT.Tabs.craft.SetView("recipes") end end },
@@ -7825,23 +7734,12 @@ step("layout", function()
       FT.Tabs.craft.SetView("queue")
     end },
     { "craft after the cart", "craft", function() FT.Queue.Clear(); FT.Tabs.craft.SetView("recipes") end },
-    -- (Update 136) the Reputation tab: a character Friendly into the camp, then the crates
-    -- (Update 151) Reputation's home and the Factions page
-    { "reputation: home", "reps", function() FT.Tabs.reps.Home() end },
-    { "reputation: factions", "reps", function() FT.Tabs.reps.SetSection("factions") end },
-    { "reputation: recipes", "reps", function()
-      mock.rep = { [2586] = 4200 }; mock.questsDone = { [98247] = true }
-      FT.Tabs.reps.SetSection("recipes")
+    -- (Update 170, Jay) the Reputation tab went: its crates are Invest's Crates
+    { "invest: crates", "signals", function()
+      mock.rep = { [2586] = 4200 }
+      FT.ShowSub("make", "crates")
     end },
-    { "reputation: camp path", "reps", function()
-      mock.rep = { [2586] = 4200 }; mock.questsDone = { [98247] = true }; mock.questLog = { [100360] = { 1, 3 } }
-      FT.Tabs.reps.SetSection("path")
-    end },
-    { "reputation: every writ", "reps", function() FT.Tabs.reps.ShowAll(true) end },
-    { "reputation: crates", "reps", function()
-      FT.Tabs.reps.ShowAll(false); FT.Tabs.reps.SetSection("crates")
-      mock.rep, mock.questsDone, mock.questLog = {}, {}, {}
-    end },
+    { "invest: crates, neutral", "signals", function() mock.rep = {}; FT.ShowSub("make", "crates") end },
     { "make: raids", "radar", function() FT.ShowSub("make", "raid") end },
     { "make: pvp", "pvp", function() FT.ShowSub("make", "pvp") end },
     -- (Update 70) spots for one character with no gathering profession: the "N more need..." line
@@ -11711,13 +11609,15 @@ step("v0.51", function()
   -- (Update 118) Invest (levelmats) first; Enchanting and Dungeons off the bar, reachable by link
   -- (Update 135, Jay's signed pictures) Invest: Dips, Levelers, Raiders, Yours, then Farm; Enchanting and Dungeons by link
   -- (Update 151, Jay's I1 on the event engine) Home first, then Events
-  assert(table.concat(keys, ",") == "home,events,dips,levelmats,raiders,yours,de,spots,dungeons", "Invest's sections: " .. table.concat(keys, ","))
+  -- (Update 170) Crates after Farm (the Reputation tab went)
+  assert(table.concat(keys, ",") == "home,events,dips,levelmats,raiders,yours,de,spots,crates,dungeons", "Invest's sections: " .. table.concat(keys, ","))
   -- (Update 75) Raid & PvP is one tab; Holdings last
   -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft
   -- (Update 151, Jay: "I want the Invest tab to be Wolf's premier tab") Invest first, as on the signed pictures
   -- (Update 152, Jay) Today first, Invest right after
   -- (Update 152, Jay) the Raid & PvP tab is gone
-  assert(table.concat(FT.TAB_ORDER, ",") == "today,make,market,craft,reps,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
+  -- (Update 170, Jay) the Reputation tab went
+  assert(table.concat(FT.TAB_ORDER, ",") == "today,make,market,craft,you,settings", "the top tabs: " .. table.concat(FT.TAB_ORDER, ","))
   -- (Update 152) the old links: Raids is Invest's Raiders, PvP the event picks; Raid gear is Craft's
   FT.ShowSub("make", "raid"); assert(FT.currentTab == "signals" and FT.Invest.lane == "raiders", "the old Raids opens Raiders")
   FT.ShowSub("make", "pvp"); assert(FT.currentTab == "signals" and FT.Invest.lane == "events", "the old PvP opens Events")
@@ -12325,10 +12225,17 @@ step("level up route", function()
   end
   print("train: " .. #mats .. " materials in route order; " .. tostring(T.growBurn.vendor:GetText()))
   -- Cheapest route / The guide's route
-  local chip
-  for _, c2 in ipairs(T.growChips and T.growChips() or {}) do if c2.key == "guide" then chip = c2 end end
-  assert(chip and chip.label:GetText() == FT.L["The guide's route"], "The guide's route chip")
-  chip:GetScript("OnClick")(chip)
+  -- (Update 170, Jay's Train mock-up) the route is one dropdown: Route: cheapest today ▾
+  assert((T.showBtn.label:GetText() or ""):find(FT.L["Cheapest today"]:lower(), 1, true), "Route: cheapest today: " .. tostring(T.showBtn.label:GetText()))
+  local keepMenu, menuItems = FT.ShowMenu, nil
+  FT.ShowMenu = function(_, items) menuItems = items end
+  T.ShowMenu(T.showBtn)
+  FT.ShowMenu = keepMenu
+  local guide
+  for _, it in ipairs(menuItems or {}) do if type(it[1]) == "string" and it[1]:find(FT.L["The guide's route"], 1, true) then guide = it end end
+  assert(guide and guide[2], "The guide's route in the Route menu")
+  guide[2]()
+  assert(T.trainCard and T.trainCard:IsShown(), "Train's next-step card")
   assert(T.routePlan and T.routePlan.prof == "Tailoring", "the guide's path")
   -- (Update 134) Grow is the route only; (Update 136, Jay) its Waylaid Crates went to the Reputation tab
   assert(T.growLeft.crates == nil and T.cratesBtn == nil, "no Waylaid Crates on Train")
@@ -12715,16 +12622,19 @@ step("craft 133", function()
   assert(T.cart:IsVisible(), "the old view name too")
   T.ToggleCart(false)
   -- Make gold keeps Invest and Farm; Mass craft and Crates moved
-  for _, e in ipairs(FT.GROUPS.make) do assert(e[1] ~= "mass" and e[1] ~= "crates", "off Make gold: " .. e[1]) end
+  -- (Update 170, Jay) Crates came back to Invest when the Reputation tab went
+  for _, e in ipairs(FT.GROUPS.make) do assert(e[1] ~= "mass", "off Make gold: " .. e[1]) end
   -- Make | Grow
   local opts = {}
   for _, b in ipairs(T.viewSeg and T.viewSeg.buttons or {}) do if b.value then opts[#opts + 1] = b.value end end
   -- (Update 151) Home first: the tab opens on it
   -- (Update 152) and Raid gear (the old Raid & PvP tab's Gear)
-  if #opts > 0 then assert(table.concat(opts, ",") == "home,make,grow,gear", "Craft's views: " .. table.concat(opts, ",")) end
+  -- (Update 170, Jay's mock-up) Make and Train only: the best for you is Make's top card, Raid gear opens from Raiders
+  if #opts > 0 then assert(table.concat(opts, ",") == "make,grow", "Craft's views: " .. table.concat(opts, ",")) end
   -- (Update 135, Jay: "Grow should be Train")
   for _, b in ipairs(T.viewSeg and T.viewSeg.buttons or {}) do if b.value == "grow" then assert(b.label:GetText() == FT.L["Train"], "Grow is Train") end end
-  -- the chips: every crafting profession, yours with your skill
+  -- the chips (Update 170, Jay: "it knows what their professions are and the character they're looking at"): this
+  -- character's professions with their skill; the rest under "other professions ▾", an alt's skill by its name
   local c = FT.db.chars[FT.charKey]
   local saved = c.profs
   c.profs = { Engineering = 265, Tailoring = 300 }
@@ -12734,38 +12644,58 @@ step("craft 133", function()
     if ch:IsShown() and ch.key == "Engineering" then eng = ch end
     if ch:IsShown() and ch.key == "Alchemy" then alc = ch end
   end
-  assert(eng and alc, "a chip a crafting profession")
-  assert((eng.label:GetText() or ""):find("265", 1, true) and eng.has, "yours: its skill on it: " .. tostring(eng.label:GetText()) .. " " .. tostring(FT.Me.MyProfs() and FT.Me.MyProfs().Engineering))
-  assert(not alc.has, "one you don't have: no skill")
-  -- (Update 134) the alt's skill reads as the alt's: "Engineering  Aggrend 120", not as yours
+  assert(eng and not alc, "a chip for each of yours, not the others")
+  assert((eng.label:GetText() or ""):find("265", 1, true) and eng.has, "yours: its skill on it: " .. tostring(eng.label:GetText()))
   local alt = { name = "Aggrend", side = c.side, profs = { Blacksmithing = 120 } }
   FT.db.chars["test-alt-134"] = alt
   T.Refresh()
-  local bs
-  for _, ch in ipairs(T.ProfChips()) do if ch:IsShown() and ch.key == "Blacksmithing" then bs = ch end end
-  assert(bs and (bs.label:GetText() or ""):find("Aggrend 120", 1, true), "an alt's skill, by its name: " .. tostring(bs and bs.label:GetText()))
+  local keepMenu, menu = FT.ShowMenu, nil
+  FT.ShowMenu = function(_, items) menu = items end
+  assert(T.otherBtn and T.otherBtn:IsShown(), "other professions ▾")
+  T.otherBtn:GetScript("OnClick")(T.otherBtn)
+  FT.ShowMenu = keepMenu
+  local hasAlc, bsLine
+  for _, it in ipairs(menu or {}) do
+    local t = (it[1] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    if t:find("^Alchemy") then hasAlc = it end
+    if t:find("^Blacksmithing") then bsLine = t end
+  end
+  assert(hasAlc and hasAlc[2], "Alchemy under other professions")
+  assert(bsLine and bsLine:find("Aggrend 120", 1, true), "an alt's skill, by its name: " .. tostring(bsLine))
+  hasAlc[2]()
+  local picked
+  for _, ch in ipairs(T.ProfChips()) do if ch:IsShown() and ch.key == "Alchemy" then picked = ch end end
+  assert(picked and picked:IsShown(), "the one picked from the menu gets a chip")
   FT.db.chars["test-alt-134"] = nil
   -- (Update 134) no Poisons: a rogue's skill, not a profession
   for _, ch in ipairs(T.ProfChips()) do assert(not (ch:IsShown() and ch.key == "Poisons"), "no Poisons chip") end
-  -- Make on Engineering: every recipe, by profit a craft; sells a day and listed now beside it
-  T.SetProf("Engineering"); T.Refresh(); mock.run(0.3)
-  -- (a recipe opened from elsewhere earlier turned Pays off to show it: on again)
-  for _, ch in ipairs(T.growChips()) do if (ch.key == "pays" or ch.key == "sells") and not ch.on then ch:GetScript("OnClick")(ch) end end
+  -- Make on Engineering (Update 170, Jay's signed mock-up): by gold a day - a craft's profit times what sells a day,
+  -- the market's two numbers, no guess at how many you'd sell
+  T.SetProf("Engineering"); T.SetShow("best"); T.Refresh(); mock.run(0.3)
+  -- the top card: the best across this character's professions, what you can make now first
+  T.FillHero()
+  local best = T.BestForYou()
+  assert(T.hero:IsShown(), "Make's top card")
+  if best[1] then
+    assert(T.hero.big.x == best[1] and (T.hero.big.name:GetText() or "") ~= "", "the best for you on it")
+    for i = 2, #best do assert(best[i - 1].score >= best[i].score, "the best first") end
+    local mine = {}
+    for _, p0 in ipairs(T.Mine()) do mine[p0] = true end
+    for _, x in ipairs(best) do assert(mine[x.r.prof], "only your professions: " .. tostring(x.r.prof)) end
+  else
+    assert(T.hero.empty:IsShown(), "nothing to make: says so")
+  end
   local rows, total = T.MakeRows()
   assert(total > 50, "Engineering's recipes: " .. total)
   for i = 2, #rows do
-    assert((rows[i - 1].profit or -math.huge) >= (rows[i].profit or -math.huge), "by profit a craft")
-    assert(rows[i].daily == nil, "no gold a day")
+    assert((rows[i - 1].day or -math.huge) >= (rows[i].day or -math.huge), "by gold a day")
+    if rows[i].day then assert(math.abs(rows[i].day - rows[i].profit * rows[i].perDay) < 1, "gold a day: profit x sells a day") end
   end
   for _, x in ipairs(rows) do assert(x.profit and x.profit > 0, "Makes a profit: only what pays") end
   -- (Update 135, Jay's signed Make picture) Sells on the auction house and Makes a profit, both on: everything shown
   -- sells (1+ a day) and makes a profit; both off: every recipe. ("New in Forever" went; the NEW tag stays on rows.)
-  local chips = T.growChips()
-  local pays, sells
-  for _, ch in ipairs(chips) do if ch.key == "pays" then pays = ch end if ch.key == "sells" then sells = ch end end
-  assert(pays and sells, "the two filters")
-  for _, ch in ipairs(chips) do assert(ch.key ~= "newOnly", "no New in Forever filter") end
-  if not sells.on then sells:GetScript("OnClick")(sells) end
+  -- (Update 170) one Show dropdown in place of the chips
+  assert((T.showBtn.label:GetText() or ""):find(FT.L["Sells and makes a profit"]:lower(), 1, true), "Show: sells and makes a profit")
   local shown, _, counts = T.MakeRows()
   for _, x in ipairs(shown) do assert(x.where == "sells" and x.profit and x.profit > 0, "shown: sells and pays") end
   assert(counts and counts.loss and counts.never and counts.hardly, "what's left out, counted")
@@ -12773,7 +12703,7 @@ step("craft 133", function()
   T.allLink:GetScript("OnClick")(T.allLink, "LeftButton")
   local all = T.MakeRows()
   assert(#all == total, "show: every recipe of it: " .. #all .. " of " .. total)
-  pays:GetScript("OnClick")(pays); sells:GetScript("OnClick")(sells)
+  T.SetShow("best")
   -- the picked card: + Mass craft for a recipe you know (a third of a day's sales), how many against what sells
   T.SetProf("Engineering"); T.Refresh(); mock.run(0.3)
   local list = T.makeList
@@ -12786,9 +12716,10 @@ step("craft 133", function()
   if not knownX and list.items[1] then knownX = list.items[1]; knownX.known = true end
   if unknownX == knownX then unknownX = list.items[2] end
   FT.Queue.Clear()
-  -- nothing picked: the best for you
+  -- (Update 170, Jay's mock-up) nothing picked: the card shows the top card's recipe (this profession's) or the list's top row
   T.ClearPick()
-  assert(T.pick.title:GetText() == FT.L["BEST FOR YOU NOW"], "nothing picked: the best for you")
+  assert(T.pick.x == nil or T.pick.x == list.items[1] or (T.hero.big.x and T.pick.x.r.key == T.hero.big.x.r.key), "nothing picked: the best row")
+  assert(T.pick.x == nil or T.pick.title:GetText() == FT.L["PICKED"], "its card")
   if knownX then
     T.Select(knownX.r.key)
     local d = T.pick

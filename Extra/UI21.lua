@@ -727,8 +727,17 @@ local DAY_NAMES = { "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays",
 local function BuildRaiders(p)
     local f = CreateFrame("Frame", nil, p)
     f:SetAllPoints()
-    local left = Box(f, L["RAID CONSUMABLES"], L["the flasks, elixirs and potions raiders buy, with Wolf's call"])
+    local left = Box(f, L["RAID CONSUMABLES"], "")
     f.left = left
+    -- (Update 170, Jay's Craft mock-up: Craft's bar is Make and Train) the raid gear page opens from here: crafted
+    -- pre-raid gear is raid prep too
+    left.gear = UI.Button(left, L["Raid gear ›"], 10, 20, "ghost", function()
+        FT.SelectTab("radar")
+        if FT.Tabs.radar and FT.Tabs.radar.SetSection then FT.Tabs.radar.SetSection("gear") end
+    end)
+    left.gear:FitText(20)
+    left.gear:SetPoint("TOPRIGHT", -PAD, -8)
+    left.gear:SetTip(L["Raid gear"], L["The crafted pre-raid gear worth making, and what it takes."])
     local opts = {}
     for _, k in ipairs(RAID_KINDS) do opts[#opts + 1] = { k[1], L[k[2]] } end
     left.kind = UI.Segmented(left, opts, function(v) I.raidKind = v; I.FillRaiders() end, 22)
@@ -1649,6 +1658,113 @@ function I.FillFarm()
 end
 
 ---------------------------------------------------------------------------
+-- (Update 170, Jay's signed Crates mock-up) Crates: moved here from the Reputation tab (which went) - where you stand
+-- at the camp, the cheapest Favor today with a button for what you're missing, then every crate, cheapest Favor first
+-- (FT.CratesView, Extra\Logic8.lua)
+---------------------------------------------------------------------------
+local function BuildCrates(p)
+    local f = CreateFrame("Frame", nil, p)
+    f:SetAllPoints()
+    local camp = UI.Panel(f, "bg1", "line")
+    camp:SetPoint("TOPLEFT", 0, 0)
+    camp:SetPoint("TOPRIGHT", 0, 0)
+    camp:SetHeight(54)
+    camp.lab = UI.Text(camp, 10, "dim")
+    camp.lab:SetPoint("TOPLEFT", PAD, -10)
+    camp.lab:SetText(L["The camp"])
+    camp.stand = UI.Text(camp, 15, "text")
+    camp.stand:SetPoint("TOPLEFT", camp.lab, "BOTTOMLEFT", 0, -4)
+    camp.track = UI.RoundTex(camp, "ARTWORK", "bg2", 1)
+    camp.track:SetHeight(10)
+    camp.track:SetPoint("LEFT", camp, "LEFT", 130, 6)
+    camp.track:SetPoint("RIGHT", camp, "RIGHT", -PAD, 6)
+    camp.fill = UI.RoundTex(camp, "OVERLAY", "accent", 0.9)
+    camp.fill:SetHeight(10)
+    camp.fill:SetPoint("LEFT", camp.track.base or camp.track, "LEFT")
+    camp.line = UI.Text(camp, 10, "dim")
+    camp.line:SetPoint("TOPLEFT", camp.track.base or camp.track, "BOTTOMLEFT", 0, -6)
+    camp.line:SetPoint("RIGHT", camp, "RIGHT", -PAD, 0)
+    f.camp = camp
+    local card = CreateFrame("Frame", nil, f)
+    card:SetPoint("TOPLEFT", 0, -66)
+    card:SetPoint("TOPRIGHT", 0, -66)
+    card:SetHeight(76)
+    card.bg = UI.RoundTex(card, "BACKGROUND", "bg2", 1)
+    card.bg:SetAllPoints()
+    UI.Border(card, "accent", 0.9)
+    card.lab = UI.Text(card, 10, "accent")
+    card.lab:SetPoint("TOPLEFT", PAD, -12)
+    card.lab:SetText(L["CHEAPEST FAVOR TODAY"])
+    card.name = UI.Text(card, 17, "text")
+    card.name:SetPoint("TOPLEFT", card.lab, "BOTTOMLEFT", 0, -4)
+    card.line = UI.Text(card, 11, "muted")
+    card.line:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -4)
+    card.buy = UI.Button(card, L["+ Buy list"], 10, 26, "primary", function(self)
+        local x = self.x
+        if x and FT.Shop and FT.Shop.Add and FT.Shop.Add(x.id, x.qty, x.unit and math.floor(x.unit * 1.05) or nil, true) then
+            self:SetLabel(L["On the Buy list"])
+            self:FitText(26)
+        end
+    end)
+    card.buy:SetPoint("RIGHT", -PAD, 0)
+    card.per = UI.Text(card, 20, "up", "RIGHT")
+    card.per:SetPoint("RIGHT", card.buy, "LEFT", -18, -6)
+    card.perLab = UI.Text(card, 10, "dim", "RIGHT")
+    card.perLab:SetPoint("BOTTOMRIGHT", card.per, "TOPRIGHT", 0, 3)
+    card.perLab:SetText(L["a Favor costs"])
+    for _, t in ipairs({ card.name, card.line }) do
+        t:SetPoint("RIGHT", card, "RIGHT", -260, 0)
+        if t.SetWordWrap then t:SetWordWrap(false) end
+    end
+    f.card = card
+    local holder = CreateFrame("Frame", nil, f)
+    holder:SetPoint("TOPLEFT", -8, -(66 + 76 + 2))
+    holder:SetPoint("BOTTOMRIGHT", 8, 0)
+    f.list = FT.CratesView and FT.CratesView.Build(holder)
+    return f
+end
+
+function I.FillCrates()
+    local f = pages.crates
+    if not f then return end
+    local R = FT.Reps
+    local total, st = 0, 0
+    if R and R.Standing then total, st = R.Standing() end
+    local AT, NAMES = R and R.AT or { [0] = 0, 3000, 9000, 21000, 42000 }, R and R.STAND or {}
+    local lo, hi = AT[st] or 0, AT[math.min(4, st + 1)] or 42000
+    f.camp.stand:SetText(L[NAMES[st] or "Neutral"])
+    local w = f.camp.track:GetWidth() or 0
+    local share = st >= 4 and 1 or math.max(0, math.min(1, (total - lo) / math.max(1, hi - lo)))
+    f.camp.fill:SetShown(w > 0 and share > 0)
+    if w > 0 then f.camp.fill:SetWidth(math.max(1, w * share)) end
+    f.camp.line:SetText(st >= 4 and L["Exalted: the Pack Kodo is yours to buy with Favor"]
+        or string.format(L["%s / %s to %s  ·  Exalted: the Pack Kodo"], FT.Num(total - lo), FT.Num(hi - lo), L[NAMES[st + 1] or "Exalted"]))
+    -- the cheapest Favor: the crate whose cheapest fill makes a Favor cost least
+    local best
+    for _, r in ipairs(FT.Crates and FT.Crates.Rows() or {}) do
+        if r.perFavor and r.cheapest and (not best or r.perFavor < best.perFavor) then best = r end
+    end
+    local card = f.card
+    for _, t in ipairs({ card.name, card.line, card.per, card.perLab, card.buy }) do t:SetShown(best ~= nil) end
+    if best then
+        local c = best.cheapest
+        UI.FitBits(card.name, L[best.name] .. FT.C("dim", "  ·  ") .. FT.Num(c.qty) .. " " .. (FT.Name(c.id) or FT.ItemText(c.id, 30)))
+        local miss = math.max(0, c.qty - (best.held or 0))
+        UI.FitBits(card.line, string.format(L["%s at your house today for %d Favor"], FT.Money(math.floor(c.cost), "short"), best.favor)
+            .. ((best.held or 0) > 0 and ("  ·  " .. string.format(L["you hold %s"], FT.Num(best.held))) or ""))
+        card.per:SetText(FT.Money(math.floor(best.perFavor), "short"))
+        card.buy.x = miss > 0 and { id = c.id, qty = miss, unit = c.unit } or nil
+        card.buy:SetShown(miss > 0)
+        card.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(c.id) and L["On the Buy list"] or string.format(L["Add %s to the Buy list"], FT.Num(miss)))
+        card.buy:FitText(26)
+    else
+        card.name:Show()
+        card.name:SetText(FT.C("dim", L["No crate fills with prices yet: they come with the next price update."]))
+    end
+    if FT.CratesView then FT.CratesView.Show(true) end
+end
+
+---------------------------------------------------------------------------
 -- The view: one of the five, the hint beside the section bar
 ---------------------------------------------------------------------------
 local HINT = {
@@ -1658,6 +1774,7 @@ local HINT = {
     yours = "What you hold and watch, with the market's call on each.",
     farm = "Where to farm, and what an hour there is worth at today's prices.",
     events = "Every event pick: buy before the event, sell into it.",
+    crates = "Fill a Waylaid Crate and hand it in at the camp: Favor buys recipes, receipts and a mount.",
 }
 local FILL = {
     dips = function() FillDips(pages.dips) end,
@@ -1668,6 +1785,7 @@ local FILL = {
     -- (Update 151) the home and the Events page: UI\TabEvents.lua
     home = function() if FT.InvestHome then FT.InvestHome.Fill(pages.home) end end,
     events = function() if FT.InvestHome then FT.InvestHome.Fill(pages.events) end end,
+    crates = function() I.FillCrates() end,
 }
 
 function I.Build(p)
@@ -1684,6 +1802,7 @@ function I.Build(p)
     pages.raiders = BuildRaiders(body)
     pages.yours = BuildYours(body)
     pages.farm = BuildFarm(body)
+    pages.crates = BuildCrates(body)
     if FT.InvestHome then
         pages.home = FT.InvestHome.Build(body)
         pages.events = FT.InvestHome.Build(body, true)

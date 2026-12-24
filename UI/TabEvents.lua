@@ -226,19 +226,306 @@ local function BuildPicks(f, state)
 end
 
 -- a home (full = nil) or the Events page (full = true)
+---------------------------------------------------------------------------
+-- (Update 170, Jay's signed Invest mock-up: "if they click invest, they need to be able to see ... let me buy into
+-- this right now, Wolf says this is good") the home: WOLF'S BEST BUY RIGHT NOW (the call, now against its usual, why,
+-- how calls like it have done, how many your gold and mandate buy, the gold it should bring, Buy and Watch); ALSO
+-- WORTH A LOOK (another dip, an event pick to buy, a sell on something you hold); YOUR BUYS ON WOLF'S CALLS (what each
+-- did and what to do now); MORE WAYS TO MAKE GOLD (the sections, Crates among them). The picks list is the Events
+-- page's. (The I1 home: tools/archive/update-170/UI/TabEvents.lua)
+---------------------------------------------------------------------------
+local HERO_H, CARD_H, BUY_ROWS = 150, 70, 3
+local DIP_RATE = 0.71 -- (the Dec 11 study: clean dips got 10%+ back within 3 days) when the house has no record yet
+
+-- one buy's numbers: how many your gold buys (Wolf's share of it, by your mandate; a day's sales at most), the gold
+-- it should bring after the cut if it acts like calls of its kind did
+function H.BuyMath(x)
+    local gold = GetMoney and GetMoney() or 0
+    local share = FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5
+    local budget = gold * share
+    local now, usual = x.now, x.usual
+    if not (now and now > 0 and usual) then return nil end
+    local n = math.floor(budget / now)
+    n = math.min(n, math.max(1, math.floor((x.perDay or 1) + 0.5)))
+    n = math.max(1, n)
+    local rate = x.c and x.c.record and x.c.record.rate or DIP_RATE
+    local each = usual * (1 - FT.Cut()) - now
+    return { n = n, spend = n * now, budget = budget, rate = rate, expected = each > 0 and n * each * rate or 0 }
+end
+
+local function Card3(parent)
+    local c = CreateFrame("Button", nil, parent)
+    c.bg = UI.RoundTex(c, "BACKGROUND", "bg1", 1)
+    c.bg:SetAllPoints()
+    UI.Border(c, "line", 0.9)
+    c.hl = UI.RoundTex(c, "HIGHLIGHT", "accent", 0.06)
+    c.hl:SetAllPoints()
+    c.tag = UI.Text(c, 10, "up")
+    c.tag:SetPoint("TOPLEFT", 12, -10)
+    c.kind = UI.Text(c, 10, "dim")
+    c.kind:SetPoint("LEFT", c.tag, "RIGHT", 8, 0)
+    c.gold = UI.Text(c, 12, "up", "RIGHT")
+    c.gold:SetPoint("TOPRIGHT", -12, -9)
+    c.name = UI.Text(c, 15, "text")
+    c.name:SetPoint("TOPLEFT", c.tag, "BOTTOMLEFT", 0, -6)
+    c.line = UI.Text(c, 11, "dim")
+    c.line:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -5)
+    for _, t in ipairs({ c.name, c.line, c.kind }) do
+        t:SetPoint("RIGHT", c, "RIGHT", -12, 0)
+        if t.SetWordWrap then t:SetWordWrap(false) end
+    end
+    c:SetScript("OnClick", function(self) if self.id and FT.ItemCard then FT.ItemCard.Show(self.id) end end)
+    c:SetScript("OnEnter", function(self) if self.id then UI.TipItem(self, self.id) end end)
+    c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return c
+end
+
+function H.BuildHome(parent)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetAllPoints()
+    f.home = true
+    f.head = K.Title(f, L["Invest"], L["Wolf's best buy right now, from today's prices and its track record"])
+    f.head:SetPoint("TOPLEFT", 0, 0)
+    f.head:SetPoint("TOPRIGHT", 0, 0)
+    -- the best buy
+    local hero = CreateFrame("Frame", nil, f)
+    hero:SetPoint("TOPLEFT", 0, -52)
+    hero:SetPoint("TOPRIGHT", 0, -52)
+    hero:SetHeight(HERO_H)
+    hero.bg = UI.RoundTex(hero, "BACKGROUND", "bg2", 1)
+    hero.bg:SetAllPoints()
+    UI.Border(hero, "accent", 0.9)
+    hero.icon = UI.Icon(hero, 60)
+    hero.icon:SetPoint("TOPLEFT", 18, -18)
+    hero.tag = K.Tag(hero, 84, 20)
+    hero.tag:SetPoint("TOPLEFT", hero.icon, "TOPRIGHT", 18, 0)
+    hero.kind = UI.Text(hero, 11, "dim")
+    hero.kind:SetPoint("LEFT", hero.tag, "RIGHT", 10, 0)
+    hero.name = UI.Text(hero, 22, "text")
+    hero.name:SetPoint("TOPLEFT", hero.tag, "BOTTOMLEFT", 0, -8)
+    hero.figs = UI.Text(hero, 13, "text")
+    hero.figs:SetPoint("TOPLEFT", hero.name, "BOTTOMLEFT", 0, -8)
+    hero.why = UI.Text(hero, 11, "muted")
+    hero.why:SetPoint("TOPLEFT", hero.figs, "BOTTOMLEFT", 0, -8)
+    UI.WordWrap(hero.why, true)
+    if hero.why.SetMaxLines then hero.why:SetMaxLines(2) end
+    hero.rec = UI.Text(hero, 11, "dim")
+    hero.rec:SetPoint("TOPLEFT", hero.why, "BOTTOMLEFT", 0, -6)
+    for _, t in ipairs({ hero.name, hero.figs, hero.why, hero.rec, hero.kind }) do t:SetPoint("RIGHT", hero, "RIGHT", -300, 0) end
+    for _, t in ipairs({ hero.name, hero.figs, hero.rec, hero.kind }) do if t.SetWordWrap then t:SetWordWrap(false) end end
+    hero.side = UI.Text(hero, 11, "dim", "RIGHT")
+    hero.side:SetPoint("TOPRIGHT", -18, -18)
+    hero.exp = UI.Text(hero, 18, "up", "RIGHT")
+    hero.exp:SetPoint("TOPRIGHT", hero.side, "BOTTOMRIGHT", 0, -6)
+    hero.expSub = UI.Text(hero, 10, "dim", "RIGHT")
+    hero.expSub:SetPoint("TOPRIGHT", hero.exp, "BOTTOMRIGHT", 0, -4)
+    hero.buy = UI.Button(hero, L["Buy"], 250, 30, "primary", function(self)
+        local x = hero.x
+        if not (x and FT.Shop and FT.Shop.Add) then return end
+        if FT.Shop.Add(x.id, hero.n or 1, x.now and math.floor(x.now * 1.05) or nil, true) then
+            self:SetLabel(L["On the Buy list"])
+            if FT.ahOpen and FT.SnipePanel and FT.SnipePanel.SetView then FT.SnipePanel.SetView("buy") end
+        end
+    end)
+    hero.buy:SetPoint("BOTTOMRIGHT", -18, 46)
+    hero.buy:SetTip(L["Buy"], L["Goes on the auction house tab's Buy list, first, with how many and the most to pay: one click there buys it."])
+    hero.watch = UI.Button(hero, L["Watch it instead"], 250, 24, "default", function(self)
+        local x = hero.x
+        if x and FT.Market and FT.Market.Watch then FT.Market.Watch(x.id); self:SetLabel(L["Watching"]) end
+    end)
+    hero.watch:SetPoint("BOTTOMRIGHT", -18, 14)
+    hero.empty = UI.Text(hero, 13, "dim")
+    hero.empty:SetPoint("LEFT", 18, 0)
+    hero.empty:SetPoint("RIGHT", -18, 0)
+    UI.WordWrap(hero.empty, true)
+    f.hero = hero
+    -- also worth a look
+    f.alsoLab = K.Label(f, L["Also worth a look"])
+    f.alsoLab:SetPoint("TOPLEFT", 2, -(52 + HERO_H + 14))
+    f.also = CreateFrame("Frame", nil, f)
+    f.also:SetPoint("TOPLEFT", 0, -(52 + HERO_H + 30))
+    f.also:SetPoint("TOPRIGHT", 0, -(52 + HERO_H + 30))
+    f.also:SetHeight(CARD_H)
+    f.cards3 = {}
+    for i = 1, 3 do f.cards3[i] = Card3(f.also) end
+    UI.OnSize(f.also, function() K.Spread(f.also, f.cards3, 12, 0, CARD_H) end)
+    -- your buys on Wolf's calls
+    local top = 52 + HERO_H + 30 + CARD_H + 14
+    f.buysLab = K.Label(f, L["Your buys on Wolf's calls"])
+    f.buysLab:SetPoint("TOPLEFT", 2, -top)
+    f.buys = UI.Panel(f, "bg1", "line")
+    f.buys:SetPoint("TOPLEFT", 0, -(top + 16))
+    f.buys:SetPoint("TOPRIGHT", 0, -(top + 16))
+    f.buys:SetHeight(BUY_ROWS * 26 + 10)
+    f.buys.rows = {}
+    for i = 1, BUY_ROWS do
+        local r = CreateFrame("Button", nil, f.buys)
+        r:SetHeight(26)
+        r:SetPoint("TOPLEFT", 14, -5 - (i - 1) * 26)
+        r:SetPoint("TOPRIGHT", -14, -5 - (i - 1) * 26)
+        r.name = UI.Text(r, 12, "text")
+        r.name:SetPoint("LEFT", 0, 0)
+        r.status = UI.Text(r, 10, "accent", "RIGHT")
+        r.status:SetPoint("RIGHT", 0, 0)
+        r.status:SetWidth(90)
+        r.pct = UI.Text(r, 12, "up", "RIGHT")
+        r.pct:SetPoint("RIGHT", r.status, "LEFT", -12, 0)
+        r.name:SetPoint("RIGHT", r.pct, "LEFT", -12, 0)
+        if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+        r:SetScript("OnClick", function(self) if self.id and FT.SellIt then FT.SellIt(self.id) end end)
+        r:SetScript("OnEnter", function(self) if self.id then UI.TipItem(self, self.id) end end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        f.buys.rows[i] = r
+    end
+    f.buys.empty = UI.Text(f.buys, 11, "dim")
+    f.buys.empty:SetPoint("LEFT", 14, 0)
+    f.buys.empty:SetPoint("RIGHT", -14, 0)
+    UI.WordWrap(f.buys.empty, true)
+    f.buys.empty:SetText(L["Buys you make on Wolf's BUY calls show here, with what each did since and what to do now."])
+    -- the sections
+    f.tiles = K.Tiles(f)
+    f.tiles.label:SetText(L["More ways to make gold"]:upper())
+    f.tiles:SetPoint("BOTTOMLEFT", 0, 0)
+    f.tiles:SetPoint("BOTTOMRIGHT", 0, 0)
+    return f
+end
+
+local function DipWhy(x)
+    local c = x.c
+    return (c and c.plain) or string.format(L["%d%% under its usual"], math.floor((1 - x.now / x.usual) * 100 + 0.5))
+end
+
+function H.FillHome(f)
+    local hero = f.hero
+    local gold = GetMoney and GetMoney() or 0
+    local share = FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5
+    f.head.right:SetText(L["your gold"] .. " " .. FT.C("text", FT.Money(gold, "gold")) .. "      " .. L["Wolf would put in"] .. " "
+        .. FT.C("text", FT.Money(math.floor(gold * share / 10000) * 10000, "gold")))
+    -- the dips Wolf backs: the strongest call first, then the most gold expected
+    local acc = FT.Invest and FT.Invest.Scan and FT.Invest.Scan(function() if f:IsVisible() then H.FillHome(f) end end)
+    local buys = {}
+    for _, x in ipairs(acc and acc.buys or {}) do
+        local m = H.BuyMath(x)
+        if m and m.expected > 0 then x.m = m; buys[#buys + 1] = x end
+    end
+    table.sort(buys, function(a, b)
+        local sa, sb = a.c and a.c.strong or false, b.c and b.c.strong or false
+        if sa ~= sb then return sa end
+        return a.m.expected > b.m.expected
+    end)
+    local x = buys[1]
+    hero.x = x
+    for _, w in ipairs({ hero.icon, hero.tag, hero.kind, hero.name, hero.figs, hero.why, hero.rec, hero.side, hero.exp, hero.expSub, hero.buy, hero.watch }) do w:SetShown(x ~= nil) end
+    hero.empty:SetShown(x == nil)
+    if not x then
+        hero.empty:SetText(acc and L["No buy Wolf backs right now: nothing fell on its own while selling well. Dips, Events and Farm below have the rest; Wolf's alert bar tells you when one comes up."]
+            or L["Reading the market..."])
+    else
+        local m, c = x.m, x.c
+        hero.n = m.n
+        hero.icon:SetItem(x.id)
+        hero.tag:Set(c and c.strong and L["STRONG BUY"] or L["BUY"], "up")
+        hero.kind:SetText(L["a clean dip"])
+        UI.FitBits(hero.name, FT.Name(x.id) or FT.ItemText(x.id, 40))
+        local dot = "      "
+        hero.figs:SetText(FT.C("dim", L["now"] .. " ") .. Money(x.now) .. dot .. FT.C("dim", L["its usual"] .. " ") .. Money(x.usual)
+            .. dot .. FT.C("dim", L["under usual"] .. " ") .. FT.C("up", math.floor((1 - x.now / x.usual) * 100 + 0.5) .. "%")
+            .. dot .. FT.C("dim", L["sells a day"] .. " ") .. FT.Num(math.floor((x.perDay or 0) + 0.5)))
+        hero.why:SetText(L["Why:"] .. " " .. DipWhy(x))
+        local E = FT.Engine
+        hero.rec:SetText(c and c.record and E and E.RecordText and E.RecordText(c.record) or L["No track record on your server yet: Wolf grades every call 3 days later."])
+        hero.side:SetText(string.format(L["Buy %s (%s of your gold)"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short")))
+        hero.exp:SetText(string.format(L["expected +%s"], FT.Money(math.floor(m.expected), "gold")))
+        hero.expSub:SetText(L["after the cut, if it acts like past calls"])
+        hero.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(x.id) and L["On the Buy list"] or string.format(L["Buy %s at the auction house"], FT.Num(m.n)))
+        hero.watch:SetLabel(FT.Market and FT.Market.IsWatched and FT.Market.IsWatched(x.id) and L["Watching"] or L["Watch it instead"])
+    end
+    -- also worth a look: another dip, an event pick to buy, a sell on what you hold
+    local cards = {}
+    local y = buys[2]
+    if y then
+        cards[#cards + 1] = { id = y.id, tag = L["BUY"], color = "up", kind = L["another clean dip"], line = DipWhy(y),
+            gold = "+" .. FT.Money(math.floor(y.m.expected), "gold") }
+    end
+    local EP = FT.EventPicks
+    if EP and EP.Picks then
+        local ok, picks = pcall(EP.Picks)
+        for _, p in ipairs(ok and picks or {}) do
+            if p.tag == "BUY" then
+                local short = EP.Text and select(1, EP.Text(p)) or ""
+                cards[#cards + 1] = { id = p.id, tag = L["BUY BEFORE"], color = "accent", kind = EP.EventName and EP.EventName(p.ev) or "", line = short }
+                break
+            end
+        end
+    end
+    local SA = FT.SellAlerts
+    for _, a in pairs(SA and SA.Calls and SA.Calls() or {}) do
+        if not a.buy and a.kind ~= "undercut" and #cards < 3 then
+            cards[#cards + 1] = { id = a.id, tag = a.tag, color = "accent", kind = string.format(L["you hold %s"], FT.Num(a.held or 0)),
+                line = a.line or "", gold = a.gold and ("+" .. FT.Money(math.floor(a.gold), "gold")) or a.right }
+            break
+        end
+    end
+    for i, c3 in ipairs(f.cards3) do
+        local d = cards[i]
+        c3:SetShown(d ~= nil)
+        if d then
+            c3.id = d.id
+            c3.tag:SetText(d.tag)
+            UI.SetTextColor(c3.tag, d.color)
+            c3.kind:SetText(d.kind or "")
+            UI.FitBits(c3.name, FT.Name(d.id) or FT.ItemText(d.id, 30))
+            UI.FitBits(c3.line, d.line or "")
+            c3.gold:SetText(d.gold or "")
+        end
+    end
+    f.alsoLab:SetShown(#cards > 0)
+    K.Spread(f.also, f.cards3, 12, 0, CARD_H)
+    -- your buys on Wolf's calls
+    local mine = SA and SA.WolfBuys and SA.WolfBuys() or {}
+    for i, r in ipairs(f.buys.rows) do
+        local b = mine[i]
+        r.id = b and b.id or nil
+        r:SetShown(b ~= nil)
+        if b then
+            UI.FitBits(r.name, (FT.Name(b.id) or FT.ItemText(b.id, 30)) .. FT.C("dim", " ×" .. FT.Num(b.qty) .. "  ·  "
+                .. string.format(L["bought %s"], date("%a", b.t))))
+            r.pct:SetText(b.pct and (FT.C(b.pct >= 0 and "up" or "down", FT.Pct(b.pct)) .. (b.why and FT.C("dim", " · " .. b.why) or "")) or "")
+            r.status:SetText(b.status == "SELL NOW" and FT.C("accent", L["SELL NOW"]) or b.status == "SELL?" and FT.C("orange", L["SELL?"]) or FT.C("dim", L["KEEP"]))
+        end
+    end
+    f.buys.empty:SetShown(#mine == 0)
+    -- the sections
+    local scan = acc
+    local evs, npicks = 0, 0
+    if EP and EP.Picks then
+        local ok, allPicks, evCards = pcall(EP.Picks)
+        if ok then
+            npicks = #(allPicks or {})
+            for _, c0 in ipairs(evCards or {}) do if c0.ev then evs = evs + 1 end end
+        end
+    end
+    local best = FT.Crates and FT.Crates.Rows and FT.Crates.Rows() or {}
+    local cheapest
+    for _, r0 in ipairs(best) do if r0.perFavor and (not cheapest or r0.perFavor < cheapest) then cheapest = r0.perFavor end end
+    f.tiles:Set({
+        { "Events", string.format(npicks == 1 and L["%d coming up · %d pick"] or L["%d coming up · %d picks"], evs, npicks), function() Go("events") end },
+        { "Dips", scan and string.format(L["%d clean dips today"], #(scan.buys or {})) or L["clean dips Wolf backs"], function() Go("dips") end },
+        { "Levelers", L["what leveling burns"], function() Go("levelmats") end },
+        { "Raiders", L["sell before raid night"], function() Go("raiders") end },
+        { "Farm", L["where to farm now"], function() Go("spots") end },
+        { "Crates", cheapest and string.format(L["best crate: %s a Favor"], FT.Money(math.floor(cheapest), "short")) or L["Waylaid Crates, cheapest Favor first"], function() Go("crates") end },
+    })
+end
+
 function H.Build(parent, full)
+    if not full then return H.BuildHome(parent) end
     local f = CreateFrame("Frame", nil, parent)
     f:SetAllPoints()
     f.full = full
     local state = { filter = "all" }
     f.state = state
-    local top = 0
-    if not full then
-        f.head = K.Title(f, L["Wolf's picks"], L["Built around what's coming: buy before an event, sell into it. Wolf gives a window, not a date, and tells you when it's time."])
-        f.head:SetPoint("TOPLEFT", 0, 0)
-        f.head:SetPoint("TOPRIGHT", 0, 0)
-        top = 52
-    end
+    local top = 0 -- (Update 170: the Events page alone builds this way; the home is H.BuildHome)
     f.comingLab = K.Label(f, L["Coming up"])
     f.comingLab:SetPoint("TOPLEFT", 2, -top)
     f.coming = CreateFrame("Frame", nil, f)
@@ -258,7 +545,7 @@ function H.Build(parent, full)
     local mainTop = top + 16 + 66 + 12
     f.main = CreateFrame("Frame", nil, f)
     f.main:SetPoint("TOPLEFT", 0, -mainTop)
-    f.main:SetPoint("BOTTOMRIGHT", 0, full and 0 or 86)
+    f.main:SetPoint("BOTTOMRIGHT", 0, 0)
     f.picks = BuildPicks(f, state)
     f.card = BuildCard(f)
     f.picks:SetParent(f.main)
@@ -273,27 +560,16 @@ function H.Build(parent, full)
         f.picks:SetPoint("TOPLEFT", 0, 0)
         f.picks:SetPoint("BOTTOMRIGHT", -(cw + 12), 0)
     end)
-    if not full then
-        f.tiles = K.Tiles(f)
-        f.tiles:SetPoint("BOTTOMLEFT", 0, 0)
-        f.tiles:SetPoint("BOTTOMRIGHT", 0, 0)
-    end
     return f
 end
 
 
 function H.Fill(f)
+    if f and f.home then return H.FillHome(f) end
     local E = FT.EventPicks
     if not (f and E) then return end
     local state = f.state
     local picks, cards = E.Picks()
-    -- the title's figures: your gold, and what you hold is worth
-    if f.head then
-        local _, worth = FT.Invest and FT.Invest.Holdings and FT.Invest.Holdings()
-        local gold = GetMoney and GetMoney() or 0
-        f.head.right:SetText(L["Your gold"] .. " " .. FT.C("text", FT.Money(gold, "gold"))
-            .. "      " .. L["In what you hold"] .. " " .. FT.C("text", Gold(worth)))
-    end
     -- the cards
     for i, card in ipairs(f.cards) do
         local c = cards[i]
@@ -340,21 +616,4 @@ function H.Fill(f)
     end
     f.card:Show1(picked)
     f.picks.list:Refresh()
-    -- the tiles
-    if f.tiles then
-        local scan = FT.Invest and FT.Invest.Scan and FT.Invest.Scan()
-        local held, worth = 0, 0
-        local hrows, hw = FT.Invest and FT.Invest.Holdings and FT.Invest.Holdings()
-        held, worth = #(hrows or {}), hw or 0
-        local evs = 0
-        for _, c in ipairs(cards) do if c.ev then evs = evs + 1 end end
-        f.tiles:Set({
-            { "Events", string.format(#picks == 1 and L["%d coming up · %d pick"] or L["%d coming up · %d picks"], evs, #picks), function() Go("events") end },
-            { "Dips", scan and string.format(L["%d clean dips today"], #(scan.buys or {})) or L["clean dips Wolf backs"], function() Go("dips") end },
-            { "Levelers", L["what leveling burns, steady sellers"], function() Go("levelmats") end },
-            { "Raiders", L["raid consumables · sell before raid night"], function() Go("raiders") end },
-            { "Yours", held > 0 and string.format(L["%d items · %s"], held, Gold(worth)) or L["what you hold, with Wolf's call"], function() Go("yours") end },
-            { "Farm", L["farms worth the time"], function() Go("spots") end },
-        })
-    end
 end

@@ -167,57 +167,7 @@ function F.Rows()
     return out
 end
 
--- the three cards: the biggest craft, the one that sells the most, the cheapest to unlock - three different factions
-function F.Heroes(rows)
-    rows = rows or F.Rows()
-    local picked, out = {}, {}
-    local function Pick(better, why)
-        local b
-        for _, r in ipairs(rows) do if not picked[r] and (not b or better(r, b)) then b = r end end
-        if b then picked[b] = true; out[#out + 1] = { row = b, why = why } end
-    end
-    Pick(function(a, b) return a.best.profit > b.best.profit end, "biggest")
-    -- (a cooldown craft sells by the thousand but makes one a day: not "the one that sells the most")
-    local function Busy(r) return r.best.cooldown and 0 or r.best.perDay end
-    Pick(function(a, b) return Busy(a) > Busy(b) end, "busiest")
-    Pick(function(a, b) return (a.cost or math.huge) < (b.cost or math.huge) end, "cheapest")
-    return out
-end
 
--- turn-ins grinders buy, up since the price file's first week: { id, now, was, rise, perDay, who }, rising first
-function F.Grinders(n)
-    local cand = {}
-    for _, x in ipairs(FT.FACTIONS) do
-        for _, b in ipairs(x.buy or {}) do cand[#cand + 1] = { id = b[1], who = string.format(L["%s turn-ins"], L[x.short or x.name] or x.short or x.name) } end
-    end
-    for _, c in ipairs(FT.Crates and FT.Crates.DATA or {}) do
-        cand[#cand + 1] = { id = c[1], who = L["Merchant's Favor grinders"] }
-    end
-    local today = FT.Day(time())
-    local out = {}
-    for _, c in ipairs(cand) do
-        local now = FT.Price(c.id)
-        local per = PerDay(c.id)
-        local d = FT.Feed and FT.Feed.Daily and FT.Feed.Daily(c.id, today - 40)
-        if now and per >= 50 and d then
-            local days = {}
-            for k in pairs(d) do days[#days + 1] = k end
-            table.sort(days)
-            local first = {}
-            for i = 1, math.min(7, #days) do first[#first + 1] = d[days[i]].low end
-            table.sort(first)
-            local was = #first >= 3 and first[math.floor((#first + 1) / 2)] or nil
-            if was and was > 0 and #days >= 10 then
-                c.now, c.was, c.rise, c.perDay = now, was, now / was - 1, per
-                out[#out + 1] = c
-            end
-        end
-    end
-    table.sort(out, function(a, b) return a.rise > b.rise end)
-    local top = {}
-    for i = 1, math.min(n or 4, #out) do if out[i].rise > 0.05 then top[#top + 1] = out[i] end end
-    return top
-end
 
 -- your standing with the factions you've met: { name, standing, share of the way to the next, next words }
 function F.Yours(n)
