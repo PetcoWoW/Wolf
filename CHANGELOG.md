@@ -41,7 +41,7 @@
   pages; it's kept until what you hold or the prices change.
 - **The chat box error** ("Secret values are only allowed during untainted execution"): Wolf never opens the chat box
   itself any more.
-- **Craft opens 6 times faster** with lots of items and history; every page draws once per click (some drew twice or
+- **Craft opens much faster** with lots of items and history; every page draws once per click (some drew twice or
   three times).
 
 **The update audit** (every update since the first, checked against 170)
