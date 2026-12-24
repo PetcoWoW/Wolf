@@ -145,6 +145,14 @@ function FT.Secret(v)
     local isSecret = issecretvalue
     return isSecret ~= nil and isSecret(v) and true or false
 end
+-- (Update 170, the audit: Update 148/162's lesson in one place) inside an instance, and its kind - the client can answer
+-- with secrets (a test on one is an error): then "inside", kind "secret"
+function FT.Instance()
+    if not IsInInstance then return false, nil end
+    local inside, kind = IsInInstance()
+    if FT.Secret(inside) or FT.Secret(kind) then return true, "secret" end
+    return inside and true or false, kind
+end
 local taintSteps -- (Update 160) the last events Wolf handled, while the taint log is on (FT.Taint)
 function FT.Fire(event, ...)
     local list = handlers[event]

@@ -549,6 +549,8 @@ end
 function SA.MarkOf(button) return marks[button] end
 function SA.MarkBags()
     local want = FT.S and FT.S.bagMarks == true
+    -- (off, with no mark ever put on: nothing to walk - bags change all the time)
+    if not want and next(marks) == nil then return end
     if want and InCombatLockdown and InCombatLockdown() then return end
     local calls = want and SA.Calls() or {}
     BagButtons(function(b, bag, slot)

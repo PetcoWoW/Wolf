@@ -1282,7 +1282,7 @@ function Ses.Start(auto)
         Ses.Stop("your own session")
     end
     local inside, ikind = false, nil
-    if IsInInstance then inside, ikind = IsInInstance() end
+    inside, ikind = FT.Instance()
     FT.db.session = { start = time(), since = time(), secs = 0, items = {}, money = 0, zone = Zone(), auto = auto or nil,
         lastAt = time(), loots = 0, instance = inside and ikind or nil,
         runZone = inside and (ikind == "party" or ikind == "raid") and Zone() or nil } -- (Update 160: its runs)
@@ -1377,7 +1377,7 @@ local AUTO_MIN_SECS, AUTO_MIN_LOOTS = 300, 3
 local function NoteEnd(s, why, kept)
     FT.db.sessionEnds = type(FT.db.sessionEnds) == "table" and FT.db.sessionEnds or {}
     local inside, kind = false, nil
-    if IsInInstance then inside, kind = IsInInstance() end
+    inside, kind = FT.Instance()
     if not why then why = "? " .. tostring((debugstack and debugstack(3, 1, 0)) or ""):gsub("%s+$", ""):sub(1, 120) end
     table.insert(FT.db.sessionEnds, 1, { t = time(), why = why, zone = Zone(), from = s.zone, auto = s.auto and true or nil,
         group = (IsInGroup and IsInGroup()) and true or nil, inst = inside and tostring(kind) or nil, kept = kept or nil,
@@ -1551,7 +1551,7 @@ local HEARTH = { [8690] = true, [556] = true } -- Hearthstone, Astral Recall
 local function OutInTheWorld()
     if IsResting and IsResting() then return false end
     if IsInInstance then
-        local inside, kind = IsInInstance()
+        local inside, kind = FT.Instance()
         if inside and (kind == "pvp" or kind == "arena") then return false end
     end
     return true
@@ -1634,6 +1634,13 @@ FT.On("LOADING_SCREEN_ENABLED", function() Ses.NoteHop() end)
 function Ses.RealInstance()
     if not IsInInstance then return false, nil end
     local inside, kind = IsInInstance()
+    -- (Update 170, the audit: Update 148's lesson) the client can answer with secrets in a dungeon - a test on one is an
+    -- error; then the zone's instance type, else not inside
+    if FT.Secret and (FT.Secret(inside) or FT.Secret(kind)) then
+        local _, it = GetInstanceInfo and GetInstanceInfo()
+        if FT.Secret and FT.Secret(it) then return false, nil end
+        inside, kind = it ~= nil and it ~= "none", it
+    end
     if inside and (kind == "party" or kind == "raid" or kind == "pvp" or kind == "arena") then return true, kind end
     return false, nil
 end

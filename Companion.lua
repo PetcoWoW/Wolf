@@ -87,7 +87,7 @@ actions.news = function() if FT.News then FT.News.Show() end end
 local function Quiet()
     if InCombatLockdown and InCombatLockdown() then return true end
     if IsInInstance then
-        local inside = IsInInstance()
+        local inside = FT.Instance()
         if inside then return true end
     end
     return false

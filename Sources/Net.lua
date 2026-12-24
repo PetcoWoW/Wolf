@@ -189,7 +189,7 @@ N.Channels = Channels
 local function Held()
     if InCombatLockdown and InCombatLockdown() then return true end
     local inInst, kind = false, nil
-    if IsInInstance then inInst, kind = IsInInstance() end
+    inInst, kind = FT.Instance()
     return inInst and kind ~= "none" and kind ~= nil
 end
 
