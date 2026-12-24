@@ -1101,6 +1101,8 @@ function T.Refresh()
 end
 
 T.OnShow = T.Refresh
+-- (Update 170) SetView draws the page (Sessions is its own page)
+function T.RefreshesOnView(view) return view ~= "sessions" end
 
 -- loot, mail, a buy, a listing, gold: Holdings follows while it's open (once things settle: crafting holds it off)
 local function Follow()

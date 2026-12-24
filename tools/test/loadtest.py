@@ -13410,6 +13410,100 @@ step("ticker tape", function()
   FT.MainRefs.tape:Hide()
 end)
 
+-- (Update 170, the update audit: Jay's in-game errors were almost all "cheap here, dear in his game" - the test's
+-- character holds nothing and has no history of its own scans) a heavy player: a bank alt with 600 items, 45 days of
+-- your own scans on each; stats gone stale and a new price file. Opening Wolf and every page stays within a frame
+-- budget the game won't stop (first openings 150 ms; the game's limit is far above, but that's a stutter)
+step("heavy player every tab", function()
+  if mock.reloaded then return end
+  local H, P = FT.Hist, FT.Port
+  local ids = {}
+  for _, r in ipairs(FT.Market.Rows()) do if r.id and r.price then ids[#ids + 1] = r.id end; if #ids >= 600 then break end end
+  local R = FT.R()
+  local added, bank = {}, {}
+  local today = FT.Day()
+  for _, id in ipairs(ids) do
+    bank[id] = 20
+    if not R.days[id] then
+      local p = FT.Price(id) or 100
+      local t = {}
+      for d = today - 45, today - 1 do
+        local v = math.max(1, math.floor(p * (0.9 + (d % 7) / 30)))
+        t[#t + 1] = table.concat({ H.Enc(d), H.Enc(v), H.Enc(v + 3), H.Enc(v - 1), H.Enc(v + 1), H.Enc(40), H.Enc(6) }, ",") .. ";"
+      end
+      R.days[id] = table.concat(t)
+      added[#added + 1] = id
+    end
+  end
+  local me = FT.db.chars[FT.charKey]
+  FT.db.chars["Player-heavy"] = { name = "Heavybank", side = me.side, class = "MAGE" }
+  FT.db.inv["Player-heavy"] = { bags = {}, bank = bank, bankT = time() }
+  H.DropCaches()
+  local said, keepErr = {}, FT.Error
+  FT.Error = function(msg, ...) said[#said + 1] = tostring(msg); return keepErr(msg, ...) end
+  local over, lines = {}, {}
+  local ok, err = pcall(function()
+    FT.Fire("FT_INVENTORY_CHANGED"); FT.Fire("FT_OWNED_CHANGED")
+    mock.run(2, 0.05)
+    local n = 0
+    for _ in pairs(P.Holdings()) do n = n + 1 end
+    assert(n >= 600, "the bank alt's items held: " .. n)
+    -- stale stats, a new price file, a new day for the charts' lows
+    mock.run(700, 5)
+    local h = FT.Feed.House(); h.t = h.t + 3600
+    FT.Fire("FT_PRICES_CHANGED")
+    if _G.WolfOfBootyBayFrame and _G.WolfOfBootyBayFrame:IsShown() then FT.Toggle() end
+    local t0 = os.clock()
+    FT.Toggle()
+    local open = (os.clock() - t0) * 1000
+    lines[#lines + 1] = string.format("open Wolf (Today)            %6.1f ms", open)
+    if open > 150 * MS_SLACK then over[#over + 1] = string.format("opening Wolf %.1f ms > 150", open) end
+    mock.run(1, 0.02)
+    local pages = {}
+    for _, tab in ipairs(FT.TAB_ORDER) do
+      local g = FT.GROUPS[tab]
+      if g then for _, x in ipairs(g) do if not x.nobar then pages[#pages + 1] = { tab, x[1] } end end else pages[#pages + 1] = { tab } end
+    end
+    for _, pg in ipairs(pages) do
+      local name = pg[1] .. (pg[2] and (" > " .. pg[2]) or "")
+      local prof = os.getenv and os.getenv("WOLF_PROF_PAGE") == name
+      local counts = {}
+      if prof then
+        debug.sethook(function()
+          for lv = 2, 14 do
+            local i = debug.getinfo(lv, "Sln")
+            if not i then break end
+            if i.short_src:find("%.lua") then local k = i.short_src .. ":" .. (i.currentline or 0) .. " " .. tostring(i.name); counts[k] = (counts[k] or 0) + 1 end
+          end
+        end, "", 200)
+      end
+      local a = os.clock()
+      local okP, e = pcall(function() if pg[2] then FT.ShowSub(pg[1], pg[2]) else FT.SelectTabNow(pg[1]) end end)
+      local ms = (os.clock() - a) * 1000
+      if prof then
+        debug.sethook()
+        local arr = {}
+        for k, v in pairs(counts) do arr[#arr + 1] = { k, v } end
+        table.sort(arr, function(x, y) return x[2] > y[2] end)
+        for i = 1, math.min(30, #arr) do print("PROF", arr[i][2], arr[i][1]) end
+      end
+      if not okP then over[#over + 1] = name .. ": " .. tostring(e) end
+      lines[#lines + 1] = string.format("%-28s %6.1f ms", name, ms)
+      if ms > 150 * MS_SLACK then over[#over + 1] = string.format("%s %.1f ms > 150", name, ms) end
+      mock.run(1, 0.02)
+    end
+  end)
+  FT.Error = keepErr
+  FT.db.chars["Player-heavy"], FT.db.inv["Player-heavy"] = nil, nil
+  for _, id in ipairs(added) do R.days[id] = nil end
+  H.DropCaches()
+  FT.Fire("FT_INVENTORY_CHANGED"); FT.Fire("FT_OWNED_CHANGED"); FT.Fire("FT_PRICES_CHANGED")
+  mock.run(2, 0.05)
+  for _, l in ipairs(lines) do print("  heavy: " .. l) end
+  assert(ok, err)
+  assert(#said == 0, "errors logged: " .. table.concat(said, " | "))
+  assert(#over == 0, table.concat(over, "; "))
+end)
 step("logout", function() mock.fire("PLAYER_LOGOUT") end)
 '''
 lua.execute('return function(...) ' + script + ' end')(FT)

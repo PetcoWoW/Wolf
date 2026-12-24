@@ -125,9 +125,12 @@ function T.MakeRows()
             local rate = FT.Sales.Rate(r.output) -- (Update 167: was e.stats.sales - every recipe's full stats)
             local perDay = c and c.perDay or (rate and (rate.sold or 0) >= 3 and rate.perDay) or nil
             local profit = c and c.profit or e.profit
-            local st = FT.An and FT.An.Stats(r.output)
+            -- (Update 170, the heavy-player test: 155 ms opening Craft) the price and what's listed, as the stats
+            -- read them (FT.Price) - without every recipe's 60 days of history behind them
+            local price, _, _, listedN = FT.Price(r.output)
+            local st = price and { price = price } or nil
             local x = { r = r, e = e, known = Known(r), new = IsNew(r), profit = profit, perDay = perDay,
-                listed = st and st.listed or nil }
+                listed = listedN }
             -- (Update 135) where it stands on the auction house: sells (1+ a day), hardly sells (seen, under 1 a
             -- day), never seen (no sale, no listing: bind on pickup, or nobody sells it)
             local seen = (perDay and perDay > 0) or (x.listed and x.listed > 0) or (st and st.price) or (rate and (rate.sold or 0) > 0)
@@ -1613,6 +1616,8 @@ function T.SetView(view)
     T.Refresh()
 end
 function T.Home() T.SetView("home") end
+-- (Update 170) SetView draws the page, but for Raid gear (another tab) and the cart (over the page)
+function T.RefreshesOnView(view) return view ~= "gear" and view ~= "queue" end
 function T.RefreshPlan() if state.view == "grow" then T.RefreshGrow() end end
 
 function T.Refresh()

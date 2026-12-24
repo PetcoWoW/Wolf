@@ -928,8 +928,12 @@ function FT.ShowSub(group, key, reopen)
             if FT.Net and FT.Net.CountPage then FT.Net.CountPage(TAB_LABELS[group] .. " > " .. e[2]) end
             groupLast[group] = key
             if FT.db then FT.db.ui = FT.db.ui or {}; FT.db.ui.groupLast = groupLast end
-            FT.SelectTab(e[3])
             local tab = FT.Tabs[e[3]]
+            -- (Update 170) a page whose view switch draws it anyway isn't drawn first as it was (the page shown, then
+            -- its view set: Holdings and Craft drew twice per click)
+            local view0 = e[4]
+            local skip = view0 and tab and tab.SetView and tab.RefreshesOnView and tab.RefreshesOnView(view0) or nil
+            FT.SelectTab(e[3], skip)
             -- (Update 75: Farm holds spots and mob drops; either one is Farm)
             local cur = tab and tab.FarmMode and tab.FarmMode()
             local same = cur == e.farm or (e.farm == "spots" and cur == "drops")
@@ -1006,7 +1010,7 @@ function FT.SelectTab(name, ...)
     if t0 and debugprofilestop then FT.lastPageMs, FT.lastPage = debugprofilestop() - t0, FT.currentTab end
     return r
 end
-function FT.SelectTabNow(name)
+function FT.SelectTabNow(name, noDraw)
     -- (Update 170) the Reputation tab went: its links open Invest's Crates
     if name == "reps" then return FT.ShowSub("make", "crates") end
     -- a group's tab: the section shown there last
@@ -1041,6 +1045,7 @@ function FT.SelectTabNow(name)
     if gearBtn then gearBtn:Update() end
     FT.UpdateQuickSearch()
     local page = ShowOnly(name)
+    if noDraw and page then return end -- (its view is set next, and that draws it)
     PageHook(name, page, { "OnShow", "Refresh" })
 end
 
