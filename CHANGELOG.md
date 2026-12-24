@@ -1,5 +1,27 @@
 # Wolf
 
+## Update 169 - No "too fast" on new zones; running low and Blackwater on the item card
+
+**Fix: "You're doing that too fast" whenever you entered a new zone**
+
+- **Bind-on-pickup loot** (new in 168) asked the game about an item it hadn't loaded yet every second, straight to
+  the server. It goes through Wolf's paced questions now, like everything else.
+- **Wolf's network channel** keeps up when a new zone moves its number (the game joins and leaves General, Trade and
+  LocalDefense around it). Before, Wolf thought it lost the channel and left and joined it again, on top of the
+  zone's own channel changes. Wolf's channel changes also wait half a minute after a zone change or loading screen,
+  and never leave and join at the same moment.
+- **If the game says it anyway,** `/wolf errors` gets a note (never a pop-up) of what Wolf did in the 10 seconds
+  before: items asked, channel changes, messages sent.
+
+**New, where you already look** (learned from classicwowforever.com's weekly economy report)
+
+- **Running low:** under two days of stock at the rate it sells, the item card's Listed and the Market side box say
+  "runs out in ~2h".
+- **Blackwater against yours:** the item card and the Market side box say "Blackwater -18%" (or +) when the two houses
+  are 10% or more apart and Blackwater sold 5 or more this week.
+- **Movers are real ones:** 10 listed or more (was 5), and nothing under a third or over three times the price before
+  (a stray listing, not a market).
+
 ## Update 168 - A clearer session tracker, a quieter Wolf, and a tidy-up
 
 **The session tracker**
