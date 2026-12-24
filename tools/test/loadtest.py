@@ -791,7 +791,9 @@ step("secret chat values", function()
   local n0 = #(FT.db.errors or {})
   FT.Error("Interface/AddOns/WolfOfBootyBay/x.lua:1: attempt to compare field 'y' (a secret string value, while execution tainted by 'WolfOfBootyBay')")
   geterrorhandler = realHandler
-  assert(popped == 0 and #FT.db.errors >= math.min(n0 + 1, 30), "a secret-value error: in Wolf's log, no pop-up")
+  local logged
+  for _, e in ipairs(FT.db.errors or {}) do if e.msg:find("attempt to compare field 'y'", 1, true) then logged = e end end
+  assert(popped == 0 and logged, "a secret-value error: in Wolf's log, no pop-up (" .. popped .. ", " .. n0 .. " logged before)")
   issecretvalue = real
   assert(not FT.Secret(SECRET) or issecretvalue, "no issecretvalue (older clients): nothing is secret")
 end)
@@ -5657,6 +5659,7 @@ end)
 -- (Update 146) the sell alerts: a slim toast over your bags (Jay's pick P1a), on reads and buys put in by hand
 step("sell alerts", function()
   local SA, F, E, P = FT.SellAlerts, FT.Feed, FT.Engine, FT.Port
+  local function Plain(x) return (x or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
   assert(SA and FT.S.sellAlerts ~= false, "on unless turned off")
   local keep = { read = F.Read, readT = F.ReadT, price = FT.Price, rate = FT.Sales.Rate, count = P.Count, each = P.EachHolding,
     call = E.Call, group = E.GroupState, events = SA.Events, stale = SA.EventsStale, store = FT.db.sellAlerts }
@@ -5714,21 +5717,55 @@ step("sell alerts", function()
     b = SA.For(B)
     assert(b and b.kind == "stuck" and b.right == "not bouncing", "3 days on and still down: not bouncing")
     reads[B].vwap = 9800
-    -- the toast: never in combat; one at a time; each item once a day; right-click: not today
+    -- (Update 170, T1) the bar: only when new prices come in; never in combat or while typing; several as one line
+    -- with the gold; each call once until it's stronger; right-click: not today
+    local pt = time()
+    local keepPT, keepEdit = SA.PriceTime, ChatEdit_GetActiveWindow
+    SA.PriceTime = function() return pt end
+    local function Bar() return Plain(SA.frame and SA.frame.name:GetText() or "") end
     mock.combat = true
     SA.Check()
     assert(not (SA.frame and SA.frame:IsShown()), "in combat: it waits")
     mock.combat = false
+    ChatEdit_GetActiveWindow = function() return {} end
     SA.Check()
-    assert(SA.frame and SA.frame:IsShown(), "out of combat: shown")
-    assert(SA.frame.name:GetText():find("2 of yours to sell", 1, true), "two at once, as one: " .. SA.frame.name:GetText())
-    assert(SA.Store().said[A] and SA.Store().said[B], "said today")
+    assert(not (SA.frame and SA.frame:IsShown()), "typing: it waits")
+    ChatEdit_GetActiveWindow = keepEdit
+    SA.Check()
+    mock.run(2, 0.1)
+    assert(SA.frame and SA.frame:IsShown(), "new prices, out of combat: shown")
+    assert(Bar():find("WOLF", 1, true) and Bar():find("2 SELL", 1, true), "two at once, as counts: " .. Bar())
+    assert(Plain(SA.frame.right:GetText()):find("^%+"), "the gold: " .. Plain(SA.frame.right:GetText()))
+    assert(type(SA.Store().said[A]) == "table" and type(SA.Store().said[B]) == "table", "what was said is kept")
     SA.frame:Hide()
     SA.Check()
-    assert(#SA.Pending() == 0, "once a day per item")
-    SA.Fill({ SA.For(A) })
+    assert(#SA.Pending() == 0, "the same prices again: nothing")
+    pt = pt + 3600
+    SA.Check()
+    mock.run(2, 0.1)
+    assert(#SA.Pending() == 0 and not SA.frame:IsShown(), "new prices, nothing new: nothing")
+    reads[A].vwap = 16000
+    pt = pt + 3600
+    SA.Check()
+    mock.run(2, 0.1)
+    assert(SA.frame:IsShown() and #SA.frame.list == 1 and SA.frame.list[1].id == A, "stronger (half again the gold): said again")
+    SA.frame:Hide()
+    reads[A].vwap = 12500
+    -- the list under the bar: a row each, why on the row's hover
+    SA.Fill({ SA.For(A), SA.For(B) })
     SA.Open(true)
-    assert(SA.frame.more:IsShown() and SA.frame.more:GetText():find("sell 10 of your 26", 1, true), "hover: why and how many")
+    local r1 = SA.frame.drop.rows[1]
+    assert(SA.frame.drop:IsShown() and r1:IsShown() and r1.a.line:find("sell 10 of your 26", 1, true), "hover: the list, why on each row")
+    assert(not SA.frame.drop.rows[3]:IsShown(), "a row per alert")
+    local paint = os.getenv("WOLF_PAINT")
+    if paint and paint ~= "" then
+      SA.frame:Show()
+      SA.frame:SetAlpha(1)
+      mock.layout.Settle(SA.frame)
+      local fh = io.open(paint .. "/alertbar.paint", "w")
+      if fh then fh:write(table.concat(mock.layout.Paint(SA.frame), "\n")); fh:close() end
+      SA.frame:Hide()
+    end
     SA.Open(false)
     SA.frame:Show()
     SA.Clicked("RightButton")
@@ -5750,9 +5787,25 @@ step("sell alerts", function()
     SA.frame.dragged = nil
     SA.Clicked("LeftButton")
     assert(not SA.frame:IsShown() and not SA.frame.pinned, "a click and it's placed")
-    SA.Store().pos = { 500, 300 }
+    SA.Store().bar = { 500, 300 }
     SA.ResetPlace()
-    assert(SA.Store().pos == nil, "Reset: back over the bags")
+    assert(SA.Store().bar == nil, "Reset: back to the top center")
+    -- strong buys only: a BUY whose kind has a 70%+ record, worth 1g+ after the cut on a day's sales
+    E.Call = function() return { verdict = "BUY", tag = "dip", strong = true, market = { normal = 10000, now = 7000 }, plain = "a clean dip" } end
+    local sb = SA.StrongBuy(9991004)
+    assert(sb and sb.buy and sb.qty == 10 and math.abs(sb.gold - 3000 * (1 - FT.Cut()) * 10) < 1, "a strong buy, its gold on a day's sales")
+    E.Call = function() return { verdict = "BUY", tag = "dip", market = { normal = 10000, now = 7000 } } end
+    assert(SA.StrongBuy(9991004) == nil, "a plain BUY: no alert")
+    E.Call = function() return { verdict = "BUY", tag = "dip" } end
+    -- a quiet kind never alerts: spikes are "sell high" calls
+    local keepRec = E.Record
+    E.Record = function(k) if k == "high" then return { n = 30, right = 12, wrong = 15, rate = 0.4 } end end
+    assert(SA.Quiet("spike") and SA.Quiet("bounced") and not SA.Quiet("stuck"), "sell-high calls quiet: spikes and bounces")
+    local quietA = true
+    for _, x in ipairs(SA.All()) do if x.id == A then quietA = false end end
+    assert(quietA, "a quiet kind's alert is left out")
+    E.Record = keepRec
+    SA.Store().hide[A] = nil
     -- (the Update 147 audit) the click picks the item in the auction house's Sell list
     local SP, wasOpen = FT.SnipePanel, FT.ahOpen
     FT.ahOpen = true
@@ -5786,7 +5839,9 @@ step("sell alerts", function()
     local got
     for _, x in ipairs(all) do if x.id == C then got = x end end
     assert(got and got.kind == "buy" and got.watched and got.line:find("15%", 1, true), "watched, 15% under: its buy window")
+    pt = pt + 3600
     SA.Check()
+    mock.run(2, 0.1)
     assert(SA.frame:IsShown(), "a watched item's alert shows though you don't hold it")
     SA.frame:Hide()
     EP.Picks, FT.db.watch = keepPicks, keepWatch
@@ -5794,18 +5849,20 @@ step("sell alerts", function()
     FT.db.sellAlerts = nil
     SA.Undercut({ itemID = C, unit = 10000, qty = 5 }, 9000)
     mock.run(2, 0.5)
-    assert(SA.frame:IsShown() and SA.frame.tag:GetText():find("UNDERCUT", 1, true) and SA.frame.right:GetText():find("-10%", 1, true),
-      "undercut: a row in the pop-up (" .. tostring(SA.frame.tag:GetText()) .. " " .. tostring(SA.frame.right:GetText()) .. ")")
-    assert(SA.frame.more:GetText():find("the cheapest now", 1, true), "yours and the cheapest")
+    assert(SA.frame:IsShown() and Bar():find("UNDERCUT", 1, true) and SA.frame.right:GetText():find("-10%", 1, true),
+      "undercut: on the bar (" .. Bar() .. " " .. tostring(SA.frame.right:GetText()) .. ")")
+    assert(SA.frame.list[1].line:find("the cheapest now", 1, true), "yours and the cheapest")
     SA.frame:Hide()
     SA.Undercut({ itemID = C, unit = 10000, qty = 5 }, 8000)
     assert(#SA.Pending() == 0, "the same item again today: quiet")
     -- off in Settings: nothing
     FT.db.sellAlerts = nil
     FT.S.sellAlerts = false
+    pt = pt + 3600
     SA.Check()
     assert(#SA.Pending() == 0, "turned off: nothing")
     FT.S.sellAlerts = nil
+    SA.PriceTime = keepPT
   end)
   F.Read, F.ReadT, FT.Price, FT.Sales.Rate, P.Count, P.EachHolding = keep.read, keep.readT, keep.price, keep.rate, keep.count, keep.each
   E.Call, E.GroupState, SA.Events, SA.EventsStale, FT.db.sellAlerts = keep.call, keep.group, keep.events, keep.stale, keep.store

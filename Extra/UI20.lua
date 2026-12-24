@@ -133,7 +133,8 @@ SA.SPIKE, SA.SALES, SA.OVER = 1.15, 0.8, 1.05
 SA.BACK, SA.UP, SA.STUCK, SA.STUCK_DAYS = 0.95, 1.10, 0.90, 3
 SA.MIN = 10000            -- 1g: what an alert must be worth
 SA.KEEP_DAYS = 14         -- a Wolf buy is remembered this long
-SA.SHOW, SA.FADE = 8, 1   -- seconds shown, seconds to fade
+SA.SHOW, SA.FADE = 12, 1  -- seconds shown, seconds to fade (Update 170, T1: 12)
+SA.BUY_STACK = 20         -- (Update 170) a strong buy's gold: on a day's sales, 20 at most
 local LIVE_AGE = 90 * 60
 
 local function Today() return date("%Y-%m-%d") end
@@ -168,6 +169,12 @@ end
 local function Group(id)
     local E = FT.Engine
     return E and E.GroupState and E.GroupState(id) or nil
+end
+-- (Update 170, the call maths) what selling q at unit will likely lose in deposits before it sells (Sales.Expect's rule)
+local function LostDeposits(id, unit, q)
+    local Sa = FT.Sales
+    if not (Sa and Sa.Deposit and Sa.LostDeposits) then return 0 end
+    return Sa.Deposit(id, q) * Sa.LostDeposits(id, unit)
 end
 
 ---------------------------------------------------------------------------
@@ -221,9 +228,9 @@ local function FromWolfBuy(id, held)
     local net = cur * (1 - FT.Cut())
     local paid = L["bought at %s on Wolf's buy"]:format(Money(lot.unit))
     if cur >= lot.usual * SA.BACK or net >= lot.unit * SA.UP then
-        local gain = (net - lot.unit) * q
+        local gain = (net - lot.unit) * q - LostDeposits(id, cur, q)
         if gain < SA.MIN then return nil end
-        return { id = id, kind = "bounced", tag = L["SELL"], right = L["bounced"], qty = q, held = held, worth = gain,
+        return { id = id, kind = "bounced", gold = gain, tag = L["SELL"], right = L["bounced"], qty = q, held = held, worth = gain,
             line = paid .. "  ·  " .. L["now %s"]:format(Money(cur)) .. "  ·  "
                 .. L["+%s on your %s after the cut"]:format(Money(gain), FT.Num(q)) }
     end
@@ -257,7 +264,8 @@ local function FromSpike(id, held)
     if g and g.state == "watching" then return nil end
     local q = SellQty(id, held)
     local over = (live and math.max(live, r.usual) or r.vwap)
-    local gain = (over - r.usual) * q
+    -- (Update 170) the gold over its usual after the cut and the deposits it'll likely lose
+    local gain = (over - r.usual) * q * (1 - FT.Cut()) - LostDeposits(id, over, q)
     if gain < SA.MIN then return nil end
     local pct = math.floor((r.vwap / r.usual - 1) * 100 + 0.5)
     local bits = {}
@@ -267,7 +275,7 @@ local function FromSpike(id, held)
     local per = PerDay(id)
     if per and per >= 1 then bits[#bits + 1] = L["sells about %s a day"]:format(FT.Num(math.floor(per + 0.5))) end
     bits[#bits + 1] = q < held and L["sell %s of your %s"]:format(FT.Num(q), FT.Num(held)) or L["sell your %s"]:format(FT.Num(held))
-    return { id = id, kind = "spike", tag = L["SELL"], right = "+" .. pct .. "%", qty = q, held = held, worth = gain,
+    return { id = id, kind = "spike", tag = L["SELL"], right = "+" .. pct .. "%", qty = q, held = held, worth = gain, gold = gain,
         line = table.concat(bits, "  ·  ") }
 end
 
@@ -316,10 +324,11 @@ local function PickMap()
     return out
 end
 -- a call that turned to Skip since the last check (what Wolf said before is kept for what you hold or watch)
+local peeking = false -- (Update 170) the tooltip's look: changes nothing that's remembered
 local function Changed(id, p)
     local s = Store()
     local was = s.calls[id]
-    s.calls[id] = p and p.tag or nil
+    if not peeking then s.calls[id] = p and p.tag or nil end
     return p and p.tag == "SKIP" and was ~= nil and was ~= "SKIP"
 end
 local function SkipWhy(p)
@@ -376,7 +385,36 @@ function SA.For(id, picks)
     return FromWolfBuy(id, held) or FromPick(id, held, picks[id]) or FromSpike(id, held) or FromEvent(id, held)
 end
 
--- everything you hold worth an alert now (said or not), best first
+-- (Update 170, the track record) a sell alert's kind graded like the calls it follows: a spike or a bounce is a "sell
+-- high" call, a dip that isn't bouncing a "trap" call. Quiet (under 55% right of 20+ graded) on your house: no alert
+SA.RANK = { undercut = 0, bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, event = 7, buy = 8, strong = 9 }
+local RECORD_OF_KIND = { spike = "high", bounced = "high", stuck = "trap" }
+function SA.Quiet(kind)
+    local E = FT.Engine
+    local r = E and E.Record and RECORD_OF_KIND[kind] and E.Record(RECORD_OF_KIND[kind])
+    return r and r.n >= E.QUIET_N and r.rate < E.QUIET or false
+end
+
+-- (Update 170, Jay: "get alerted when new prices come in, if they need to sell something or if they need to buy
+-- something") the buys: STRONG BUY only (a call whose kind has been right 70%+ on your house), worth 1g+ after the cut
+-- on what sells in a day (20 at most); the watch list's buys come with the picks. Looked for once per price update, in
+-- the background
+local strongBuys, buysAt = {}, nil
+local function StrongBuy(id)
+    local E = FT.Engine
+    local c = E and E.Call and E.Call(id)
+    if not (c and c.verdict == "BUY" and c.strong and c.market and c.market.normal and c.market.now) then return nil end
+    local per = PerDay(id) or 1
+    local q = math.max(1, math.min(SA.BUY_STACK, math.floor(per + 0.5)))
+    local gain = (c.market.normal - c.market.now) * (1 - FT.Cut()) * q
+    if gain < SA.MIN then return nil end
+    return { id = id, kind = "strong", buy = true, strong = true, tag = L["BUY"], right = Money(c.market.now), qty = q,
+        held = Held(id), worth = gain, gold = gain,
+        line = (c.plain or "") .. ((c.record and E.RecordText) and ("  ·  " .. E.RecordText(c.record)) or "") }
+end
+SA.StrongBuy = StrongBuy
+
+-- everything you hold worth an alert now (said or not), best first; then the strong buys
 function SA.All()
     local out = {}
     if not (FT.Port and FT.Port.EachHolding) then return out end
@@ -385,7 +423,7 @@ function SA.All()
     FT.Port.EachHolding(function(id)
         seen[id] = true
         local ok, a = pcall(SA.For, id, picks)
-        if ok and a then out[#out + 1] = a end
+        if ok and a and not SA.Quiet(a.kind) then out[#out + 1] = a end
     end)
     -- (153) what you watch and don't hold
     local watch = FT.db and FT.db.watch
@@ -400,9 +438,14 @@ function SA.All()
     local s = Store()
     if s then
         for id in pairs(s.buys) do if Held(id) <= 0 then s.buys[id] = nil end end
-        for id in pairs(s.calls) do if not seen[id] or not picks[id] then s.calls[id] = nil end end
+        if not peeking then
+            for id in pairs(s.calls) do if not seen[id] or not picks[id] then s.calls[id] = nil end end
+        end
     end
-    local rank = { undercut = 0, bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, event = 7, buy = 8 }
+    for _, a in ipairs(strongBuys) do
+        if not seen[a.id] then seen[a.id] = true out[#out + 1] = a end
+    end
+    local rank = SA.RANK
     table.sort(out, function(a, b)
         if rank[a.kind] ~= rank[b.kind] then return rank[a.kind] < rank[b.kind] end
         if a.worth ~= b.worth then return a.worth > b.worth end
@@ -418,7 +461,9 @@ local byID, byAt
 function SA.Calls()
     if byID and byAt and GetTime() - byAt < 60 then return byID end
     byID, byAt = {}, GetTime()
+    peeking = true
     local ok, list = pcall(SA.All)
+    peeking = false
     for _, a in ipairs(ok and list or {}) do
         if a.held and a.held > 0 and not byID[a.id] then byID[a.id] = a end
     end
@@ -511,7 +556,30 @@ function SA.CanShow()
     local inside, kind = IsInInstance()
     if FT.Secret(inside) or FT.Secret(kind) then return false end
     if inside and kind ~= "none" then return false end
+    if Typing() then return false end -- (Update 170) never over a chat box being typed in
     return true
+end
+
+-- (Update 170, Jay's four rules) when new prices come in (the hourly prices or a scan of yours, by their time) and only
+-- then: once per price update at most; only what's new since the last alert (a new call, or one that got stronger);
+-- sells of what you hold worth 1g+ after the cut and the deposits it'll likely lose; buys STRONG BUY only and your
+-- watch list's; never in combat, an instance or while typing. An update with nothing new shows nothing.
+local function PriceTime()
+    local scanT = FT.ScanTime and FT.ScanTime() or 0
+    local F = FT.Feed
+    local apiT = F and F.On and F.On() and F.Time and F.Time() or 0
+    local t = math.max(scanT or 0, apiT or 0)
+    return t > 0 and t or nil
+end
+SA.PriceTime = PriceTime
+-- new since what was said of it: never said; or stronger - strong now and not then, a more urgent kind, or half again
+-- the gold
+function SA.IsNew(a, was)
+    if type(was) ~= "table" then return true end
+    if a.strong and not was.st then return true end
+    local rank = SA.RANK
+    if a.kind ~= was.k and (rank[a.kind] or 99) < (rank[was.k] or 99) then return true end
+    return (a.worth or 0) >= (was.w or 0) * 1.5 and (a.worth or 0) - (was.w or 0) >= SA.MIN
 end
 
 local job
@@ -520,6 +588,8 @@ function SA.Check()
     if not (s and On()) then return end
     if not SA.CanShow() then return end -- (coming out of combat or the instance checks again)
     if job then return end
+    local t = SA.PriceTime()
+    if not t or t == s.lastT then return end
     if SA.EventsStale() and FT.Job then
         -- the event lists first, one a frame; then the rest
         local into = {}
@@ -529,15 +599,33 @@ function SA.Check()
         end, 8)
         return
     end
-    local day = Today()
-    for id, d in pairs(s.said) do if d ~= day then s.said[id] = nil end end
-    for id, d in pairs(s.hide) do if d ~= day then s.hide[id] = nil end end
-    local fresh = {}
-    for _, a in ipairs(SA.All()) do
-        if not s.said[a.id] and not s.hide[a.id] then fresh[#fresh + 1] = a end
+    if buysAt ~= t and FT.Job then
+        -- the strong buys, a few rows a frame
+        local rows = FT.Market and FT.Market.Rows and FT.Market.Rows() or {}
+        local into = {}
+        job = FT.Job("sellAlertBuys", #rows, function(i)
+            local a = rows[i] and StrongBuy(rows[i].id)
+            if a then into[#into + 1] = a end
+        end, function()
+            strongBuys, buysAt, job = into, t, nil
+            SA.Check()
+        end, 4)
+        return
     end
+    local day = Today()
+    for id, d in pairs(s.hide) do if d ~= day then s.hide[id] = nil end end
+    local now, fresh = {}, {}
+    for _, a in ipairs(SA.All()) do
+        now[a.id] = true
+        if not s.hide[a.id] and SA.IsNew(a, s.said[a.id]) then fresh[#fresh + 1] = a end
+    end
+    -- a call that's over is forgotten: when it comes back, it's new
+    for id in pairs(s.said) do if not now[id] then s.said[id] = nil end end
+    s.lastT = t
+    byAt = nil
     if #fresh == 0 then return end
     for _, a in ipairs(fresh) do
+        s.said[a.id] = { k = a.kind, w = a.worth or 0, st = a.strong or nil }
         local dup = false
         for _, p in ipairs(pending) do if p.id == a.id then dup = true break end end
         if not dup then pending[#pending + 1] = a end
@@ -560,61 +648,130 @@ FT.On("ZONE_CHANGED_NEW_AREA", Out)
 FT.On("PLAYER_ENTERING_WORLD", Out)
 
 ---------------------------------------------------------------------------
--- The toast (P1a): icon, SELL, the item, how far over; hover opens the details
+-- (Update 170, Jay's T1: "putting it at the top of the screen ... something that's like visible and easy to tell")
+-- One line under the top edge: WOLF, new prices, how many to sell and to buy, the gold. Hover drops the list (a row
+-- each: icon, SELL/BUY, the item and how many, its gold; hover a row for why); click a row: that item; click the bar:
+-- the first one; right-click: not today. 12 seconds, then it fades; a hover holds it. Drag it anywhere (kept).
+-- (P1a, the toast over the bags: tools/archive/update-170/UI20.lua)
 ---------------------------------------------------------------------------
 local toast
-local W, H = 330, 30
+local W, H, ROW_H, ROWS = 420, 26, 18, 6
+local TAG_COLOR = { SELL = "accent", ["SELL?"] = "orange", BUY = "up", SKIP = "down", UNDERCUT = "down" }
+local RIGHT_COLOR = { stuck = "accent", changed = "down", closing = "accent", undercut = "down" }
+local function IconOf(id)
+    local tex = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
+    if not tex and GetItemIcon then tex = GetItemIcon(id) end
+    return tex or 134400
+end
+local function Plate(f, a)
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.08, 0.067, 0.047, a)
+    local function Edge(p1, p2, w, h, r, g, b)
+        local t = f:CreateTexture(nil, "BORDER")
+        t:SetColorTexture(r, g, b, 1)
+        t:SetPoint(p1); t:SetPoint(p2)
+        if w then t:SetWidth(w) else t:SetHeight(h) end
+    end
+    Edge("TOPLEFT", "TOPRIGHT", nil, 1, 0.79, 0.63, 0.23); Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1, 0.54, 0.42, 0.17)
+    Edge("TOPLEFT", "BOTTOMLEFT", 1, nil, 0.54, 0.42, 0.17); Edge("TOPRIGHT", "BOTTOMRIGHT", 1, nil, 0.54, 0.42, 0.17)
+end
+local function OpenItem(a)
+    if not a then return end
+    if (a.watched or a.buy) and FT.ItemCard and FT.ItemCard.Show then FT.ItemCard.Show(a.id)
+    elseif FT.ahOpen and FT.SellIt then FT.SellIt(a.id)
+    elseif FT.ItemCard and FT.ItemCard.Show then FT.ItemCard.Show(a.id)
+    elseif FT.SellIt then FT.SellIt(a.id) end
+end
+local function RightOf(a)
+    if a.gold and a.gold > 0 then return FT.C("up", "+" .. Money(a.gold)) end
+    return FT.C(RIGHT_COLOR[a.kind] or (a.buy and "text" or "up"), a.right or "")
+end
 
 local function Build()
     local f = CreateFrame("Button", "WolfSellAlert", UIParent)
     f:SetSize(W, H)
-    f:SetFrameStrata("MEDIUM")
+    f:SetFrameStrata("HIGH")
     f:SetClampedToScreen(true)
     f:SetMovable(true)
     f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     f:RegisterForDrag("LeftButton")
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.08, 0.067, 0.047, 0.94)
-    local function Edge(p1, p2, w, h)
-        local t = f:CreateTexture(nil, "BORDER")
-        t:SetColorTexture(0.54, 0.42, 0.17, 1)
-        t:SetPoint(p1); t:SetPoint(p2)
-        if w then t:SetWidth(w) else t:SetHeight(h) end
-    end
-    Edge("TOPLEFT", "TOPRIGHT", nil, 1); Edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
-    Edge("TOPLEFT", "BOTTOMLEFT", 1); Edge("TOPRIGHT", "BOTTOMRIGHT", 1)
-    f.icon = f:CreateTexture(nil, "ARTWORK")
-    f.icon:SetSize(22, 22)
-    f.icon:SetPoint("TOPLEFT", 6, -4)
-    f.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    f.tag = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.tag:SetPoint("LEFT", f.icon, "RIGHT", 8, 0)
-    f.right = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    f.right:SetPoint("RIGHT", f, "TOPRIGHT", -10, -15)
-    f.right:SetJustifyH("RIGHT")
+    Plate(f, 0.96)
     f.name = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    f.name:SetPoint("LEFT", f.tag, "RIGHT", 6, 0)
-    f.name:SetPoint("RIGHT", f.right, "LEFT", -8, 0)
+    f.name:SetPoint("LEFT", 10, 0)
     f.name:SetJustifyH("LEFT")
     f.name:SetWordWrap(false)
-    f.more = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    f.more:SetPoint("TOPLEFT", 10, -32)
-    f.more:SetPoint("TOPRIGHT", -10, -32)
-    f.more:SetJustifyH("LEFT")
-    f.more:SetTextColor(0.66, 0.61, 0.49)
-    f.more:Hide()
+    f.right = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    f.right:SetPoint("RIGHT", -10, 0)
+    f.right:SetJustifyH("RIGHT")
+    f.name:SetPoint("RIGHT", f.right, "LEFT", -8, 0)
+    -- the list, under the bar
+    local d = CreateFrame("Frame", nil, f)
+    d:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2)
+    d:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -2)
+    d:SetHeight(H)
+    Plate(d, 0.92)
+    d.rows = {}
+    for i = 1, ROWS do
+        local r = CreateFrame("Button", nil, d)
+        r:SetHeight(ROW_H)
+        r:SetPoint("TOPLEFT", 8, -6 - (i - 1) * ROW_H)
+        r:SetPoint("TOPRIGHT", -8, -6 - (i - 1) * ROW_H)
+        r.icon = r:CreateTexture(nil, "ARTWORK")
+        r.icon:SetSize(14, 14)
+        r.icon:SetPoint("LEFT", 0, 0)
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.tag = r:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        r.tag:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+        r.tag:SetWidth(44)
+        r.tag:SetJustifyH("LEFT")
+        r.right = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.right:SetPoint("RIGHT", 0, 0)
+        r.right:SetJustifyH("RIGHT")
+        r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.name:SetPoint("LEFT", r.tag, "RIGHT", 4, 0)
+        r.name:SetPoint("RIGHT", r.right, "LEFT", -6, 0)
+        r.name:SetJustifyH("LEFT")
+        r.name:SetWordWrap(false)
+        r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        r:SetScript("OnEnter", function(self)
+            f.hover = true
+            if self.a and self.a.line and self.a.line ~= "" and GameTooltip then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(FT.Name(self.a.id) or "?", 1, 1, 1)
+                GameTooltip:AddLine(self.a.line, 0.66, 0.61, 0.49, true)
+                GameTooltip:Show()
+            end
+        end)
+        r:SetScript("OnLeave", function() f.hover = false if GameTooltip then GameTooltip:Hide() end end)
+        r:SetScript("OnClick", function(self, button)
+            if button == "RightButton" then SA.Clicked("RightButton") return end
+            f:Hide()
+            OpenItem(self.a)
+            SA.Flush()
+        end)
+        d.rows[i] = r
+    end
+    d.hint = d:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    d.hint:SetPoint("BOTTOMLEFT", 10, 6)
+    d.hint:SetPoint("BOTTOMRIGHT", -10, 6)
+    d.hint:SetJustifyH("LEFT")
+    d.hint:SetText(L["click a row: that item · right-click: not today"])
+    d:SetScript("OnEnter", function() f.hover = true end)
+    d:SetScript("OnLeave", function() f.hover = false end)
+    d:Hide()
+    f.drop = d
+    -- (kept for the old callers: the why under a single alert)
+    f.more = d.hint
     local function Place()
         f:ClearAllPoints()
         local s = Store()
-        local p = s and s.pos
-        if p then f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", p[1], p[2])
-        else f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 150) end
+        local p = s and s.bar
+        if p then f:SetPoint("TOP", UIParent, "BOTTOMLEFT", p[1], p[2])
+        else f:SetPoint("TOP", UIParent, "TOP", 0, -24) end
     end
     f.Place = Place
     Place()
-    -- (Update 148, Jay: "move the alert box around should be easy") a plain drag moves it, kept for next time;
-    -- while it's held it doesn't fade, and letting go isn't a click
     f:SetScript("OnDragStart", function(self) self.dragging = true self:StartMoving() end)
     f:SetScript("OnDragStop", function(self)
         if not self.dragging then return end
@@ -622,14 +779,18 @@ local function Build()
         self.dragged = GetTime()
         self:StopMovingOrSizing()
         local s = Store()
-        if s and self.GetRight and self:GetRight() then s.pos = { math.floor(self:GetRight() + 0.5), math.floor(self:GetBottom() + 0.5) } end
+        local l, r, t = self:GetLeft(), self:GetRight(), self:GetTop()
+        if s and l and r and t then s.bar = { math.floor((l + r) / 2 + 0.5), math.floor(t + 0.5) } end
     end)
     f:SetScript("OnEnter", function(self) self.hover = true SA.Open(true) end)
-    f:SetScript("OnLeave", function(self) self.hover = false SA.Open(false) end)
+    f:SetScript("OnLeave", function(self) self.hover = false end)
     f:SetScript("OnClick", function(self, button) SA.Clicked(button) end)
-    -- the life of a toast: in (0.3 s), shown, out; a hover holds it
     f:SetScript("OnUpdate", function(self, el)
-        if self.hover or self.dragging or self.pinned then self.age = math.min(self.age or 0, SA.SHOW) self:SetAlpha(1) return end
+        -- the list closes once the mouse is off both
+        if d:IsShown() and not self.hover and not (self.IsMouseOver and self:IsMouseOver()) and not (d.IsMouseOver and d:IsMouseOver()) then
+            SA.Open(false)
+        end
+        if self.hover or self.dragging or self.pinned or d:IsShown() then self.age = math.min(self.age or 0, SA.SHOW) self:SetAlpha(1) return end
         self.age = (self.age or 0) + el
         local a = self.age
         if a < 0.3 then self:SetAlpha(a / 0.3)
@@ -641,52 +802,58 @@ local function Build()
     return f
 end
 
-local TAG_COLOR = { SELL = "up", ["SELL?"] = "accent", BUY = "up", SKIP = "down", UNDERCUT = "down" }
-local RIGHT_COLOR = { stuck = "accent", changed = "down", closing = "accent", undercut = "down" }
-local function IconOf(id)
-    local tex = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
-    if not tex and GetItemIcon then tex = GetItemIcon(id) end
-    return tex or 134400
-end
-
--- what the toast says: one alert, or several as one ("3 of yours to sell")
+-- the bar's words: one alert in full; several as counts ("new prices  2 SELL  1 BUY") and the gold
 function SA.Fill(list)
     toast = toast or Build()
     SA.frame = toast
     toast.list = list
-    local a = list[1]
-    toast.icon:SetTexture(IconOf(a.id))
+    local wolf = FT.C("accent", L["WOLF"]) .. "  "
+    local total = 0
+    for _, x in ipairs(list) do total = total + (x.gold or 0) end
     if #list == 1 then
-        toast.tag:SetText(FT.C(TAG_COLOR[a.tag] or "up", a.tag))
-        toast.name:SetText(FT.Name(a.id) or "?")
-        toast.right:SetText(FT.C(RIGHT_COLOR[a.kind] or "up", a.right))
-        toast.more:SetText(a.line)
+        local a = list[1]
+        local qty = (a.qty and a.qty > 1) and FT.C("dim", " ×" .. FT.Num(a.qty)) or ""
+        toast.name:SetText(wolf .. FT.C(TAG_COLOR[a.tag] or "up", a.tag) .. "  " .. (FT.Name(a.id) or "?") .. qty)
+        toast.right:SetText(RightOf(a))
     else
-        local sells = true
-        for _, x in ipairs(list) do if x.watched then sells = false end end
-        toast.tag:SetText(FT.C("up", sells and L["SELL"] or L["WOLF"]))
-        toast.name:SetText(sells and L["%d of yours to sell"]:format(#list) or L["%d from Wolf's picks"]:format(#list))
-        toast.right:SetText("")
-        local lines = {}
-        for i = 1, math.min(#list, 5) do
-            local x = list[i]
-            lines[#lines + 1] = (FT.Name(x.id) or "?") .. "  " .. FT.C(RIGHT_COLOR[x.kind] or "up", x.right)
+        local sells, buys, other = 0, 0, 0
+        for _, x in ipairs(list) do
+            if x.tag == L["SELL"] or x.tag == L["SELL?"] then sells = sells + 1
+            elseif x.tag == L["BUY"] then buys = buys + 1
+            else other = other + 1 end
         end
-        if #list > 5 then lines[#lines + 1] = L["and %d more"]:format(#list - 5) end
-        toast.more:SetText(table.concat(lines, "\n"))
+        local bits = { wolf .. FT.C("dim", L["new prices"]) }
+        if sells > 0 then bits[#bits + 1] = FT.C("accent", string.format(L["%d SELL"], sells)) end
+        if buys > 0 then bits[#bits + 1] = FT.C("up", string.format(L["%d BUY"], buys)) end
+        if other > 0 then bits[#bits + 1] = FT.C("dim", string.format(L["%d more"], other)) end
+        toast.name:SetText(table.concat(bits, "  "))
+        toast.right:SetText(total > 0 and FT.C("up", "+" .. Money(total)) or "")
     end
+    local d = toast.drop
+    for i, r in ipairs(d.rows) do
+        local a = list[i]
+        r.a = a
+        if a then
+            r.icon:SetTexture(IconOf(a.id))
+            r.tag:SetText(FT.C(TAG_COLOR[a.tag] or "up", a.tag))
+            local qty = (a.qty and a.qty > 1) and FT.C("dim", " ×" .. FT.Num(a.qty)) or ""
+            r.name:SetText((FT.Name(a.id) or "?") .. qty .. (a.strong and a.buy and FT.C("up", "  " .. L["strong"]) or ""))
+            r.right:SetText(RightOf(a))
+            r:Show()
+        else
+            r:Hide()
+        end
+    end
+    local shown = math.min(#list, ROWS)
+    d:SetHeight(6 + shown * ROW_H + 20)
+    d.more = #list > ROWS and (#list - ROWS) or nil
+    if d.more then d.hint:SetText(string.format(L["and %d more in Wolf"], d.more) .. "  ·  " .. L["right-click: not today"])
+    else d.hint:SetText(L["click a row: that item · right-click: not today"]) end
 end
 
 function SA.Open(open)
     if not toast then return end
-    if open then
-        local h = toast.more.GetStringHeight and toast.more:GetStringHeight() or 14
-        toast:SetHeight(H + math.max(14, h or 14) + 8)
-        toast.more:Show()
-    else
-        toast:SetHeight(H)
-        toast.more:Hide()
-    end
+    toast.drop:SetShown(open and true or false)
 end
 
 -- show what's waiting, when it may be shown and nothing's on screen
@@ -696,13 +863,18 @@ function SA.Flush()
     if not SA.CanShow() then return end
     local s = Store()
     if not s then return end
-    local list, day = {}, Today()
+    local list = {}
     for _, a in ipairs(pending) do
-        if not s.said[a.id] and not s.hide[a.id] and (Held(a.id) > 0 or a.watched or a.kind == "undercut") then list[#list + 1] = a end
+        if not s.hide[a.id] and (Held(a.id) > 0 or a.watched or a.buy or a.kind == "undercut") then list[#list + 1] = a end
     end
     wipe(pending)
     if #list == 0 then return end
-    for _, a in ipairs(list) do s.said[a.id] = day end
+    local rank = SA.RANK
+    table.sort(list, function(a, b)
+        if (a.buy or false) ~= (b.buy or false) then return not a.buy end -- sells first
+        if rank[a.kind] ~= rank[b.kind] then return (rank[a.kind] or 99) < (rank[b.kind] or 99) end
+        return (a.worth or 0) > (b.worth or 0)
+    end)
     SA.Fill(list)
     toast.age, toast.hover = 0, false
     SA.Open(false)
@@ -717,7 +889,7 @@ function SA.Clicked(button)
     if toast.pinned then
         -- placing it (Settings): any click and it's done, where it is
         toast.pinned = false
-        toast:SetFrameStrata("MEDIUM")
+        toast:SetFrameStrata("HIGH")
         toast:Hide()
         SA.Flush()
         return
@@ -731,13 +903,8 @@ function SA.Clicked(button)
         SA.Flush()
         return
     end
-    local a = list[1]
-    if not a then return end
     toast:Hide()
-    if a.watched and FT.ItemCard and FT.ItemCard.Show then FT.ItemCard.Show(a.id)
-    elseif FT.ahOpen and FT.SellIt then FT.SellIt(a.id)
-    elseif FT.ItemCard and FT.ItemCard.Show then FT.ItemCard.Show(a.id)
-    elseif FT.SellIt then FT.SellIt(a.id) end
+    OpenItem(list[1])
     SA.Flush()
 end
 function SA.Pending() return pending end
@@ -748,7 +915,12 @@ function SA.Pending() return pending end
 function SA.Undercut(a, low)
     if not (On() and a and a.itemID and a.unit and low and low < a.unit) then return end
     local s = Store()
-    if not s or s.said[a.itemID] or s.hide[a.itemID] then return end
+    if not s then return end
+    -- (Update 170: an undercut is said once a day an item, apart from the market's calls)
+    s.under = s.under or {}
+    local day = Today()
+    if s.under[a.itemID] == day or s.hide[a.itemID] then return end
+    s.under[a.itemID] = day
     local pct = math.floor((1 - low / a.unit) * 100 + 0.5)
     for _, p in ipairs(pending) do if p.id == a.itemID then return end end
     pending[#pending + 1] = { id = a.itemID, kind = "undercut", tag = L["UNDERCUT"], right = "-" .. math.max(1, pct) .. "%",
@@ -758,9 +930,9 @@ function SA.Undercut(a, low)
 end
 
 -- (Update 148) Settings > Alerts > "Move it": a sample that stays until you click it, above Wolf's window, to drag where
--- you want the alerts; "Reset": back over the bags
+-- you want the alerts; "Reset": back to the top center (Update 170)
 function SA.Place()
-    SA.Fill({ { id = 13463, kind = "spike", tag = L["SELL"], right = "+22%", line = "" } })
+    SA.Fill({ { id = 13463, kind = "spike", tag = L["SELL"], right = "+22%", gold = 180000, qty = 10, line = "" } })
     toast.name:SetText(L["Drag me where you want it · click when done"])
     toast.pinned, toast.age, toast.hover = true, 0, false
     SA.Open(false)
@@ -770,6 +942,6 @@ function SA.Place()
 end
 function SA.ResetPlace()
     local s = Store()
-    if s then s.pos = nil end
+    if s then s.pos, s.bar = nil, nil end
     if toast then toast.Place() end
 end
