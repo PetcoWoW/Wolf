@@ -53,7 +53,8 @@ function B.IsCommodity(itemID)
     local class = FT.ItemClass(itemID)
     if GEAR[class] then return false end
     if STACKS[class] then return true end
-    if C_Item and C_Item.RequestLoadItemDataByID and not quiet then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+    -- (Update 169) asked through the paced queue, never straight to the server
+    if not quiet then FT.RequestItem(itemID) end
     return nil
 end
 

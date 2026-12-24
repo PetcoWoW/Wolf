@@ -367,8 +367,10 @@ function M.TopByValue(n)
 end
 
 -- a move this big is a listing mispriced (1c for 1g), not the market moving: -90% to +300% are real
+-- (Update 169, classicwowforever.com's swing filter) a mover is a real one: no price under a third or over three
+-- times the one before (a stray listing or a misread, not a market)
 local function Plausible(change)
-    return change >= -0.9 and change <= 3
+    return change >= -2 / 3 and change <= 2
 end
 
 -- the biggest moves: up (descending) - only what rose - or down - only what fell
@@ -388,7 +390,7 @@ local function Candidates(field, descending)
     local list = {}
     for _, r in ipairs(rows or {}) do
         local v = r[field]
-        if v and ((descending and v > 0) or (not descending and v < 0)) and Plausible(v) and Liquid(r) and (r.qty or 0) >= 5
+        if v and ((descending and v > 0) or (not descending and v < 0)) and Plausible(v) and Liquid(r) and (r.qty or 0) >= 10
             and not Junk(r) then
             list[#list + 1] = r
         end
@@ -417,7 +419,7 @@ function M.PrepareMovers()
     end
     FT.Job("movers:pick", #forRows, function(k)
         local r = forRows[k]
-        if not (r and Liquid(r) and (r.qty or 0) >= 5) then return end
+        if not (r and Liquid(r) and (r.qty or 0) >= 10) then return end -- (Update 169: 10 listed, was 5)
         local ok
         for _, set in ipairs(sets) do
             local v = r[set.field]

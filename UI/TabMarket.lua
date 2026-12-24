@@ -1108,6 +1108,9 @@ local function SectionTexts(key, id, s)
         local when = FT.An.WhenText and FT.An.WhenText(s)
         if nn and nn.sells and rate and rate.perDay then sells = sells .. " " .. nn.sells end
         lines[#lines + 1] = sells .. (when and FT.C("dim", "  ·  ") .. when or "")
+        -- (Update 169, from classicwowforever.com's "Same goods, three houses") Blackwater against yours, when apart
+        local bw = FT.BlackwaterText and FT.BlackwaterText(id, s.price)
+        if bw then lines[#lines + 1] = bw end
         -- (Update 160) the share of listings that sell, and more listed than two weeks of sales (orange)
         local grade = rate and FT.Sales.Grade and FT.Sales.Grade(rate, s.listed)
         local share = grade and FT.Sales.ShareText(grade)
@@ -1116,7 +1119,9 @@ local function SectionTexts(key, id, s)
             local line = string.format(L["%s listed now"], FT.Num(s.listed))
             if perDay and perDay > 0 then
                 local clear = s.listed / perDay
-                local days = clear < 1 and L["gone in a day"] or string.format(L["%s days to sell out"], FT.Num(math.floor(clear + 0.5)))
+                -- (Update 169) under two days: in hours, lit (running low)
+                local soon = FT.Sales.LastsText and FT.Sales.LastsText(s.listed, perDay)
+                local days = soon and FT.C("accent", soon) or string.format(L["%s days to sell out"], FT.Num(math.floor(clear + 0.5)))
                 line = line .. FT.C("dim", "  ·  ") .. FT.C(grade and grade.crowded and "orange" or "dim", days)
             end
             if share then line = line .. FT.C("dim", "  ·  ") .. share end

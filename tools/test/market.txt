@@ -3,7 +3,7 @@ building: true
 rows 21, errors 1 (a broken record)
 9201: 1000 ch1 0.02041 ch7 0.1111 qty 20 days 6 last today0 cls 7/0 gone nil atr nil spark 800 850 900 950 980 1000
 9202: 500 ch1 0.25 ch7 0.25 qty 4 days 1 last today0 cls 7/0 gone nil atr nil spark 500
-9203: 240 ch1 -0.07692 ch7 -0.2 qty 9 days 3 last today-1 cls 7/0 gone nil atr nil spark 300 260 240
+9203: 240 ch1 -0.07692 ch7 -0.2 qty 12 days 3 last today-1 cls 7/0 gone nil atr nil spark 300 260 240
 9206: 150 ch1 0.25 ch7 0.5 qty 1 days 3 last today0 cls 7/0 gone nil atr nil spark 100 120 150
 9207: 4000 ch1 0 ch7 -0.2 qty 0 days 1 last today-2 cls 4/1 gone true atr nil spark 4000
 9209: 50 ch1 0 ch7 0 qty 30 days 1 last today0 cls 2/7 gone nil atr nil spark 50
@@ -44,11 +44,11 @@ words 0: Extreme fear down
 biggest listings: 9201 9230 9231 9227
 movers ch1+: 9201
 movers ch1-: 9203
-movers ch7+: 9224 9201
+movers ch7+: 9201
 movers ch7-: 9203
 worked out ch1+: 9201
 worked out ch1-: 9203
-worked out ch7+: 9201 9224
+worked out ch7+: 9201
 worked out ch7-: 9203
 traded 9201: 1200 x 15 = 1.8e+04, spark 6
 traded 9224: 1190 x 12 = 1.428e+04, spark 5

@@ -1129,9 +1129,9 @@ function Ses.IsBound(itemID)
     if not itemID then return false end
     local m = boundMemo[itemID]
     if m ~= nil then return m end
-    local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    if not info then return false end
-    local name, _, _, _, _, _, _, _, _, _, _, _, _, bindType = info(itemID)
+    -- (Update 169, Jay: "you're doing this too fast" whenever he enters a new zone) through FT.GetItemInfo: the
+    -- game's own lookup, asked every second for an item it hadn't loaded, sent the server a question each time
+    local name, _, _, _, _, _, _, _, _, _, _, _, _, bindType = FT.GetItemInfo(itemID)
     if not name then return false end
     m = bindType == 1 or bindType == 4
     boundMemo[itemID] = m

@@ -212,3 +212,25 @@ FT.On("AUCTION_HOUSE_CLOSED", function()
     FT.ahHere, FT.atHouse = false, nil
     mapID = nil
 end)
+
+-- (Update 169, from classicwowforever.com's "Same goods, three houses") Blackwater's trading price against yours: the
+-- hourly feed carries both (the other faction's house can't be used, so it isn't kept). Said when 10% or more apart
+-- and Blackwater sold 5 or more of it this week; nil otherwise, and at Blackwater itself. short: for a line of bits
+function FT.BlackwaterText(id, mine, short)
+    if not (id and mine and mine > 0) or Neutral(FT.house) then return nil end
+    local F = FT.Feed
+    if not (F and F.Read and F.Rate) then return nil end
+    local ok, r = pcall(F.Read, id, "neutral")
+    if not (ok and type(r) == "table") then return nil end
+    local bw = r.vwap or r.usual
+    local okR, rate = pcall(F.Rate, id, "neutral")
+    if not (bw and bw > 0 and okR and rate and (rate.sold or 0) >= 5) then return nil end
+    local gap = bw / mine - 1
+    if math.abs(gap) < 0.10 then return nil end
+    local pct = string.format("%d%%", math.floor(math.abs(gap) * 100 + 0.5))
+    if short then
+        return FT.C("dim", L["Blackwater"] .. " ") .. FT.C("accent", (gap < 0 and "-" or "+") .. pct)
+    end
+    return FT.C("dim", L["Blackwater"] .. ": ") .. FT.Money(math.floor(bw), "short")
+        .. FT.C("accent", "  " .. string.format(gap < 0 and L["%s cheaper"] or L["%s dearer"], pct))
+end

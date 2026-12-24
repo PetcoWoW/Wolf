@@ -503,7 +503,7 @@ end)
 -- (Update 109) the quest reward worth the most gold gets "Wolf's pick"
 step("quest reward pick", function()
   if mock.reloaded then return end
-  local keep = { GetNumQuestChoices, GetQuestItemLink, GetQuestItemInfo, FT.Price, FT.SellPriceKnown, FT.Tradeable, C_Item.GetItemInfo }
+  local keep = { GetNumQuestChoices, GetQuestItemLink, GetQuestItemInfo, FT.Price, FT.SellPriceKnown, FT.Tradeable, C_Item.GetItemInfo, FT.GetItemInfo }
   local ok, err = pcall(function()
     local links = { "item:9101:0", "item:9102:0", "item:9103:0" }
     GetNumQuestChoices = function() return 3 end
@@ -517,6 +517,7 @@ step("quest reward pick", function()
     -- (the test world's items all bind on pickup: these three don't, but for 9103)
     local gi = keep[7]
     C_Item.GetItemInfo = function(id) local t = { gi(id) }; t[14] = (id == 9103) and 1 or 2; return unpack(t, 1, 14) end
+    FT.GetItemInfo = C_Item.GetItemInfo -- (Update 169: the pick asks through Wolf's paced lookup)
     local pick, list = FT.QuestPick.Pick()
     assert(pick == 2, "the one the auction house pays most for: " .. tostring(pick))
     assert(list[1].how == "vendor" and list[2].how == "ah", "a vendor where it pays more")
@@ -536,6 +537,7 @@ step("quest reward pick", function()
     assert(badge and badge:IsShown() and badge.badge, "the wolf on the pick's icon")
   end)
   GetNumQuestChoices, GetQuestItemLink, GetQuestItemInfo, FT.Price, FT.SellPriceKnown, FT.Tradeable, C_Item.GetItemInfo = unpack(keep, 1, 7)
+  FT.GetItemInfo = keep[8]
   if not ok then error(err, 0) end
 end)
 -- (Update 109) the network: one switch, names passed between Wolf users, and the CurseForge build's 3-hour hold
@@ -922,6 +924,83 @@ step("enchanting customers", function()
 end)
 -- (Update 168, the chat audit) Wolf speaks in chat only to answer you: none of what happens around you - trade chat
 -- asking for enchanters, scans, new prices, loading screens, minutes of play - puts a line in chat by itself
+-- (Update 169, Jay: "you're doing this too fast" whenever he enters a new zone, "the bug is back")
+step("too fast", function()
+  local N = FT.Net
+  -- our channel's number moves when a new zone's channels come and go: followed, not dropped (no leave and join)
+  local keepGCN, keepJoin, keepLeave = GetChannelName, JoinTemporaryChannel, LeaveChannelByName
+  local keepChan = { index = N.chan.index, name = N.chan.name, id = N.chan.id, tries = N.chan.tries, failed = N.chan.failed }
+  local keepNet, keepShare, keepRealm = FT.S.net, FT.S.sharePrices, FT.S.netRealm
+  FT.S.net, FT.S.sharePrices, FT.S.netRealm = true, true, true
+  local num, changes = 5, 0
+  GetChannelName = function(name) if name == "WolfTest" then return num end return 0 end
+  JoinTemporaryChannel = function() changes = changes + 1 end
+  LeaveChannelByName = function() changes = changes + 1 end
+  local ok, err = pcall(function()
+    N.chan.index, N.chan.name, N.chan.id, N.chan.tries, N.chan.failed = 1, "WolfTest", 5, 0, nil
+    num = 4
+    assert(N.ChanID() == 4, "the channel's new number, followed")
+    assert(changes == 0, "no leave or join for a moved number")
+    -- just zoned: the 10-minute check waits
+    mock.fire("ZONE_CHANGED_NEW_AREA")
+    assert(N.JustZoned(), "a new zone: Wolf's channel changes wait")
+  end)
+  GetChannelName, JoinTemporaryChannel, LeaveChannelByName = keepGCN, keepJoin, keepLeave
+  for k, v in pairs(keepChan) do N.chan[k] = v end
+  FT.S.net, FT.S.sharePrices, FT.S.netRealm = keepNet, keepShare, keepRealm
+  assert(ok, err)
+  -- the game's "too fast": noted in Wolf's own log with what Wolf had just done, never a pop-up
+  mock.run(61, 30)
+  FT.NoteCall("item"); FT.NoteCall("item"); FT.NoteCall("join")
+  local pops = 0
+  local keepHandler = geterrorhandler
+  geterrorhandler = function() return function() pops = pops + 1 end end
+  mock.fire("UI_ERROR_MESSAGE", 0, "You're doing that too fast.")
+  geterrorhandler = keepHandler
+  local top = FT.db.errors and FT.db.errors[1]
+  assert(top and top.msg:find("too fast", 1, true) and top.msg:find("about 2 items", 1, true) and top.msg:find("channels 1 times", 1, true),
+    "noted: " .. tostring(top and top.msg))
+  assert(pops == 0, "no pop-up")
+  table.remove(FT.db.errors, 1)
+  -- bound loot asks through the paced lookup: an item the game hasn't loaded sends nothing straight to the server
+  local raw = 0
+  local keepInfo, keepCached = C_Item.GetItemInfo, C_Item.IsItemDataCachedByID
+  C_Item.GetItemInfo = function(...) raw = raw + 1 return keepInfo(...) end
+  C_Item.IsItemDataCachedByID = function(id) if id == 9877100 then return false end return keepCached and keepCached(id) end
+  for _ = 1, 5 do FT.Session.IsBound(9877100) end
+  C_Item.GetItemInfo, C_Item.IsItemDataCachedByID = keepInfo, keepCached
+  assert(raw == 0, "not loaded: no lookup sent (" .. raw .. ")")
+end)
+
+-- (Update 169, from classicwowforever.com) running low; Blackwater against yours
+step("running low and blackwater", function()
+  local Sa = FT.Sales
+  assert(Sa.LastsText(84, 830):find("~2h", 1, true), "84 listed, 830 a day: about 2 hours")
+  assert(Sa.LastsText(10, 1000):find(FT.L["runs out within the hour"], 1, true), "under an hour")
+  assert(Sa.LastsText(500, 100) == nil, "five days: the days line says it")
+  assert(Sa.LastsText(nil, 100) == nil and Sa.LastsText(5, 0) == nil, "nothing to tell")
+  local F = FT.Feed
+  local keepRead, keepRate, keepHouse = F.Read, F.Rate, FT.house
+  local bwPrice, bwSold = 8200, 40
+  F.Read = function(id, house) if house == "neutral" then return { usual = 9000, vwap = bwPrice } end return keepRead(id, house) end
+  F.Rate = function(id, house) if house == "neutral" then return { sold = bwSold, perDay = 6 } end return keepRate(id, house) end
+  local ok, err = pcall(function()
+    FT.house = "faction"
+    local t = FT.BlackwaterText(12359, 10000)
+    assert(t and t:find(FT.L["Blackwater"], 1, true) and t:find("18%", 1, true), "Blackwater 18% cheaper: " .. tostring(t))
+    assert(FT.BlackwaterText(12359, 10000, true):find("-18%", 1, true), "short: -18%")
+    bwPrice = 9500
+    assert(FT.BlackwaterText(12359, 10000) == nil, "5% apart: nothing")
+    bwPrice, bwSold = 7000, 2
+    assert(FT.BlackwaterText(12359, 10000) == nil, "too few sold at Blackwater: nothing")
+    bwSold = 40
+    FT.house = "neutral"
+    assert(FT.BlackwaterText(12359, 10000) == nil, "at Blackwater: nothing")
+  end)
+  F.Read, F.Rate, FT.house = keepRead, keepRate, keepHouse
+  assert(ok, err)
+end)
+
 step("no chat on its own", function()
   if mock.reloaded then return end
   local told = {}
@@ -2848,7 +2927,7 @@ step("channel waits for chat lockdown", function()
   assert(#joins == 0, "no join in the chat lockdown")
   C_ChatInfo.InChatMessagingLockdown = function() return false end
   mock.fire("PLAYER_REGEN_ENABLED")
-  mock.run(6, 0.5)
+  mock.run(31, 0.5) -- (Update 169: 30 seconds after, clear of a new zone's own channel changes)
   assert(#joins == 1, "joined once out: " .. #joins)
   _G.JoinTemporaryChannel, C_ChatInfo.InChatMessagingLockdown = realJoin, realLock
   N.LeaveChannel()
@@ -9791,7 +9870,7 @@ step("the market's rows", function()
   local OWN = {
     [9201] = { days = { { 10, 800 }, { 8, 850 }, { 7, 900 }, { 3, 950 }, { 1, 980 }, { 0, 1000 } }, p = 1000, q = 20 },
     [9202] = { days = { { 0, 500 } }, o = 400, h = 600, l = 390, p = 500, q = 4 },
-    [9203] = { days = { { 9, 300 }, { 2, 260 }, { 1, 240 } }, p = 240, q = 9 },
+    [9203] = { days = { { 9, 300 }, { 2, 260 }, { 1, 240 } }, p = 240, q = 12 },
     [9204] = { days = { { 1, 70 } } },
     [9205] = { days = {} , p = 10 },
     [9206] = { days = { { 3, 100 }, { 2, 120 }, { 0, 150 } }, o = 150, h = 150, l = 150, p = 150, q = 1 },

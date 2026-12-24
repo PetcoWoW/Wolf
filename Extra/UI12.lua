@@ -924,6 +924,9 @@ function C.Fill(id)
     if s.ch1 then bits[#bits + 1] = FT.Pct(s.ch1) .. FT.C("dim", " " .. L["today"]) end
     local perDay = s.sales and s.sales.perDay
     if perDay and perDay > 0 then bits[#bits + 1] = string.format(L["%s a day"], FT.Num(math.floor(perDay + 0.5))) end
+    -- (Update 169) Blackwater against yours, when far enough apart to matter
+    local bw = FT.BlackwaterText and FT.BlackwaterText(id, s.price, true)
+    if bw then bits[#bits + 1] = bw end
     UI.FitBits(f.line, table.concat(bits, FT.C("dim", "  ·  ")))
     f.badge:Set(call and call.kind or "NONE", nil, call and call.strength, id)
 
@@ -966,7 +969,11 @@ function C.Fill(id)
             or ((s.price and usual > 0) and FT.C(s.price >= usual and "up" or "down", "  " .. FT.Pct(s.price / usual - 1)) or ""))) or FT.C("dim", "—") },
         { L["Sells a day"], (perDay and perDay > 0) and (FT.Num(math.floor(perDay + 0.5)) .. (nn and nn.word and (FT.C("dim", "  ·  ") .. nn.word) or ""))
             or FT.C("dim", "—") },
-        { L["Listed"], s.listed and FT.Num(s.listed) or FT.C("dim", "—") },
+        { L["Listed"], s.listed and (FT.Num(s.listed) .. (function()
+            -- (Update 169) running low: how long what's listed lasts at the rate it sells
+            local soon = perDay and FT.Sales.LastsText and FT.Sales.LastsText(s.listed, perDay)
+            return soon and FT.C("accent", "  " .. soon) or ""
+        end)()) or FT.C("dim", "—") },
         { L["You hold"], holdText },
     }
     for i, c in ipairs(cells) do
@@ -978,8 +985,7 @@ function C.Fill(id)
     local never = not s.price and not (s.listed and s.listed > 0) and not (perDay and perDay > 0)
     local bound
     if never then
-        local info = C_Item and C_Item.GetItemInfo or GetItemInfo
-        local bindType = info and select(14, info(id))
+        local bindType = select(14, FT.GetItemInfo(id)) -- (Update 169: never the server, unpaced)
         bound = bindType == 1 or bindType == 4
         local W = FT.Where
         local lines = W and W.Lines and W.Lines(id, 3) or {}

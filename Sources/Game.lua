@@ -1277,8 +1277,7 @@ FT.QuestPick = Q
 -- what a reward is worth in gold: { value, how ("ah"/"vendor") }; nil without a price
 function Q.Worth(id)
     if not id then return nil end
-    local GetInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-    local bind = GetInfo and select(14, GetInfo(id))
+    local bind = select(14, FT.GetItemInfo(id)) -- (Update 169: never the server, unpaced)
     local vendor = FT.SellPriceKnown(id) or 0
     local ah = (bind ~= 1) and FT.Tradeable(id) and FT.Price(id) or nil
     local atAH = ah and ah * (1 - FT.Cut()) or 0

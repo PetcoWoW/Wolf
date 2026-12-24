@@ -48,7 +48,8 @@ local errBuffer = {}
 -- times a session, and no more than five errors a minute in all: a friend's game was flooded by one error firing
 -- over and over. Every one is still counted in Wolf's own log (/wolf errors).
 local forwarded, minuteAt, minuteN = {}, 0, 0
-function FT.Error(err)
+-- quiet: kept in Wolf's own log (/wolf errors), never the game's error pop-up (Update 169: a note, not a bug)
+function FT.Error(err, quiet)
     local msg = tostring(err or "?"):sub(1, 300)
     local log = FT.db and FT.db.errors
     if FT.db and type(log) ~= "table" then log = {}; FT.db.errors = log end
@@ -65,7 +66,7 @@ function FT.Error(err)
     if now - minuteAt > 60 then minuteAt, minuteN = now, 0 end
     -- (Update 156) a value the game hid from addons (in a dungeon, mostly): kept in Wolf's own log (/wolf errors), not
     -- popped up - Wolf skips what it can't read, and the player can't do anything about it
-    if type(msg) == "string" and msg:find("secret %a+ value") then return end
+    if quiet or (type(msg) == "string" and msg:find("secret %a+ value")) then return end
     forwarded[msg] = (forwarded[msg] or 0) + 1
     if forwarded[msg] > 2 or minuteN >= 5 then return end
     minuteN = minuteN + 1
@@ -1075,6 +1076,29 @@ local skipTick = false
 -- (now, half a minute, five minutes), and 2 a second (1 at the auction house) where it was 4
 local missing, tries = {}, {}
 FT.askStats = { asked = 0, missing = 0 }
+
+-- (Update 169, Jay: "you're doing this too fast" whenever he enters a new zone, "the bug is back") what Wolf asked of
+-- the server lately - items, channel changes, messages - so when the game says "too fast", /wolf errors says what
+-- Wolf had just done (or that it was nothing of Wolf's)
+local calls = {}
+function FT.NoteCall(kind)
+    local now = GetTime()
+    calls[#calls + 1] = { now, kind }
+    while calls[1] and now - calls[1][1] > 15 do table.remove(calls, 1) end
+end
+local tooFastAt = -60
+FT.On("UI_ERROR_MESSAGE", function(_, message)
+    if type(message) ~= "string" then return end
+    local generic = type(ERR_GENERIC_THROTTLE) == "string" and ERR_GENERIC_THROTTLE or nil
+    if not (message == generic or message:lower():find("too fast", 1, true)) then return end
+    local now = GetTime()
+    if now - tooFastAt < 60 then return end
+    tooFastAt = now
+    local n = {}
+    for _, c in ipairs(calls) do if now - c[1] <= 10 then n[c[2]] = (n[c[2]] or 0) + 1 end end
+    FT.Error(string.format("the game said \"too fast\": in the 10 s before, Wolf asked about %d items, changed channels %d times, sent %d messages%s",
+        n.item or 0, (n.join or 0) + (n.leave or 0), n.msg or 0, FT.ahOpen and " (at the auction house)" or ""), true)
+end)
 local function AskNext()
     -- (Update 79) at the auction house, half as often: its own questions (searches, prices) share the server's patience
     if FT.ahOpen then
@@ -1084,6 +1108,7 @@ local function AskNext()
     local id = table.remove(askQueue, 1)
     if id and not missing[id] and C_Item and C_Item.RequestLoadItemDataByID then
         FT.askStats.asked = FT.askStats.asked + 1
+        FT.NoteCall("item")
         pcall(C_Item.RequestLoadItemDataByID, id)
     end
     if #askQueue == 0 and askTicker then askTicker:Cancel(); askTicker = nil end

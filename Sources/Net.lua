@@ -99,7 +99,10 @@ local function LiveID(name)
 end
 function N.ChanID()
     if not RealmOn() then return nil end
-    if chan.id and LiveID(chan.name) ~= chan.id then chan.id = nil end
+    -- (Update 169) a new zone joins and leaves its General, Trade and LocalDefense around ours, and our channel's
+    -- number can move: followed to its new number. Before, it was dropped, and every 10 minutes Wolf left and joined
+    -- the channel again (two more channel changes, on top of the zone's - the game's "you're doing that too fast")
+    if chan.name and chan.tries == 0 then chan.id = LiveID(chan.name) end
     return chan.id
 end
 -- RULE R7: the channel is one server and side
@@ -116,7 +119,7 @@ function N.JoinChannel()
     if not name then chan.failed = true return end
     chan.name, chan.tries = name, chan.tries + 1
     local join = JoinTemporaryChannel or JoinChannelByName
-    if join then pcall(join, name, CHAN_PASS) end
+    if join then FT.NoteCall("join"); pcall(join, name, CHAN_PASS) end
     C_Timer.After(3 * chan.tries, function()
         if chan.name ~= name then return end
         chan.id = LiveID(name)
@@ -135,22 +138,30 @@ function N.JoinChannel()
 end
 function N.LeaveChannel()
     -- (Update 162) locked: the game forgets an unused channel on its own; Wolf just stops counting on it
-    if chan.name and LeaveChannelByName and not ChatLocked() then pcall(LeaveChannelByName, chan.name) end
+    if chan.name and LeaveChannelByName and not ChatLocked() then FT.NoteCall("leave"); pcall(LeaveChannelByName, chan.name) end
     chan.index, chan.name, chan.id, chan.tries, chan.failed = 0, nil, nil, 0, nil
 end
+-- (Update 169) a loading screen or a new zone: the game changes its own channels then; Wolf's waits half a minute
+local zonedAt = 0
+local function Zoned() zonedAt = GetTime() end
+FT.On("PLAYER_ENTERING_WORLD", Zoned)
+FT.On("ZONE_CHANGED_NEW_AREA", Zoned)
+local function JustZoned() return GetTime() - zonedAt < 30 end
+N.JustZoned = JustZoned
 FT.On("FT_READY", function()
     C_Timer.After(15, N.JoinChannel)
     -- on a later name, or out of it: back to the first now and then
     FT.Ticker(600, function()
         if not RealmOn() then if chan.name then N.LeaveChannel() end return end
-        if ChatLocked() then return end -- (Update 162) not in a fight or an instance: next time
-        if not N.ChanID() or chan.index > 1 then N.LeaveChannel(); N.JoinChannel() end
+        if ChatLocked() or JustZoned() then return end -- (Update 162) not in a fight or an instance; (169) nor just zoned
+        -- (Update 169) one channel change at a time: leave, then join 10 seconds later
+        if not N.ChanID() or chan.index > 1 then N.LeaveChannel(); C_Timer.After(10, N.JoinChannel) end
     end)
 end)
 -- (Update 162) a join that waited for a fight or an instance to end: now
 local function Unlocked()
     if not chan.waiting then return end
-    C_Timer.After(5, function()
+    C_Timer.After(30, function() -- (Update 169: 5 seconds was while the game still changed a new zone's channels)
         if chan.waiting and not ChatLocked() then chan.waiting = nil; N.JoinChannel() end
     end)
 end
@@ -217,6 +228,7 @@ local function Pump()
     if m[1] == "CHANNEL" and not N.ChanID() then
         if IsInGuild and IsInGuild() then m[1], m[3] = "GUILD", nil else return end
     end
+    FT.NoteCall("msg")
     if Sent(pcall(C_ChatInfo.SendAddonMessage, PREFIX, m[2], m[1], m[3])) then
         pause.wait = 0
         return

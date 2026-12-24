@@ -302,6 +302,16 @@ function Sa.PerDayText(rate)
 end
 
 -- the same in a sentence: "sells 12 a day", "sold 5 in the last 7h"
+-- (Update 169, from classicwowforever.com's "Running low") how long what's listed lasts at the rate it sells: nil
+-- when it can't be told or lasts two days or more (the "days to sell out" line says that); else "runs out in ~2h"
+function Sa.LastsText(listed, perDay)
+    if not (listed and listed > 0 and perDay and perDay > 0) then return nil end
+    local hours = listed / perDay * 24
+    if hours >= 48 then return nil end
+    if hours < 1 then return FT.L["runs out within the hour"] end
+    return string.format(FT.L["runs out in ~%dh"], math.floor(hours + 0.5))
+end
+
 function Sa.SellsText(rate)
     if not rate then return nil end
     if rate.short then return Sa.PerDayText(rate) end
