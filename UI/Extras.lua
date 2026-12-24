@@ -499,9 +499,18 @@ local SLOW_PER_DAY = 1
 -- worth listing only when, after its cut, it pays a vendor's price plus the deposit you put down (about 15% of what a
 -- vendor pays, a day's listing) - and a slow seller (under one sale a day) first loses the deposits of the times it'll
 -- likely come back unsold (three at most). Both the tooltip and the quest pick ask it.
+-- (Update 170) one rule with the sell advice (Sales.Expect, the Holdings call): the auction house after its cut and
+-- the deposits it'll likely lose before it sells, at least 1 silver over a vendor. The Update 139 guess below only
+-- where Sales isn't loaded.
 function FT.WorthListing(itemID, net, vendor)
     if not net or net <= 0 then return false end
     if not vendor or vendor <= 0 then return true end
+    local Sa = FT.Sales
+    if Sa and Sa.Expect and Sa.MIN_GAIN then
+        local cut = FT.Cut()
+        local x = Sa.Expect(itemID, net / (1 - cut), 1)
+        return x.ah ~= nil and x.ah - vendor >= Sa.MIN_GAIN
+    end
     local deposit = vendor * 0.15
     local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(itemID)
     if rate and (rate.hours or 0) >= 12 and (rate.perDay or 0) < SLOW_PER_DAY then
@@ -526,7 +535,11 @@ function FT.TipPriceBlock(itemID, s, de, noAuction)
     if price then
         local _, _, age = FT.PriceTag(s.source, s.t)
         local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(itemID)
-        local slow = rate and (rate.hours or 0) >= 12 and (rate.perDay or 0) < SLOW_PER_DAY
+        -- (Update 170) "slow" by the same word as the item card when the house's week knows it ("sells poorly")
+        local word = FT.Sales and FT.Sales.Word and FT.Sales.Word(itemID)
+        local slow
+        if word and word ~= "rarely" then slow = word == "poorly"
+        else slow = rate and (rate.hours or 0) >= 12 and (rate.perDay or 0) < SLOW_PER_DAY end
         out[#out + 1] = { L["Auction"], FT.Money(price, "short") .. ((slow and not weak) and FT.C("down", "  " .. L["slow"]) or "")
             .. (age and FT.C("dim", "  " .. age) or ""), kind = "auction", price = true, best = best == "auction",
             weak = weak or nil }
@@ -551,7 +564,14 @@ local function TipLines(itemID, detail)
     -- auction the rest. (The old "Sell it: X beats disenchanting (Y)" line: tools/archive/update-133.)
     local block = FT.TipPriceBlock(itemID, s, de)
     for _, l in ipairs(block) do out[#out + 1] = l end
-    if s.price then
+    -- (Update 170) yours, in your bags: the sell alerts' call (SELL, SELL?) in place of the market's word, so the two
+    -- never disagree on one item (a dip's BUY over a stack that should go)
+    local mine = FT.SellAlerts and FT.SellAlerts.CallFor and FT.SellAlerts.CallFor(itemID)
+    if mine then
+        out[#out + 1] = { FT.C("up", mine.tag) .. FT.C("dim", "  " .. string.format(L["your %s"], FT.Num(mine.held or 0))),
+            FT.C("up", mine.right or "") }
+        if detail and mine.line and mine.line ~= "" then out[#out + 1] = { FT.C("dim", mine.line) } end
+    elseif s.price then
         -- what to do with it (CASH OUT, HODL...), today's move beside it (Update 83/85: no quiet WAIT in a tooltip)
         local tv = FT.Verdict(sig)
         local word = (sig ~= "NODATA" and tv ~= "WAIT") and FT.SignalText(sig) or ""
@@ -581,6 +601,13 @@ local function TipLines(itemID, detail)
         second = string.format(L["Disenchants into %s"], FT.Name(Into(itemID)) or "?")
     end
     if second then out[#out + 1] = { second } end
+    -- (Update 170) a recipe for it none of your characters knows, worth learning: where, and how many crafts pay it back
+    local learn = recipe and FT.Craft.LearnCall and FT.Craft.LearnCall(recipe)
+    if learn then
+        local where = FT.Craft.LearnText(learn)
+        out[#out + 1] = { FT.C("accent", L["Worth learning"]) .. FT.C("dim", "  ·  " .. where),
+            learn.payback and FT.C("dim", string.format(L["pays back in %d"], learn.payback)) or "" }
+    end
     -- Shift: the reason, how much sells, the week
     if detail then
         if reason and sig ~= "NODATA" then out[#out + 1] = { FT.C("muted", reason) } end
@@ -1849,7 +1876,6 @@ local hud
 local HUD_MIN, HUD_MAX, HUD_DEFAULT, ROW_H = 3, 14, 6, 18
 local JUST_LOOTED = 6 -- seconds the newest find stays lit
 local FULL_W = 270
-local SIZES = { "strip", "full" }
 local SIZE_TIP = { strip = "Strip", full = "Full" }
 local SIZE_BAR = { strip = 3, full = 11 } -- (Update 170) the one button's bar: the size it switches to
 

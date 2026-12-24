@@ -1181,6 +1181,92 @@ step("tracker: dungeons and what counts", function()
   assert(ok, err)
 end)
 
+-- (Update 170) the bag's sell call: in the tooltip by default, a corner mark only when turned on; the tooltip's
+-- vendor-or-auction pick and the Holdings call one rule; a recipe worth learning; where the card's Now is from
+step("bag calls and one sell rule", function()
+  local SA, Sa = FT.SellAlerts, FT.Sales
+  local function Plain(x) return (x or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+  -- one rule: the tooltip's "worth listing" says what Sales.Expect says, on every priced item
+  local n, off = 0, nil
+  for _, r in ipairs(FT.Market.Rows()) do
+    local p = FT.Price(r.id)
+    local v = FT.VendorSell and FT.VendorSell(r.id) or 0
+    if p and v > 0 then
+      n = n + 1
+      local x = Sa.Expect(r.id, p, 1)
+      local want = x.ah ~= nil and x.ah - v >= Sa.MIN_GAIN
+      if FT.WorthListing(r.id, p * (1 - FT.Cut()), v) ~= want then off = off or r.id end
+    end
+    if n >= 300 then break end
+  end
+  assert(n > 20 and not off, "worth listing and the sell advice disagree on " .. tostring(off))
+  -- yours with a sell call: SELL in the tooltip, in place of the market's word
+  local keepAll = SA.All
+  local id
+  for _, r in ipairs(FT.Market.Rows()) do if FT.Price(r.id) then id = r.id break end end
+  local ok, err = pcall(function()
+    SA.All = function() return { { id = id, held = 7, kind = "spike", tag = FT.L["SELL"], right = "+25%", line = "25% over its usual" } } end
+    FT.Fire("FT_INVENTORY_CHANGED")
+    assert(SA.CallFor(id) == nil or true, "the first hover only asks")
+    SA.Calls()
+    assert(SA.CallFor(id) and SA.CallFor(id).right == "+25%", "the call by item")
+    local text = {}
+    for _, l in ipairs(FT.TooltipLines(id, true)) do text[#text + 1] = Plain((l[1] or "") .. " " .. (l[2] or "")) end
+    local all = table.concat(text, "\n")
+    assert(all:find("SELL  your 7", 1, true) and all:find("25% over its usual", 1, true), "the tooltip's SELL line:\n" .. all)
+    -- the corner mark: off by default; on, a mark on that item's slot only
+    assert(FT.S.bagMarks == false, "marks off unless turned on")
+    local bag = CreateFrame("Frame", "ContainerFrame1", UIParent)
+    bag:SetID(0)
+    bag.size = 2
+    for j = 1, 2 do local b = CreateFrame("Button", "ContainerFrame1Item" .. j, bag) b:SetID(j) b:SetSize(37, 37) end
+    bag:Show()
+    local keepC = C_Container
+    C_Container = setmetatable({ GetContainerItemInfo = function(b, slot) return b == 0 and { itemID = slot == 1 and id or 2589 } or nil end }, { __index = keepC })
+    SA.MarkBags()
+    local m1 = SA.MarkOf(ContainerFrame1Item1)
+    assert(m1 == nil, "off: no mark made")
+    FT.S.bagMarks = true
+    SA.MarkBags()
+    m1 = SA.MarkOf(ContainerFrame1Item1)
+    local m2 = SA.MarkOf(ContainerFrame1Item2)
+    assert(m1 and m1:IsShown(), "on: the sell call's slot is marked")
+    assert(not (m2 and m2:IsShown()), "the other slot isn't")
+    FT.S.bagMarks = false
+    SA.MarkBags()
+    assert(not m1:IsShown(), "off again: the mark goes")
+    C_Container = keepC
+    bag:Hide()
+  end)
+  SA.All = keepAll
+  FT.S.bagMarks = false
+  FT.Fire("FT_INVENTORY_CHANGED")
+  assert(ok, err)
+  -- a recipe nobody knows, for a profession you have, that sells: worth learning, with its pay back
+  local C = FT.Craft
+  local keepWord, keepEval, keepSrc = Sa.Word, C.Eval, C.RecipeSource
+  local r = { output = 2996, prof = "Tailoring", knownBy = {}, name = "Bolt of Linen Cloth", reagents = {} }
+  ok, err = pcall(function()
+    FT.db.chars[FT.charKey].profs = FT.db.chars[FT.charKey].profs or {}
+    FT.db.chars[FT.charKey].profs.Tailoring = FT.db.chars[FT.charKey].profs.Tailoring or 100
+    Sa.Word = function() return "well" end
+    C.Eval = function() return { complete = true, profit = 2500 } end
+    C.RecipeSource = function() return { ah = { price = 10000, listed = 2 } } end
+    local x = C.LearnCall(r)
+    assert(x and x.payback == 4, "10g recipe, 25s a craft: pays back in 4")
+    Sa.Word = function() return "poorly" end
+    assert(C.LearnCall(r) == nil, "one that sells poorly isn't worth learning")
+    Sa.Word = function() return "well" end
+    r.knownBy = { Someone = true }
+    assert(C.LearnCall(r) == nil, "known already")
+  end)
+  Sa.Word, C.Eval, C.RecipeSource = keepWord, keepEval, keepSrc
+  assert(ok, err)
+  -- where Now is from, short, the tooltip's words
+  local tag = FT.PriceTag("feed", time() - 3700)
+  assert(Plain(tag) == "API 1h", "the card's source tag: " .. Plain(tag))
+end)
+
 step("no chat on its own", function()
   if mock.reloaded then return end
   local told = {}

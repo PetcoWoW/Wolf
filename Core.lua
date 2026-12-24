@@ -404,6 +404,7 @@ FT.DEFAULTS = {
                             -- off unless you turn it on in Settings
     shiftCard = true,       -- (Update 132) Shift-click a chat item link: its card in Wolf
     sellAlerts = true,      -- (Update 146) a slim toast over your bags when something you hold is worth selling
+    bagMarks = false,       -- (Update 170) a small gold corner on a bag slot whose item has a sell call
     netRealm = true,        -- (Update 132) the server's hidden Wolf channel: every Wolf user on the server and side
     -- (89.9, Jay: "make it so it doesn't automatically scan in the auction house, the player can choose like
     -- Auctionator") off: Wolf reads the auction house only when you press Scan. On: the arrival check (freshScan),

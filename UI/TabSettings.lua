@@ -226,6 +226,9 @@ local SETTINGS = {
     -- (Update 146) the sell alerts (Extra\UI20.lua)
     sellAlerts = { "check", "Sell alerts",
         tip = "A slim note over your bags when something you hold is worth selling: it trades well over its usual, its raid week is on, or something you bought on Wolf's BUY bounced back. Silent, never in combat or an instance, each item once a day. Drag it to move it (or Move it, below); right-click: not today." },
+    -- (Update 170) the bag marks (Extra\UI20.lua)
+    bagMarks = { "check", "Marks on bag slots",
+        tip = "A small gold corner on a bag slot whose item has a sell call - the same calls as the sell alerts. Hover the item: its tooltip says why." },
     -- (Update 69) which pages get used, counted with no names: helps decide what Wolf keeps and what it folds away
     shareUsage = { "check", "Share which pages I use",
         tip = "Once a day, how many times each Wolf page was opened goes to the Wolf users in your guild - no names, no prices, no items. /wolf usage shows what your guild's Wolfs use." },
@@ -486,7 +489,7 @@ local SECTIONS = {
     { "Prices", "left", rows = { "cheapestWay" } },
     { "Alerts", "left", basic = true, rows = { "sessionPanel", "sessionChat", "autoSession", "autoLoad",
         { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },
-        "sellAlerts", SellPlaceRow, "watchLive", "watchMaterials", "undercutAlert" } },
+        "sellAlerts", SellPlaceRow, "bagMarks", "watchLive", "watchMaterials", "undercutAlert" } },
     { "Signals", "right", rows = { "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends",
         "spikeGuard", "spikeAbove", "fallBelow", "floodAbove", "dealBelow", "dealMin" } },
     { "Exchange", "right", rows = { "sharePrices", "netRealm", "shareUsage", AskRow } },

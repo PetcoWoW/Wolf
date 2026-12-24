@@ -1385,6 +1385,10 @@ function C.WorthLearning(prof)
             local e = C.Eval(r)
             local rate = FT.Sales.Rate(r.output) -- (Update 167: was e.stats.sales - the full stats of every one)
             local perDay = rate and (rate.hours or 0) >= 12 and rate.perDay or 0
+            -- (Update 170) the house's week as well: never one that sells poorly or is rarely traded, whatever a
+            -- few hours of your own scans say (the item card's word)
+            local word = FT.Sales.Word and FT.Sales.Word(r.output)
+            if word == "poorly" or word == "rarely" then perDay = 0 end
             if e.complete and e.profit and e.profit > 0 and perDay >= 1 then
                 local src = C.RecipeSource(r) or {}
                 local cost = src.ah and src.ah.price or nil
@@ -1399,6 +1403,22 @@ function C.WorthLearning(prof)
     table.sort(out, function(a, b) return a.score > b.score end)
     while #out > 60 do table.remove(out) end
     return out
+end
+
+-- (Update 170, AuctionMaster's recipe advice) one recipe you don't know, worth learning: none of your characters knows
+-- it, one has its profession, it makes a profit after the cut and the deposits it'll likely lose, and the house's week
+-- says it sells (moderately or better). { e, cost, payback, src } or nil. For the item's tooltip, under To craft.
+function C.LearnCall(r)
+    if not (r and r.knownBy and next(r.knownBy) == nil) then return nil end
+    local profs = FT.Me and FT.Me.Profs() or {}
+    if not profs[r.prof] then return nil end
+    local word = FT.Sales.Word and FT.Sales.Word(r.output)
+    if not (word == "veryWell" or word == "well" or word == "moderately") then return nil end
+    local e = C.Eval(r)
+    if not (e.complete ~= false and e.profit and e.profit > 0) then return nil end
+    local src = C.RecipeSource(r) or {}
+    local cost = src.ah and (src.ah.listed or 1) > 0 and src.ah.price or nil
+    return { e = e, src = src, cost = cost, payback = cost and math.max(1, math.ceil(cost / e.profit)) or nil }
 end
 
 -- how to get a recipe, in a few words

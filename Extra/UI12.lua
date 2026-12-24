@@ -964,7 +964,11 @@ function C.Fill(id)
     -- (Update 159) a price that moved: Usual says since when (or that it's still moving), Sells a day how even
     local nn = FT.Feed and FT.Feed.NewNormalWords and FT.Feed.NewNormalWords(id, perDay)
     local cells = {
-        { L["Now"], s.price and Money(s.price) or FT.C("dim", L["no price yet"]) },
+        -- (Update 170, Better Price Tracker) where Now is from and how old: "API 1h", "your scan 12m"
+        { L["Now"], s.price and (Money(s.price) .. (function()
+            local _, t, source = FT.Price(id)
+            return source and FT.C("dim", "  ·  " .. FT.PriceTag(source, t)) or ""
+        end)()) or FT.C("dim", L["no price yet"]) },
         { L["Usual"], usual and (Money(usual) .. (nn and FT.C("accent", "  " .. nn.usual)
             or ((s.price and usual > 0) and FT.C(s.price >= usual and "up" or "down", "  " .. FT.Pct(s.price / usual - 1)) or ""))) or FT.C("dim", "—") },
         -- (Update 170, AuctionMaster's levels) how well it sells, in a word, after the number (a new normal's word first)

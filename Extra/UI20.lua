@@ -411,6 +411,94 @@ function SA.All()
     return out
 end
 
+-- (Update 170) the same calls by item, for the tooltip and the bag marks: { [id] = alert }, worked out again at most
+-- once a minute, and after new prices or a bag change. The setting only turns the toast off: the tooltip still says
+-- SELL where the toast would
+local byID, byAt
+function SA.Calls()
+    if byID and byAt and GetTime() - byAt < 60 then return byID end
+    byID, byAt = {}, GetTime()
+    local ok, list = pcall(SA.All)
+    for _, a in ipairs(ok and list or {}) do
+        if a.held and a.held > 0 and not byID[a.id] then byID[a.id] = a end
+    end
+    return byID
+end
+-- a tooltip never works the list out itself (a hover must stay cheap): it reads the last one and asks for a new one
+function SA.CallFor(id)
+    if not id then return nil end
+    if not (byID and byAt and GetTime() - byAt < 60) then FT.Debounce("sellCalls", 0.5, SA.Calls) end
+    return byID and byID[id] or nil
+end
+local function Forget() byAt = nil end
+FT.On("FT_PRICES_CHANGED", Forget)
+FT.On("FT_INVENTORY_CHANGED", Forget)
+
+---------------------------------------------------------------------------
+-- (Update 170, AuctionMaster's bag marks) Settings > Alerts > "Marks on bag slots", off unless turned on: a small
+-- gold corner on a bag slot whose item has a sell call (the tooltip's SELL line says why). Wolf's own little frame on
+-- top of the slot: nothing of the game's bag is changed or hooked, so nothing to taint. Redrawn when a bag opens or
+-- changes, never in combat.
+---------------------------------------------------------------------------
+local marks = setmetatable({}, { __mode = "k" })
+local MARK = 9
+local function BagButtons(each)
+    for i = 1, 13 do
+        local f = _G["ContainerFrame" .. i]
+        if f and f.IsShown and f:IsShown() then
+            local bag = f.GetID and f:GetID()
+            local walk, st, first
+            if f.EnumerateValidItems then walk, st, first = f:EnumerateValidItems() end
+            if type(walk) == "function" then
+                for _, b in walk, st, first do
+                    each(b, b.GetBagID and b:GetBagID() or bag, b:GetID())
+                end
+            else
+                for j = 1, (f.size or 36) do
+                    local b = _G["ContainerFrame" .. i .. "Item" .. j]
+                    if b then each(b, bag, b:GetID()) end
+                end
+            end
+        end
+    end
+end
+local function Mark(b, on)
+    local m = marks[b]
+    if not m then
+        if not on then return end
+        m = CreateFrame("Frame", nil, b)
+        m:SetSize(MARK, MARK)
+        m:SetPoint("TOPRIGHT", b, "TOPRIGHT", -2, -2)
+        m:SetFrameLevel((b:GetFrameLevel() or 1) + 4)
+        local t = m:CreateTexture(nil, "OVERLAY")
+        t:SetAllPoints()
+        t:SetTexture("Interface\\Buttons\\WHITE8X8")
+        t:SetVertexColor(1, 0.82, 0.2, 0.95)
+        m.t = t
+        marks[b] = m
+    end
+    m:SetShown(on and true or false)
+end
+function SA.MarkOf(button) return marks[button] end
+function SA.MarkBags()
+    local want = FT.S and FT.S.bagMarks == true
+    if want and InCombatLockdown and InCombatLockdown() then return end
+    local calls = want and SA.Calls() or {}
+    BagButtons(function(b, bag, slot)
+        local id
+        if want and bag and slot and C_Container and C_Container.GetContainerItemInfo then
+            local info = C_Container.GetContainerItemInfo(bag, slot)
+            id = info and not FT.Secret(info) and info.itemID
+        end
+        Mark(b, id and calls[id] ~= nil)
+    end)
+end
+local function MarkSoon() FT.Debounce("bagMarks", 0.3, SA.MarkBags) end
+for _, e in ipairs({ "BAG_UPDATE_DELAYED", "FT_PRICES_CHANGED", "FT_SETTINGS_CHANGED" }) do FT.On(e, MarkSoon) end
+if hooksecurefunc and _G.ToggleBag then hooksecurefunc("ToggleBag", MarkSoon) end
+if hooksecurefunc and _G.OpenAllBags then hooksecurefunc("OpenAllBags", MarkSoon) end
+if hooksecurefunc and _G.ToggleBackpack then hooksecurefunc("ToggleBackpack", MarkSoon) end
+
 ---------------------------------------------------------------------------
 -- When: on new prices, a bag change, a buy, and coming out of combat or an instance
 ---------------------------------------------------------------------------
