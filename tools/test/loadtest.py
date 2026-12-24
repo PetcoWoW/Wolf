@@ -6752,6 +6752,48 @@ end) end
 -- pairs: 2) - the other one's work lands in these timings as noise (a 6 ms page measured 66); a lone run (run.sh's
 -- last) keeps the budgets exact
 MS_SLACK = tonumber(os.getenv and os.getenv("WOLF_MS_SLACK") or "") or 1
+-- (Update 170, Jay: "the actual add-on interfacing is snappy, easy to go to every tab. Things aren't like breaking in
+-- between the tabs") every tab and every page under it, clicked in turn: each opens without an error, a first opening
+-- (new prices: nothing worked out yet) within 120 ms, an opening again within 50 - and the same walk backwards, so a
+-- page can't depend on the one before it
+step("every tab and page timed", function()
+  local function T(f) local t0 = os.clock(); local ok, err = pcall(f); return (os.clock() - t0) * 1000, ok, err end
+  local said, keepErr = {}, FT.Error
+  FT.Error = function(msg, ...) said[#said + 1] = tostring(msg); return keepErr(msg, ...) end
+  local pages = {}
+  for _, tab in ipairs(FT.TAB_ORDER) do
+    local g = FT.GROUPS[tab]
+    if g then
+      for _, x in ipairs(g) do if not x.nobar then pages[#pages + 1] = { tab, x[1] } end end
+    else
+      pages[#pages + 1] = { tab }
+    end
+  end
+  local over, lines = {}, {}
+  local function Walk(list, label)
+    for _, pg in ipairs(list) do
+      local name = pg[1] .. (pg[2] and (" > " .. pg[2]) or "")
+      FT.Fire("FT_PRICES_CHANGED")
+      local cold, ok, err = T(function() if pg[2] then FT.ShowSub(pg[1], pg[2]) else FT.SelectTabNow(pg[1]) end end)
+      if not ok then over[#over + 1] = label .. " " .. name .. ": " .. tostring(err) end
+      mock.run(1, 0.02) -- (what the page put off to the next frame)
+      local warm = T(function() if pg[2] then FT.ShowSub(pg[1], pg[2]) else FT.SelectTabNow(pg[1]) end end)
+      lines[#lines + 1] = string.format("%-6s %-26s first %6.1f ms, again %5.1f ms", label, name, cold, warm)
+      if cold > 120 * MS_SLACK then over[#over + 1] = string.format("%s %s: first opening %.1f ms > 120", label, name, cold) end
+      if warm > 50 * MS_SLACK then over[#over + 1] = string.format("%s %s: opening again %.1f ms > 50", label, name, warm) end
+    end
+  end
+  FT.Show("today")
+  Walk(pages, "walk")
+  local back = {}
+  for i = #pages, 1, -1 do back[#back + 1] = pages[i] end
+  Walk(back, "back")
+  for _, l in ipairs(lines) do print("  " .. l) end
+  FT.Error = keepErr
+  assert(#said == 0, "errors logged while clicking through: " .. table.concat(said, " | "))
+  assert(#over == 0, table.concat(over, "; "))
+end)
+
 step("ms test", function()
   local function T(f) local t0 = os.clock(); f(); return (os.clock() - t0) * 1000 end
   -- the usual cost: the middle of five (one run can catch the computer busy, or the garbage collector)

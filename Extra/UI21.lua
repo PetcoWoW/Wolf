@@ -1776,6 +1776,7 @@ local HINT = {
     events = "Every event pick: buy before the event, sell into it.",
     crates = "Fill a Waylaid Crate and hand it in at the camp: Favor buys recipes, receipts and a mount.",
 }
+local filled -- (the page filled this frame, by Show)
 local FILL = {
     dips = function() FillDips(pages.dips) end,
     level = function() I.FillLevelers() end,
@@ -1837,8 +1838,18 @@ function I.Show(lane)
         view.hint:SetPoint("LEFT", T.viewSeg, "RIGHT", 14, 0)
         view.hint:SetText(L[HINT[lane] or ""])
     end
+    -- (the view's OnShow and the page switch both show it: one fill a frame)
+    if filled and filled.lane == lane and filled.at == GetTime() then return end
     if FILL[lane] then FILL[lane]() end
+    filled = { lane = lane, at = GetTime() }
 end
 
-function I.Refresh() if view:IsVisible() and I.lane and FILL[I.lane] then FILL[I.lane]() end end
+-- (Update 170) opening a page showed it (filled) twice - the view's OnShow, then the switch - and refreshed it: the
+-- same frame's second and third fills are skipped (every Invest page was filled three times per click)
+function I.Refresh()
+    if not (view:IsVisible() and I.lane and FILL[I.lane]) then return end
+    if filled and filled.lane == I.lane and filled.at == GetTime() then return end
+    FILL[I.lane]()
+    filled = nil
+end
 I.pages = pages
