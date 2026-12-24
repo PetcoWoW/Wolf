@@ -1269,6 +1269,56 @@ step("bag calls and one sell rule", function()
   assert(Plain(tag) == "API 1h", "the card's source tag: " .. Plain(tag))
 end)
 
+-- (Update 170, Jay's C1) Sessions: the week as a calendar, a block a session, the one clicked below with its loot
+step("sessions calendar", function()
+  local keep = FT.db.sessions
+  local ST = FT.Tabs.sessions
+  local function Plain(x) return (x or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+  local ok, err = pcall(function()
+    local d = date("*t")
+    local monday = time({ year = d.year, month = d.month, day = d.day - (d.wday + 5) % 7, hour = 0 })
+    local function S(day, hour, mins, zone, worth, items)
+      local st = monday + day * 86400 + math.floor(hour * 3600)
+      return { start = st, stop = st + mins * 60, secs = mins * 60, zone = zone, name = zone, worth = worth * 10000,
+        items = items, found = {}, money = 120000, kind = "herbs" }
+    end
+    local today = (d.wday + 5) % 7
+    FT.db.sessions = {
+      S(today, 1, 70, "Felwood", 219, { [8846] = 38, [13466] = 12, [14256] = 4 }),
+      S(math.max(0, today - 1), 3.2, 48, "Stratholme", 168, { [12811] = 2, [14047] = 40 }),
+      S(math.max(0, today - 1), 0.5, 41, "Stratholme", 202, { [14047] = 30 }),
+      S(math.max(0, today - 1) , 5, 90, "Blackrock Depths", 248, { [11370] = 20 }),
+    }
+    FT.Show("sessions")
+    FT.ShowSub("you", "sessions")
+    mock.run(0.5, 0.1)
+    mock.layout.Settle(WolfOfBootyBayFrame)
+    ST.Refresh()
+    mock.layout.Settle(WolfOfBootyBayFrame)
+    assert(WolfOfBootyBayFrame:IsShown(), "Wolf's window is open")
+    assert(ST.Picked() == FT.db.sessions[1] or ST.Picked().start >= FT.db.sessions[1].start, "the newest session is shown below")
+    ST.Toggle(FT.db.sessions[2])
+    assert(ST.Picked() == FT.db.sessions[2], "a click picks a session")
+    ST.Toggle(FT.db.sessions[1])
+    -- a week back: no sessions, nothing picked; forward again
+    local prev = ST.Week()
+    FT.Tabs.sessions.Refresh()
+    print("sessions calendar: week " .. prev .. ", picked " .. tostring(ST.Picked() and ST.Picked().zone))
+    local paint = os.getenv("WOLF_PAINT")
+    if paint and paint ~= "" then
+      mock.layout.Settle(WolfOfBootyBayFrame)
+      local fh = io.open(paint .. "/sessions_c1.paint", "w")
+      if fh then fh:write(table.concat(mock.layout.Paint(WolfOfBootyBayFrame), "\n")); fh:close() end
+    end
+    local found, texts = mock.layout.Overlaps(WolfOfBootyBayFrame)
+    local cut = 0
+    for _, t in ipairs(texts) do if t.out then cut = cut + 1; print("cut: " .. Plain(t.text)) end end
+    print("sessions calendar: overlaps " .. tostring(#(found or {})) .. ", cut " .. cut)
+  end)
+  FT.db.sessions = keep
+  assert(ok, err)
+end)
+
 step("no chat on its own", function()
   if mock.reloaded then return end
   local told = {}

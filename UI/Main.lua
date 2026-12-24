@@ -24,7 +24,7 @@ FT.TAB_ORDER = TAB_ORDER
 -- (Update 168, Jay's sweep) the names of tabs that are gone are let go: The Desk (it opens Today), Raid & PvP (Update 152),
 -- Closed beta (Wolf Lite's, Update 77); the Raid page is Craft's Raid gear, PvP is Invest's
 local TAB_LABELS = { today = "Today", market = "Market", craft = "Craft", reps = "Reputation", make = "Invest", you = "Holdings", signals = "Invest",
-    calc = "Calculator", mass = "Invest", radar = "Raid gear", pvp = "PvP", portfolio = "Holdings", sell = "Sell", sessions = "Your runs", settings = "Settings" }
+    calc = "Calculator", mass = "Invest", radar = "Raid gear", pvp = "PvP", portfolio = "Holdings", sell = "Sell", sessions = "Sessions", settings = "Settings" }
 
 -- the groups: their sections in order { key, label, page, view (the page's own view, if it has views) }
 FT.GROUPS = {
@@ -64,7 +64,7 @@ FT.GROUPS = {
     -- (Update 96) the Book: what you hold as a fund sees it (full Wolf)
     you = { { "portfolio", "Holdings", "portfolio", "portfolio" }, { "journal", "Trades", "portfolio", "journal" },
         { "fund", "The Book", "portfolio", "fund", full = true },
-        { "sessions", "Your runs", "sessions", show = function() return FT.Session and FT.Session.List and #FT.Session.List() > 0 end } },
+        { "sessions", "Sessions", "sessions", show = function() return FT.Session and FT.Session.List and #FT.Session.List() > 0 end } },
 }
 -- the group a page belongs to (the tab that lights up for it)
 local GROUP_OF = { signals = "make", portfolio = "you", sessions = "you", sell = "you", radar = "craft", pvp = "make" }
