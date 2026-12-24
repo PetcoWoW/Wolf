@@ -1851,7 +1851,7 @@ local JUST_LOOTED = 6 -- seconds the newest find stays lit
 local FULL_W = 270
 local SIZES = { "strip", "full" }
 local SIZE_TIP = { strip = "Strip", full = "Full" }
-local SIZE_BAR = { strip = 3, full = 9 } -- the switch's bar heights
+local SIZE_BAR = { strip = 3, full = 11 } -- (Update 170) the one button's bar: the size it switches to
 
 local function HudRows()
     local n = FT.db.ui and FT.db.ui.hudRows
@@ -1944,36 +1944,27 @@ local function Glyph(parent, glyph, tip, onClick)
 end
 
 -- the size switch: three small bars, the one in use gold
+-- (Update 170, Jay: "instead of having a minus button and plus button for the slim and the full version, just have a
+-- single button") one button: it shows the size it switches to (a thin bar for Strip, a tall one for Full) and flips
 local function SizeSwitch(parent)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(#SIZES * 19 + 1, 18)
+    local f = CreateFrame("Button", nil, parent)
+    f:SetSize(20, 20)
     -- (Update 168) above the tracker's other pieces, so nothing on it can take the click
     f:SetFrameLevel(parent:GetFrameLevel() + 10)
     f.bg = UI.RoundTex(f, "BACKGROUND", "bg0", 0.9, nil, nil, 3)
     f.bg:SetAllPoints()
-    f.b = {}
-    for i, size in ipairs(SIZES) do
-        local b = CreateFrame("Button", nil, f)
-        b:SetSize(18, 16)
-        b:SetPoint("LEFT", 1 + (i - 1) * 19, 0)
-        b.on = UI.RoundTex(b, "BACKGROUND", "bg2", 1, nil, nil, 2)
-        b.on:SetAllPoints()
-        b.bar = UI.Tex(b, "ARTWORK", "muted", 1)
-        b.bar:SetSize(8, SIZE_BAR[size])
-        b.bar:SetPoint("BOTTOM", 0, 3)
-        b.size = size
-        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        b:SetScript("OnClick", function() FT.SetHudSize(size) end)
-        b:SetScript("OnEnter", function(self) UI.TipText(self, L[SIZE_TIP[size]], L["Strip or Full: a right-click on the tracker switches too."]) end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        f.b[i] = b
-    end
+    f.bar = UI.Tex(f, "ARTWORK", "muted", 1)
+    f.bar:SetPoint("BOTTOM", 0, 4)
+    f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    f:SetScript("OnClick", function() FT.FlipHudSize() end)
+    f:SetScript("OnEnter", function(self)
+        UI.SetTexColor(self.bar, "accent", 1)
+        UI.TipText(self, L[SIZE_TIP[self.to or "full"]], L["Switches between Strip and Full: a right-click on the tracker does too."])
+    end)
+    f:SetScript("OnLeave", function(self) UI.SetTexColor(self.bar, "muted", 1); GameTooltip:Hide() end)
     function f:Set(active)
-        for _, b in ipairs(self.b) do
-            local on = b.size == active
-            b.on:SetShown(on)
-            UI.SetTexColor(b.bar, on and "accent" or "muted", 1)
-        end
+        self.to = active == "full" and "strip" or "full"
+        self.bar:SetSize(10, SIZE_BAR[self.to])
     end
     return f
 end
@@ -2062,6 +2053,28 @@ local function BuildHUD()
     end)
     h.rateHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
     h.rateHit:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then FlipSize() end end)
+    -- (Update 170, KiraFarm) over MADE: market and vendor worth side by side, as totals and an hour (the floor and the
+    -- hopeful number), and how many prices are from when it was found (the price went missing since)
+    h.worthHit = CreateFrame("Frame", nil, h)
+    h.worthHit:SetAllPoints(h.worth)
+    h.worthHit:EnableMouse(true)
+    h.worthHit:SetScript("OnEnter", function(self)
+        local sm = h.sum
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(L["Made"], 1, 1, 1)
+        if sm then
+            GameTooltip:AddDoubleLine(L["At market prices"], FT.Money(math.floor(sm.worth), "short")
+                .. (sm.perHour and FT.C("dim", "  " .. FT.Money(math.floor(sm.perHour), "short") .. L["/hr"]) or ""), 0.8, 0.82, 0.86, 1, 1, 1)
+            GameTooltip:AddDoubleLine(L["At a vendor"], FT.Money(math.floor(sm.vendorWorth or 0), "short")
+                .. (sm.vendorPerHour and FT.C("dim", "  " .. FT.Money(math.floor(sm.vendorPerHour), "short") .. L["/hr"]) or ""), 0.8, 0.82, 0.86, 1, 1, 1)
+            if (sm.stale or 0) > 0 then
+                GameTooltip:AddLine(string.format(L["%d priced as when you found them: their price went missing since."], sm.stale), 0.6, 0.64, 0.7, true)
+            end
+        end
+        GameTooltip:Show()
+    end)
+    h.worthHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    h.worthHit:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then FlipSize() end end)
     -- Full: the kind of run in a line
     h.kind = UI.Text(h, 11, "muted")
     h.kindBg = UI.RoundTex(h, "BACKGROUND", "bg2", 0.9, nil, nil, 4)

@@ -1086,6 +1086,101 @@ step("calls with a record", function()
   assert(ok, err)
 end)
 
+-- (Update 170, from KiraFarm) the tracker: a dungeon parks a farming session, the exit rules, no loot from a vendor,
+-- the mailbox or a trade, stale prices kept, vendor worth beside market worth, a pocket counted once
+step("tracker: dungeons and what counts", function()
+  if mock.reloaded then return end
+  local S = FT.Session
+  local keep = { inst = IsInInstance, zone = GetRealZoneText, dead = UnitIsDeadOrGhost, group = IsInGroup, guid = UnitGUID, auto = FT.S.autoSession }
+  local ok, err = pcall(function()
+    FT.db.session, FT.db.parked = nil, nil
+    FT.S.autoSession = true
+    IsInInstance = function() return false end
+    GetRealZoneText = function() return "Western Plaguelands" end
+    UnitIsDeadOrGhost = function() return false end
+    IsInGroup = function() return false end
+    local loot = function(id) mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r.") end
+    loot(14047); loot(14047)
+    local farm = S.Current()
+    assert(farm and farm.auto and not farm.runZone, "a farming session out in the world")
+    mock.run(5, 1)
+    -- into a dungeon: parked, not ended
+    IsInInstance = function() return true, "party" end
+    GetRealZoneText = function() return "Scholomance" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    assert(S.Current() == nil and FT.db.parked == farm and farm.paused, "into Scholomance: the farming session parked")
+    -- the run inside is its own
+    loot(14047)
+    local run = S.Current()
+    assert(run and run ~= farm and run.runZone == "Scholomance", "the run: a session of its own")
+    -- a corpse run: still the run
+    UnitIsDeadOrGhost = function() return true end
+    IsInInstance = function() return false end
+    GetRealZoneText = function() return "Western Plaguelands" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    mock.run(6, 1)
+    assert(S.Current() == run, "out as a ghost: the same run")
+    UnitIsDeadOrGhost = function() return false end
+    IsInInstance = function() return true, "party" end
+    GetRealZoneText = function() return "Scholomance" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    -- grouped, out alive (a summon): the run waits
+    IsInGroup = function() return true end
+    IsInInstance = function() return false end
+    GetRealZoneText = function() return "Western Plaguelands" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    mock.run(8, 1)
+    assert(S.Current() == run and run.outside, "grouped and outside: the run waits")
+    -- the group gone, 5 seconds alone outside: the run's over, the farming session is back
+    IsInGroup = function() return false end
+    mock.fire("GROUP_ROSTER_UPDATE")
+    mock.run(6, 1)
+    assert(S.Current() == farm and not farm.paused and FT.db.parked == nil, "alone outside: the run over, farming back")
+    -- solo: a living exit ends the run at once
+    IsInInstance = function() return true, "party" end
+    GetRealZoneText = function() return "Scholomance" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    loot(14047)
+    IsInInstance = function() return false end
+    GetRealZoneText = function() return "Western Plaguelands" end
+    mock.fire("PLAYER_ENTERING_WORLD")
+    assert(S.Current() == farm, "solo out alive: farming back at once")
+    -- a vendor, the mailbox, a trade: nothing that arrives counts, nor in the 0.6 s after
+    local before = farm.items[2589] or 0
+    mock.fire("MERCHANT_SHOW")
+    mock.fire("CHAT_MSG_LOOT", "You receive item: |cffffffff|Hitem:2589::::::::60:::::|h[Linen Cloth]|h|r.")
+    mock.fire("CHAT_MSG_MONEY", "You loot 5 Gold")
+    mock.fire("MERCHANT_CLOSED")
+    mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:2589::::::::60:::::|h[Linen Cloth]|h|r.")
+    assert((farm.items[2589] or 0) == before, "bought at a vendor: not loot")
+    mock.run(1, 0.5)
+    assert(not S.Busy(), "a second after the vendor closed: not busy")
+    loot(2589)
+    assert((farm.items[2589] or 0) == before + 1, "after: loot counts again (" .. tostring(farm.items[2589]) .. " vs " .. before .. ", current " .. tostring(S.Current() == farm) .. ", paused " .. tostring(farm.paused) .. ")")
+    -- a price gone missing: worth what it was when found, marked stale; the vendor's worth beside it
+    local keepUV = S.UnitValue
+    S.UnitValue = function(id) if id == 2589 then return nil end return keepUV(id) end
+    farm.found = farm.found or {}
+    farm.found[2589] = 120 * farm.items[2589]
+    local sum = S.Summary(farm)
+    S.UnitValue = keepUV
+    local row
+    for _, it in ipairs(sum.items) do if it.id == 2589 then row = it end end
+    assert(row and row.stale and row.unit == 120 and sum.stale >= 1, "a missing price: as when found, stale")
+    assert(sum.vendorWorth and sum.vendorWorth >= 0, "the vendor's worth beside it")
+    -- a pocket picked twice off the same mob: once
+    UnitGUID = function() return "Creature-0-1-2-3-4-5" end
+    local p0 = farm.pockets or 0
+    mock.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 921)
+    mock.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 921)
+    assert((farm.pockets or 0) == p0 + 1, "the same mob's pocket: once")
+    S.Stop("you")
+  end)
+  IsInInstance, GetRealZoneText, UnitIsDeadOrGhost, IsInGroup, UnitGUID, FT.S.autoSession = keep.inst, keep.zone, keep.dead, keep.group, keep.guid, keep.auto
+  FT.db.session, FT.db.parked = nil, nil
+  assert(ok, err)
+end)
+
 step("no chat on its own", function()
   if mock.reloaded then return end
   local told = {}
@@ -11360,7 +11455,7 @@ step("v0.51", function()
   for _, id in ipairs({ 10620, 12363, 12808, 7076 }) do
     mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r.")
   end
-  assert(#h.size.b == 2, "two sizes: two buttons on the switch")
+  assert(not h.size.b and h.size.to == "full", "(Update 170) one size button: on the strip it shows Full")
   local a = h.__anch or {}
   local p1 = a.TOPRIGHT
   assert(p1 and not a.CENTER and not a.RIGHT and FT.db.ui.hud[1] == "TOPRIGHT", "pinned by the top-right corner")
@@ -11369,7 +11464,8 @@ step("v0.51", function()
   for _, r in ipairs(h.rows) do if r:IsShown() then n0 = n0 + 1 end end
   assert(n0 == 0, "the strip: no rows " .. n0)
   assert(not h:GetScript("OnEnter") and not h:GetScript("OnMouseWheel"), "no hover drop-down, no wheel over the strip")
-  h.size.b[2]:GetScript("OnClick")(h.size.b[2])
+  h.size:GetScript("OnClick")(h.size)
+  assert(h.size.to == "strip", "on Full it shows Strip")
   assert(FT.HudSize() == "full" and h:GetWidth() == 270 and h.title:IsShown() and h.more:IsShown(), "Full: the panel")
   local p2 = (h.__anch or {}).TOPRIGHT
   assert(p2 and p2.x == p1[1] and p2.y == p1[2], "the corner stayed where it was")
