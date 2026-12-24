@@ -322,11 +322,13 @@ local function FromCalls(out, p)
                 local perDay = rate and rate.perDay or 0
                 local n = math.min(math.ceil(perDay * 0.2 * 3), math.floor(spend / math.max(now, 1)))
                 if n >= 1 then
-                    local room = (r.usual - now) * n * (1 - FT.Cut())
+                    -- (Update 170, the update audit) the gold the same way Invest and the alerts say it, and how
+                    -- sure from the call's record (strong: 70%+ right), not a word fixed per kind
+                    local gold = Eng.ExpectedGold(c, now, r.usual, n)
                     local snipe = c.tag == "snipe"
                     out[#out + 1] = {
-                        id = id, kind = snipe and "SNIPE" or "BUY", label = snipe and L["SNIPE"] or L["BUY"], gold = room * 0.5,
-                        sure = snipe and "sure" or "likely", cost = now * n,
+                        id = id, kind = snipe and "SNIPE" or "BUY", label = snipe and L["SNIPE"] or L["BUY"], gold = gold,
+                        sure = (c.strong and "sure") or (c.record and "likely") or (snipe and "sure" or "likely"), cost = now * n,
                         text = string.format(L["Buy %s %s at %s"], Thousand(n), Link(id), FT.Money(now, "short")),
                         why = (c.where and (c.where .. ": ") or "") .. c.plain .. ". " .. string.format(L["It sells about %s a day."], Thousand(perDay)),
                         value = FT.Money(now, "short"),

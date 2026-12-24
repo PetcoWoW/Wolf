@@ -933,7 +933,9 @@ local BRAIN_SIZE = { small = 3, half = 2, full = 1 }
 local CONF = { snipe = "sure", dip = "likely", trap = "likely", group_falling = "likely", group_watching = "guess", risky = "guess" }
 local function EngineCall(s, own, b)
     local notHeld, held = FT.Brain.Kinds(b)
-    local call = { rule = b.rule, brain = b, conf = CONF[b.tag] or "guess" }
+    -- (Update 170, the update audit) how sure: the call's record when it has one (strong: 70%+ right), else by kind
+    local conf = (b.strong and "sure") or (b.record and "likely") or CONF[b.tag] or "guess"
+    local call = { rule = b.rule, brain = b, conf = conf }
     call.detail = (#(b.why or {}) > 0) and table.concat(b.why, "\n") or nil
     if own and own > 0 then
         call.kind, call.strength = held, b.strength or 1

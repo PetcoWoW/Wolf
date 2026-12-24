@@ -428,7 +428,7 @@ local function StrongBuy(id)
     if not (c and c.verdict == "BUY" and c.strong and c.market and c.market.normal and c.market.now) then return nil end
     local per = PerDay(id) or 1
     local q = math.max(1, math.min(SA.BUY_STACK, math.floor(per + 0.5)))
-    local gain = (c.market.normal - c.market.now) * (1 - FT.Cut()) * q
+    local gain = E.ExpectedGold(c, c.market.now, c.market.normal, q) -- (Update 170: the one way, with the record)
     if gain < SA.MIN then return nil end
     return { id = id, kind = "strong", buy = true, strong = true, tag = L["BUY"], right = Money(c.market.now), qty = q,
         held = Held(id), worth = gain, gold = gain,

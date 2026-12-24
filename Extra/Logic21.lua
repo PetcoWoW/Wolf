@@ -359,6 +359,17 @@ function E.Record(kind)
     r.rate = r.right / r.n
     return r
 end
+-- (Update 170, the update audit: Invest's hero, Today's moves and the buy alerts each worked out a buy's gold their
+-- own way - three numbers for one call) a buy's expected gold, the one way: each one bought sells back at its usual
+-- after the auction house's cut, times how often calls like it have been right on this house (its record; no record
+-- yet: the study's 71% for a clean dip). n: how many - each page says how many it suggests
+E.DIP_RATE = 0.71
+function E.ExpectedGold(c, now, usual, n)
+    if not (now and now > 0 and usual and n and n > 0) then return 0, 0 end
+    local rate = c and c.record and c.record.rate or E.DIP_RATE
+    local each = usual * (1 - FT.Cut()) - now
+    return each > 0 and n * each * rate or 0, rate
+end
 -- the record in words, for the hover lines: "Calls like this: right 25 of 34 these 4 weeks"
 function E.RecordText(r)
     if not r then return nil end

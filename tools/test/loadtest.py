@@ -5798,9 +5798,12 @@ step("sell alerts", function()
     SA.ResetPlace()
     assert(SA.Store().bar == nil, "Reset: back to the top center")
     -- strong buys only: a BUY whose kind has a 70%+ record, worth 1g+ after the cut on a day's sales
-    E.Call = function() return { verdict = "BUY", tag = "dip", strong = true, market = { normal = 10000, now = 7000 }, plain = "a clean dip" } end
+    -- (Update 170, the audit: one expected gold for a buy) sold back at its usual after the cut, times its record
+    E.Call = function() return { verdict = "BUY", tag = "dip", strong = true, market = { normal = 10000, now = 7000 }, plain = "a clean dip",
+      record = { n = 30, right = 24, wrong = 6, rate = 0.8 } } end
     local sb = SA.StrongBuy(9991004)
-    assert(sb and sb.buy and sb.qty == 10 and math.abs(sb.gold - 3000 * (1 - FT.Cut()) * 10) < 1, "a strong buy, its gold on a day's sales")
+    local want = (10000 * (1 - FT.Cut()) - 7000) * 10 * 0.8
+    assert(sb and sb.buy and sb.qty == 10 and math.abs(sb.gold - want) < 1, "a strong buy, its gold on a day's sales: " .. tostring(sb and sb.gold) .. " vs " .. want)
     E.Call = function() return { verdict = "BUY", tag = "dip", market = { normal = 10000, now = 7000 } } end
     assert(SA.StrongBuy(9991004) == nil, "a plain BUY: no alert")
     E.Call = function() return { verdict = "BUY", tag = "dip" } end

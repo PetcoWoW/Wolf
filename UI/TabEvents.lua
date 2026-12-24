@@ -235,7 +235,6 @@ end
 -- page's. (The I1 home: tools/archive/update-170/UI/TabEvents.lua)
 ---------------------------------------------------------------------------
 local HERO_H, CARD_H, BUY_ROWS = 150, 70, 3
-local DIP_RATE = 0.71 -- (the Dec 11 study: clean dips got 10%+ back within 3 days) when the house has no record yet
 
 -- one buy's numbers: how many your gold buys (Wolf's share of it, by your mandate; a day's sales at most), the gold
 -- it should bring after the cut if it acts like calls of its kind did
@@ -248,9 +247,8 @@ function H.BuyMath(x)
     local n = math.floor(budget / now)
     n = math.min(n, math.max(1, math.floor((x.perDay or 1) + 0.5)))
     n = math.max(1, n)
-    local rate = x.c and x.c.record and x.c.record.rate or DIP_RATE
-    local each = usual * (1 - FT.Cut()) - now
-    return { n = n, spend = n * now, budget = budget, rate = rate, expected = each > 0 and n * each * rate or 0 }
+    local expected, rate = FT.Engine.ExpectedGold(x.c, now, usual, n) -- (Update 170: the one way, Extra\Logic21.lua)
+    return { n = n, spend = n * now, budget = budget, rate = rate, expected = expected }
 end
 
 local function Card3(parent)
