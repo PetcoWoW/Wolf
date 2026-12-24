@@ -480,22 +480,26 @@ end
 local SECTIONS = {
     -- (Update 168, Jay's sweep) each setting once: Look, Window size, Text size, the ticker and the tooltip are Basics' (not
     -- General's too), the memes Alerts' (not Basics' too)
-    { "Basics", "left", basic = true, rows = { "look", "realmType", "windowSize", "textSize", "ahBudget", "charRole",
-        GoalRow, "mandate", "goldFloor", "dockAH",
-        { "tooltip", tip = "Price change, RSI, the signal and the craft profit of the item." }, "ticker", "tickerMove", "showAdvanced" } },
-    { "General", "left", rows = { "autoLearn", "festive", "words", "font", "scale",
-        "minimap", "ahButton", "replaceAH", "questPick", "errands", "enchantCustomers", "enchantTip", "enchantTipAmount", "enchantMsg", "enchantMsgAny", "shareAPI", "versionCheck", "altCard", "shiftCard" } },
+    -- (Update 170, Jay: "when they go to the settings ... let's say they want to turn off the alerts. They should
+    -- instantly be able to go there and then find it and turn it off") the first view short: Basics, then every switch
+    -- for something that pops up, talks in chat, moves on screen or acts for you, the most noticeable first. The rest
+    -- (the budget, the goal, the mandate, the gold floor, which character this is, the ticker, the memes) in All
+    -- settings, working as before. (The Update 168 layout: tools/archive/update-170/TabSettings.lua)
+    { "Basics", "left", basic = true, rows = { "look", "realmType", "windowSize", "textSize", "dockAH", "showAdvanced" } },
+    { "About", "left", basic = true, rows = { AboutRows } },
+    { "Alerts and pop-ups", "right", basic = true, rows = { "sellAlerts", SellPlaceRow, "sessionPanel", "sessionChat", "autoSession",
+        "autoLoad", "replaceAH", "watchLive", "undercutAlert", "versionCheck", "festive", "enchantCustomers", "errands", "autoLearn",
+        { "tooltip", tip = "Price change, RSI, the signal and the craft profit of the item." }, "bagMarks", "minimap" } },
+    { "General", "left", rows = { "charRole", GoalRow, "ticker", "tickerMove", "words", "font", "scale",
+        { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },
+        "ahButton", "questPick", "enchantTip", "enchantTipAmount", "enchantMsg", "enchantMsgAny", "shareAPI", "altCard", "shiftCard", "watchMaterials" } },
     { "Scanning", "left", rows = { "autoScan", "undercut", "deepFull", "scanPages" } },
     { "Sources", "left", rows = { "useFeed", "scanWithAuctionator", "useAuctionator", "useAuctionMaster", "useBagAddons" } },
     { "Prices", "left", rows = { "cheapestWay" } },
-    { "Alerts", "left", basic = true, rows = { "sessionPanel", "sessionChat", "autoSession", "autoLoad",
-        { "meme", tip = "TO THE MOON and RUG PULL names on the Terminal, WHALE ALERT when one seller holds most of an item, APE IN on the strongest buys." },
-        "sellAlerts", SellPlaceRow, "bagMarks", "watchLive", "watchMaterials", "undercutAlert" } },
-    { "Signals", "right", rows = { "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends",
+    { "Signals", "right", rows = { "ahBudget", "mandate", "goldFloor", "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends",
         "spikeGuard", "spikeAbove", "fallBelow", "floodAbove", "dealBelow", "dealMin" } },
     { "Exchange", "right", rows = { "sharePrices", "netRealm", "shareUsage", AskRow } },
     { "Data", "right", rows = { "keepDaily", "trackAll", "keepDays", FootprintRow, UnseenRow, ReloadRow } },
-    { "About", "right", basic = true, rows = { AboutRows } },
 }
 
 -- a section with its rows; its height from where the rows ended

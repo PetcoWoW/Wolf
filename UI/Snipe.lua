@@ -971,7 +971,7 @@ function P.Press(fromKey)
         local n = math.min(x.buyQty or x.qty, math.floor(left / math.max(x.max, 1)))
         if n < 1 then
             inPress = false
-            FT.Tell(string.format(L["This visit's budget is spent (%s of your gold). Settings > Basics to change it."], (tonumber(FT.S.ahBudget) or 25) .. "%"))
+            FT.Tell(string.format(L["This visit's budget is spent (%s of your gold). Settings > Show all settings > Signals to change it."], (tonumber(FT.S.ahBudget) or 25) .. "%"))
             P.DrawBar()
             return
         end

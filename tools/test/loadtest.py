@@ -1392,8 +1392,12 @@ step("settings basics", function()
     end
   end
   walk(WolfOfBootyBayFrame, 0)
-  for _, w in ipairs({ "Realm type", "Window size", "Sell alerts" }) do
+  for _, w in ipairs({ "Realm type", "Window size", "Price alerts", "Alerts and pop-ups", "Session panel", "Minimap button" }) do
     assert(seen[FT.L[w]], "Settings shows " .. w)
+  end
+  -- (Update 170, Jay) the first view short: the budget, the goal, the mandate, the floor and the ticker in All settings
+  for _, w in ipairs({ "Auction house budget", "Your gold goal", "Keep at least this much gold", "Ticker tape under the header", "This character" }) do
+    assert(not seen[FT.L[w]], "not on the first view: " .. w)
   end
   -- and everything, both columns
   FT.S.showAdvanced = true
@@ -1402,7 +1406,7 @@ step("settings basics", function()
   mock.layout.Settle(WolfOfBootyBayFrame)
   seen = {}
   walk(WolfOfBootyBayFrame, 0)
-  for _, w in ipairs({ "Realm type", "Scanning", "Signals", "Data" }) do
+  for _, w in ipairs({ "Realm type", "Scanning", "Signals", "Data", "Auction house budget", "Keep at least this much gold", "Ticker tape under the header" }) do
     assert(seen[FT.L[w]], "Show all settings: " .. w)
   end
   FT.S.showAdvanced = keep

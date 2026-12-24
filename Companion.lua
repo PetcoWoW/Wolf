@@ -100,7 +100,7 @@ local saidAt = -3600
 function C.Moment(where)
     if not C.FreshReady() or Quiet() then return end
     if where == "ah" and FT.S.autoLoad then
-        FT.Print(L["Loading the fresh prices (Settings > Alerts)..."])
+        FT.Print(L["Loading the fresh prices (Settings > Alerts and pop-ups)..."])
         C_Timer.After(0.3, ReloadUI)
         return
     end

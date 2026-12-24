@@ -632,7 +632,7 @@ function M.WatchSmart(id)
     if not (FT.UI and FT.UI.Confirm) then return end
     FT.UI.Confirm({
         title = L["Watch its materials too?"],
-        text = string.format(L["You can craft %s. Watch what it's made of (and its recipe) too, together under its name?\n\nYour answer is kept for what you craft: Settings > Alerts > Watching what you craft."], FT.ItemText(id)),
+        text = string.format(L["You can craft %s. Watch what it's made of (and its recipe) too, together under its name?\n\nYour answer is kept for what you craft: Settings > Show all settings > General > Watching what you craft."], FT.ItemText(id)),
         ok = L["With its materials"],
         cancel = L["Just the item"],
         onOK = function()
