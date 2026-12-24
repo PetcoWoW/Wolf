@@ -892,9 +892,9 @@ step("enchanting customers", function()
   end
   -- the whisper: written, not sent
   local opened
-  local realOpen = ChatFrame_OpenChat
+  local realToChat = FT.ToChat -- (Update 170: the words go through FT.ToChat, never ChatFrame_OpenChat)
   FT.S.enchantTip, FT.S.enchantMsg, FT.S.enchantMsgAny = "auto", "", ""
-  ChatFrame_OpenChat = function(t) opened = t end
+  FT.ToChat = function(t) opened = t return true end
   CU.Whisper(c.who, c.enchant) -- (Update 168: the customers menu's line, no chat link)
   assert(opened and opened:find("^/w Buyer ") and opened:find("Crusader", 1, true) and not opened:find("|T", 1, true), "the whisper, ready: " .. tostring(opened))
   -- (Update 121, Jay) the player's own tip and words
@@ -918,7 +918,7 @@ step("enchanting customers", function()
   assert(opened == "/w Someone Enchanter here, what do you need?", "my reply to LF enchanter: " .. tostring(opened))
   FT.S.enchantTip, FT.S.enchantTipAmount, FT.S.enchantMsg, FT.S.enchantMsgAny = "auto", 50000, "", ""
   FT.S.enchantCustomers = false
-  ChatFrame_OpenChat = realOpen
+  FT.ToChat = realToChat
   mine.Enchanting = was
   if not hadMine then FT.db.recipes[FT.charKey] = nil end
 end)
@@ -1896,10 +1896,25 @@ step("recap and pings", function()
   print("week:", tostring(FT.An.WeekText()))
 end)
 step("share and auctionator", function()
-  ChatFrame_OpenChat = function(t) mock.opened = t end
+  -- (Update 170, Jay's 40x "Secret values are only allowed during untainted execution" from the game's chat box) Wolf
+  -- never opens the chat box: the words go in a box being typed in, else in Wolf's copy box
+  local openedChat = 0
+  local keepOpen, keepActive = ChatFrame_OpenChat, ChatEdit_GetActiveWindow
+  ChatFrame_OpenChat = function() openedChat = openedChat + 1 end
   IsInGuild = function() return true end
+  ChatEdit_GetActiveWindow = function() return nil end
   FT.ShareTip(12363)
-  print("share:", mock.opened)
+  local dlg = _G["WolfOfBootyBayLinkDialog"]
+  assert(dlg and dlg:IsShown() and dlg.input:GetText():find("^/g ") and dlg.input:GetText():find("Wolf", 1, true),
+    "no chat box open: the words in Wolf's copy box (" .. tostring(dlg and dlg.input:GetText()) .. ")")
+  dlg:Hide()
+  local typed = {}
+  ChatEdit_GetActiveWindow = function() return { Insert = function(_, t) typed[#typed + 1] = t end } end
+  FT.ShareTip(12363)
+  assert(typed[1] and typed[1]:find("^/g "), "a chat box being typed in: the words go in it")
+  assert(openedChat == 0, "never ChatFrame_OpenChat")
+  ChatFrame_OpenChat, ChatEdit_GetActiveWindow = keepOpen, keepActive
+  print("share:", typed[1])
   Auctionator.API = { v1 = { CreateShoppingList = function(_, name, terms) mock.list = { name, #terms } end,
     ConvertToSearchString = function(_, t) return '"' .. t.searchString .. '"' end, DeleteShoppingList = function() end } }
   FT.ToAuctionator("Wolf: test", { 10620, 12363, 12363 })

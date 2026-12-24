@@ -275,7 +275,8 @@ function K.Menu(id, anchor, extras)
     local _, _, _, _, link = FT.Item(id)
     if link and ChatEdit_InsertLink then
         items[#items + 1] = { L["Link it in chat"], function()
-            if not ChatEdit_InsertLink(link) and ChatFrame_OpenChat then ChatFrame_OpenChat(link) end
+            -- (Update 170) never ChatFrame_OpenChat (it taints the game's chat box): a link only goes in a box that's open
+            if not ChatEdit_InsertLink(link) then FT.Tell(L["Open a chat box (Enter), then pick this again to link it."]) end
         end }
     end
     FT.ShowMenu(anchor, items)

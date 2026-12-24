@@ -90,6 +90,8 @@ local function HideChannel(name)
 end
 local filtered
 local function Filter(_, _, _, _, _, channelString, _, _, _, _, baseName)
+    -- (Update 170) a secret name (in an instance's chat lockdown) isn't read: it can't be ours, we don't join there
+    if FT.Secret and (FT.Secret(baseName) or FT.Secret(channelString)) then return false end
     return OurChannel(baseName) or OurChannel(channelString)
 end
 local function LiveID(name)
@@ -111,8 +113,9 @@ function N.JoinChannel()
     if ChatLocked() then chan.waiting = true return end
     if not filtered and ChatFrame_AddMessageEventFilter then
         filtered = true
-        for _, ev in ipairs({ "CHAT_MSG_CHANNEL_NOTICE", "CHAT_MSG_CHANNEL_NOTICE_USER", "CHAT_MSG_CHANNEL", "CHAT_MSG_CHANNEL_JOIN",
-            "CHAT_MSG_CHANNEL_LEAVE" }) do pcall(ChatFrame_AddMessageEventFilter, ev, Filter) end
+        -- (Update 170) only the notices of joining and leaving it: our channel carries add-on messages, never chat, and a
+        -- filter on every Trade and General line ran Wolf inside each one the game showed
+        for _, ev in ipairs({ "CHAT_MSG_CHANNEL_NOTICE", "CHAT_MSG_CHANNEL_NOTICE_USER" }) do pcall(ChatFrame_AddMessageEventFilter, ev, Filter) end
     end
     chan.index = chan.index + 1
     local name = CHAN_NAMES[chan.index]

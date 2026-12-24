@@ -39,10 +39,7 @@ end
 function FT.PostPriceCard(itemID)
     local text = FT.PriceCardText(itemID)
     if not text then return false end
-    local box = ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()
-    if box then box:Insert(text) return true end
-    if ChatFrame_OpenChat then ChatFrame_OpenChat(text) return true end
-    return false
+    return FT.ToChat(text, L["Price card"]) -- (Update 170: never ChatFrame_OpenChat)
 end
 
 local function Typing() return ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() ~= nil end

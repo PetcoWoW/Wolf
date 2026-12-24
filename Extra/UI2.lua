@@ -737,7 +737,8 @@ local function Whisper(who, x)
     end
     -- (chat money is plain text: no icons in a whisper)
     text = text:gsub("|T.-|t", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-    if ChatFrame_OpenChat then ChatFrame_OpenChat("/w " .. who .. " " .. text) end
+    if FT.Secret and FT.Secret(who) then return end
+    FT.ToChat("/w " .. who .. " " .. text, L["Whisper"]) -- (Update 170: never ChatFrame_OpenChat)
 end
 CU.Whisper = Whisper
 -- (/wolf customers: its [Whisper] links)
