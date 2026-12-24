@@ -2475,7 +2475,7 @@ local function WeeklyRecap()
     if picked >= 10000 then bits[#bits + 1] = string.format(L["picked up %s"], FT.Money(math.floor(picked), "gold")) end
     if FT.ChatAction then FT.ChatAction("trades", function() FT.Show(); FT.ShowSub("you", "journal") end) end
     FT.Say(6, string.format(L["Your week: %s."], table.concat(bits, ", ")) .. " "
-        .. (FT.ChatLink and FT.ChatLink("trades", L["Trades"], "") or ""), function() FT.db.told.recap = week end)
+        .. (FT.ChatLink and FT.ChatLink("trades", L["Sales"], "") or ""), function() FT.db.told.recap = week end)
 end
 FT.LoginOffer(function() WeeklyRecap() end)
 FT.WeeklyRecap = WeeklyRecap

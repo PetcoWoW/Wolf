@@ -62,8 +62,9 @@ FT.GROUPS = {
     raidpvp = { { "raid", "Raid", "radar" }, { "pvp", "PvP", "pvp" } },
     -- (Update 84) Your runs back with what you own - shown once you've recorded a run (most players never do)
     -- (Update 96) the Book: what you hold as a fund sees it (full Wolf)
-    you = { { "portfolio", "Holdings", "portfolio", "portfolio" }, { "journal", "Trades", "portfolio", "journal" },
-        { "fund", "The Book", "portfolio", "fund", full = true },
+    -- (Update 170, Jay) Saved to sell later (the Book) folded into Holdings: what you paid and since when are Holdings'
+    -- own columns, the warning under your peak is Holdings' line; Trades is Sales (it isn't player trades)
+    you = { { "portfolio", "Holdings", "portfolio", "portfolio" }, { "journal", "Sales", "portfolio", "journal" },
         { "sessions", "Sessions", "sessions", show = function() return FT.Session and FT.Session.List and #FT.Session.List() > 0 end } },
 }
 -- the group a page belongs to (the tab that lights up for it)
@@ -862,6 +863,8 @@ end
 -- a section of a group: its page, then its view; every bar of the group shows it
 -- (Update 135) reopen: the tab coming back where it was (the window reopened, the tab clicked) - a drops list stays
 function FT.ShowSub(group, key, reopen)
+    -- (Update 170) the Book (Saved to sell later) is Holdings now
+    if group == "you" and key == "fund" then key = "portfolio" end
     -- (Update 152) the Raid & PvP tab is gone: raid consumables are Invest's Raiders, PvP's are the event picks
     if group == "raidpvp" then
         if key == "pvp" then return FT.ShowSub("make", "events") end

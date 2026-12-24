@@ -13,7 +13,6 @@ local portfolioParts = {} -- what the Portfolio view shows (hidden in the other 
 local journal             -- the Journal view
 local charsView           -- the Characters view
 local sellView            -- the Sell yours view (what to do with each thing you own)
-local fundView            -- (Update 96) the Book (FT.Fund)
 local STALE_DAYS = 7      -- a character's bank or mailbox not seen for this long: its numbers are old
 
 local function NameCell(row) return UI.IconCell(row, 26, 20, 12) end
@@ -196,7 +195,8 @@ local function HoldingTip(row, x)
         local ages = AgeLine(name, x.chars[name])
         if ages then GameTooltip:AddLine("   " .. ages, 0.5, 0.53, 0.58, true) end
     end
-    -- (Update 81) what you paid, plainly
+    -- (Update 81) what you paid, plainly (how you got it and since when: the row's own columns, which already held
+    -- what the Book said - Update 170 folded the Book in with nothing to add here)
     local paidText = FT.PaidText and FT.PaidText(x.id)
     if paidText then
         GameTooltip:AddLine(" ")
@@ -263,6 +263,27 @@ function T.Build(p)
     T.sub:SetPoint("LEFT", T.viewSeg, "RIGHT", 14, 0)
     T.sub:SetPoint("RIGHT", T.byWho, "LEFT", -12, 0)
     T.sub:SetText(L["Bags, banks and mailboxes of your characters on this server, at auction house prices"])
+    -- (Update 170) the line is a button on Holdings: under your peak with buys held back, a click brings them back;
+    -- else what you sold this week, a click opens Sales
+    T.subHit = CreateFrame("Button", nil, p)
+    T.subHit:SetAllPoints(T.sub)
+    T.subHit:SetScript("OnClick", function()
+        local g = FT.Fund and FT.Fund.Guard and FT.Fund.Guard()
+        if g == "stop" then
+            UI.Confirm({ title = L["Go on anyway"], text = L["Wolf held back new buys because what you own fell far under its peak. This brings them back until your next peak."],
+                ok = L["Go on anyway"], onOK = function() FT.Fund.Resume(); T.Refresh() end })
+        elseif T.salesWeek then
+            T.SetView("journal")
+        end
+    end)
+    T.subHit:SetScript("OnEnter", function(self)
+        local g = FT.Fund and FT.Fund.Guard and FT.Fund.Guard()
+        if g ~= "stop" and not T.salesWeek then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(g == "stop" and L["Click: bring Wolf's buys back"] or L["Click: your sales"], 0.6, 0.64, 0.7)
+        GameTooltip:Show()
+    end)
+    T.subHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     -- v0.42: where your gold sits (Today shows the worth and its moves), and beside it the table of what the chosen
     -- part holds
@@ -293,7 +314,6 @@ function T.Build(p)
     T.BuildJournal(p)
     T.BuildChars(p)
     T.BuildSell(p)
-    T.BuildFund(p)
 
     UI.OnSize(p, function()
         T.donutBox:ClearAllPoints()
@@ -822,6 +842,7 @@ local VIEW_LINES = {
 }
 
 function T.SetView(view)
+    if view == "fund" then view = "portfolio" end -- (Update 170) the Book is Holdings now
     state.view = view
     if T.viewSeg then T.viewSeg:SetValue(view) end
     if view == "sessions" then
@@ -834,10 +855,11 @@ function T.SetView(view)
         T.byWho:SetValue(view == "chars" and "chars" or "portfolio")
     end
     -- each view's frame shown alone (the Portfolio view: its parts), and its line under the bar
-    local frames = { journal = journal, chars = charsView, sell = sellView, fund = fundView }
+    local frames = { journal = journal, chars = charsView, sell = sellView }
     for key, frame in pairs(frames) do frame:SetShown(key == view) end
     for _, x in ipairs(portfolioParts) do x:SetShown(frames[view] == nil) end
     UI.FitSize(T.sub, L[VIEW_LINES[view] or VIEW_LINES.portfolio], 11, 2)
+    if T.subHit then T.subHit:SetShown(view == "portfolio") end
     T.Refresh()
 end
 
@@ -1014,50 +1036,10 @@ function T.BuildSell(p)
 end
 
 ---------------------------------------------------------------------------
--- (Update 96) The Book (FT.Fund, Portfolio.lua): every position as a fund sees it - its kind, what you paid, the plan to
--- get out, how long you've held it, what to watch - under your mandate, the drawdown guard and the monthly letter
+-- (Update 96) The Book's view went in Update 170 (Jay): folded into Holdings - what you paid and since when are
+-- Holdings' own columns already (How you got it, Since), the warning under your peak is Holdings' line (tools/archive/update-170/TabPortfolio.lua).
+-- The mandate, the guard and the letter still work (Portfolio.lua's FT.Fund).
 ---------------------------------------------------------------------------
-function T.BuildFund(p)
-    local M = FT.Tabs.signals
-    local f = M.ListView(p, function(x, button, row)
-        if button == "RightButton" then if FT.Link then FT.Link.Menu(x.id, row) end return end
-        if UI.ItemClick(x.id) then return end
-        FT.PeekItem(x.id)
-    end, function(row, x)
-        UI.TipItem(row, x.id)
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(x.kindName, 1, 0.82, 0)
-        if x.why then UI.TipWords(x.why, true) end
-        if x.plan then UI.TipWords(L["Plan"] .. ": " .. x.plan, true) end
-        for _, fl in ipairs(x.flags or {}) do GameTooltip:AddLine(fl, 1, 0.6, 0.2, true) end
-        GameTooltip:Show()
-    end, true)
-    f:ClearAllPoints()
-    f:SetPoint("TOPLEFT", 8, -36)
-    f:SetPoint("BOTTOMRIGHT", -8, 8)
-    local opts = {}
-    for _, k in ipairs({ "steady", "balanced", "aggressive" }) do
-        opts[#opts + 1] = { k, L[FT.Fund.MANDATES[k].name], tip = L[FT.Fund.MANDATES[k].what] }
-    end
-    f.mandate = UI.Segmented(f, opts, function(v)
-        FT.S.mandate = v
-        FT.Fire("FT_INVENTORY_CHANGED")
-        T.RefreshFund()
-    end, 22)
-    f.mandate:SetPoint("TOPLEFT", 0, -2)
-    f.letter = UI.Button(f, L["The letter"], 10, 22, "default", function() FT.Fund.ShowLetter() end)
-    f.letter:FitText(20)
-    f.letter:SetPoint("LEFT", f.mandate, "RIGHT", 10, 0)
-    f.letter:SetTip(L["The letter"], L["Your month in a few lines: how what you own did against the market, what worked and what didn't, Wolf's record, what's coming."])
-    f.resume = UI.Button(f, L["Go on anyway"], 10, 22, "default", function() FT.Fund.Resume(); T.RefreshFund() end)
-    f.resume:FitText(20)
-    f.resume:SetPoint("LEFT", f.letter, "RIGHT", 10, 0)
-    f.resume:SetTip(L["Go on anyway"], L["Wolf held back new buys because what you own fell far under its peak. This brings them back until your next peak."])
-    f.resume:Hide()
-    f.list:SetEmptyText(L["Nothing held yet. Log in each character once and open its bags, bank and mailbox."])
-    fundView = f
-end
-
 -- (Update 97, Jay: "the paid is fake... I farmed all of it") what a position cost, said by how it was got: "paid"
 -- only for auction buys; farmed stock is its worth when looted, stock from before Wolf its worth the first day seen
 function T.GotText(x)
@@ -1074,40 +1056,6 @@ function T.GotText(x)
     return string.format(L["worth %s when Wolf first saw it"], money) .. pct
 end
 
-function T.RefreshFund()
-    if not (fundView and fundView:IsShown()) then return end
-    local F = FT.Fund
-    local pos, worth = F.Positions()
-    local rows = {}
-    for _, x in ipairs(pos) do
-        local bits = { FT.C("accent", x.kindName) }
-        local got = T.GotText(x)
-        if got then bits[#bits + 1] = got end
-        if x.plan then bits[#bits + 1] = x.plan end
-        if x.days and x.days >= 1 then bits[#bits + 1] = string.format(x.days == 1 and L["%d day"] or L["%d days"], x.days) end
-        if x.flags[1] then bits[#bits + 1] = FT.C("orange", "! " .. x.flags[1]) end
-        rows[#rows + 1] = { id = x.id, qty = x.qty, kindName = x.kindName, plan = x.plan, flags = x.flags, why = x.reason,
-            reason = table.concat(bits, FT.C("dim", "  ·  ")), fit = true, value = FT.C("up", FT.Money(math.floor(x.value), "short")),
-            signal = x.signal, label = x.label, sortV = x.value }
-    end
-    local m = F.Mandate()
-    fundView.mandate:SetValue(m)
-    local g, dd, peak = F.Guard()
-    fundView.resume:SetShown(g == "stop")
-    local head = string.format(L["%d positions, %s with your gold"], #rows, FT.Money(math.floor(worth), "short"))
-    fundView.count:SetText(head)
-    local hint
-    if g == "stop" then
-        hint = FT.C("down", string.format(L["%s under your peak of %s: Wolf holds back new buys until it recovers."], FT.Pct(dd):gsub("^%+", ""), FT.Money(math.floor(peak), "short")))
-    elseif g == "warn" then
-        hint = FT.C("orange", string.format(L["%s under your peak of %s: trim the positions marked Rethink first."], FT.Pct(dd):gsub("^%+", ""), FT.Money(math.floor(peak), "short")))
-    else
-        hint = (FT.Trust and FT.Trust.Line and FT.Trust.Line()) or L["Each position's plan comes from what you paid and your mandate; Wolf's own buys get Wolf's exit."]
-    end
-    UI.FitBits(fundView.hint, hint)
-    fundView.list:SetItems(rows, true)
-end
-
 function T.RefreshSell()
     if not (sellView and sellView:IsShown()) then return end
     local list = FT.Tabs.signals.SellYours()
@@ -1117,12 +1065,37 @@ function T.RefreshSell()
     sellView.list:SetItems(list, true)
 end
 
+-- (Update 170) Holdings' line: the Book's warning when what you own is well under its peak; else what it is, and what
+-- you sold this week (Sales' headline)
+function T.HoldingsLine()
+    local F = FT.Fund
+    local g, dd, peak
+    if F and F.Guard then g, dd, peak = F.Guard() end
+    if g == "stop" then
+        return FT.C("down", string.format(L["%s under your peak of %s: Wolf holds back new buys until it recovers."], FT.Pct(dd):gsub("^%+", ""), FT.Money(math.floor(peak), "short")))
+            .. FT.C("dim", "  ·  " .. L["click to go on anyway"])
+    elseif g == "warn" then
+        return FT.C("orange", string.format(L["%s under your peak of %s: trim the positions marked Rethink first."], FT.Pct(dd):gsub("^%+", ""), FT.Money(math.floor(peak), "short")))
+    end
+    T.salesWeek = nil
+    local J = FT.Journal
+    if J and J.Summary then
+        local ok, tot = pcall(J.Summary, time() - 7 * 86400)
+        if ok and tot and (tot.income or 0) > 0 then
+            T.salesWeek = tot.income
+            return L["Bags, banks and mailboxes, at auction house prices"] .. FT.C("dim", "  ·  ") .. FT.C("text", string.format(L["sold %s this week"], FT.Money(math.floor(tot.income), "short")))
+        end
+    end
+    return L["Bags, banks and mailboxes of your characters on this server, at auction house prices"]
+end
+
 function T.Refresh()
-    if state.view == "fund" then return T.RefreshFund() end
+    if state.view == "fund" then state.view = "portfolio" end
     if state.view == "journal" then return T.RefreshJournal() end
     if state.view == "chars" then return T.RefreshChars() end
     if state.view == "sell" then return T.RefreshSell() end
     T.rows, T.total = FT.Port.Rows()
+    if T.sub then UI.FitBits(T.sub, T.HoldingsLine()) end
     T.FillDonut()
     T.RefreshList()
 end

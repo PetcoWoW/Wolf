@@ -2597,8 +2597,11 @@ step("the book", function()
   assert(F.Guard() == "warn", "Steady warns from 10%")
   local letter = F.Letter()
   assert(#letter >= 3 and letter[#letter][3] == F.ShareLetter, "the letter, its share line last")
+  -- (Update 170, Jay) the Book is Holdings now: an old link to it opens Holdings, whose line carries the warning
   FT.Show("you"); FT.ShowSub("you", "fund"); mock.run(1)
-  assert(FT.Tabs.portfolio.View() == "fund", "the Book opens")
+  assert(FT.Tabs.portfolio.View() == "portfolio", "the Book's links open Holdings")
+  local line = (FT.Tabs.portfolio.HoldingsLine() or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  assert(line:find("under your peak", 1, true), "Holdings' line warns under your peak: " .. line)
   F.ShowLetter(); mock.run(0.2); FT.News.Hide()
   print("the book: " .. #pos .. " positions, " .. #letter .. " lines in the letter")
   FT.S.mandate, FT.db.worthDaily, FT.db.fund = keepM, keepWD, keepFund
