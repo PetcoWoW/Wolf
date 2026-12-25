@@ -1216,6 +1216,9 @@ function Ses.Running() local s = FT.db.session return s ~= nil and not s.paused 
 local function Zone()
     return (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or "?"
 end
+-- (Update 174) the battlegrounds by name (Ses.InPvP below; Update 175: up here, Stop reads it too)
+local BATTLEGROUNDS = { ["Alterac Valley"] = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true }
+Ses.BATTLEGROUNDS = BATTLEGROUNDS
 
 -- seconds it has run (pauses left out)
 function Ses.Elapsed(s)
@@ -1291,6 +1294,12 @@ function Ses.Start(auto)
     if not auto and FT.db.parked then
         FT.db.session, FT.db.parked = FT.db.parked, nil
         Ses.Stop("your own session")
+    end
+    -- (Update 175, Jay's AV session: one of his own, started inside, 523 loots of battleground over two days) no
+    -- session starts in a battleground or an arena, yours included: one line says so
+    if not auto and Ses.InPvP() then
+        FT.Print(L["Not in a battleground or an arena: start your session once you're out."])
+        return
     end
     local inside, ikind = false, nil
     inside, ikind = FT.Instance()
@@ -1441,7 +1450,7 @@ function Ses.Stop(why)
     s.kind = KindOf(s) -- (v0.68) for Spots: what you farmed there (herbs, mining, skinning, cloth, mobs)
     -- (v0.68) your best this week: the best gold an hour of your sessions of the last 7 days (20 minutes or more)
     local bestWeek = true
-    if sum.perHour and s.secs >= 1200 then
+    if sum.perHour and s.secs >= 1200 and not BATTLEGROUNDS[s.zone or ""] then -- (Update 175) a battleground: never your best
         local n = 0
         for _, x in ipairs(FT.db.sessions or {}) do
             if (x.stop or 0) > time() - 7 * 86400 and (x.secs or 0) >= 1200 then
@@ -1557,8 +1566,6 @@ local HEARTH = { [8690] = true, [556] = true } -- Hearthstone, Astral Recall
 -- (Update 174, Jay's screenshot: a session called Alterac Valley, 10 hours on) a battleground or an arena is never a
 -- farming place. Inside one the client can answer with secrets (Update 170 read those as "out in the world"), so the
 -- zone's name decides too
-local BATTLEGROUNDS = { ["Alterac Valley"] = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true }
-Ses.BATTLEGROUNDS = BATTLEGROUNDS
 function Ses.InPvP()
     if BATTLEGROUNDS[Zone()] then return true end
     if not IsInInstance then return false end
@@ -1676,6 +1683,17 @@ local function AutoEnd(why)
 end
 Ses.AutoEnd = AutoEnd
 
+-- (Update 175, Jay's /wolf session why: "Alterac Valley · 15 min, 523 loots") paused for going quiet: the clock counts
+-- up to your last loot, never before it started running. The quiet stretch was taken off the whole session - time
+-- logged out included, never counted to begin with - and ate the hours before it (10 hours down to 15 minutes)
+local function PauseQuiet(s, now)
+    local last = s.lastAt or s.start or now
+    if s.since then s.secs = (s.secs or 0) + math.max(0, math.min(last, now) - s.since) end
+    s.since, s.paused, s.idle, s.pausedAt = nil, true, true, last
+    FT.Fire("FT_SESSION_CHANGED")
+end
+Ses.PauseQuiet = PauseQuiet
+
 -- the idle check (every 30 seconds): paused after your quiet stretch (taken back off), over after 15 minutes
 -- paused; a city or an inn for two minutes, or a flight: over
 function Ses.AutoTick(now)
@@ -1685,11 +1703,7 @@ function Ses.AutoTick(now)
     -- (Update 174) your own session: paused after a quarter hour with no loot or trade, the quiet time taken back off
     -- (it ran on and on, hours of nothing counted into your gold an hour); never ended
     if not s.auto then
-        if not s.paused and now - (s.lastAt or s.start) > TRADE_IDLE then
-            s.secs = math.max(0, Ses.Elapsed(s) - (now - (s.lastAt or s.start)))
-            s.since, s.paused, s.idle, s.pausedAt = nil, true, true, s.lastAt or now
-            FT.Fire("FT_SESSION_CHANGED")
-        end
+        if not s.paused and now - (s.lastAt or s.start) > TRADE_IDLE then PauseQuiet(s, now) end
         return
     end
     if UnitOnTaxi and UnitOnTaxi("player") then return AutoEnd("flight") end
@@ -1697,8 +1711,7 @@ function Ses.AutoTick(now)
     -- usual 15 minutes paused, over
     if s.trading then
         if not s.paused and now - (s.lastAt or s.start) > TRADE_IDLE then
-            s.secs = math.max(0, Ses.Elapsed(s) - (now - (s.lastAt or s.start)))
-            s.since, s.paused, s.idle, s.pausedAt = nil, true, true, s.lastAt or now
+            PauseQuiet(s, now)
             FT.Fire("FT_SESSION_CHANGED")
         elseif s.paused and now - (s.pausedAt or now) > AUTO_END then
             AutoEnd("paused")
@@ -1713,8 +1726,7 @@ function Ses.AutoTick(now)
     end
     local idle = Ses.IdleAfter(s)
     if not s.paused and now - (s.lastAt or s.start) > idle then
-        s.secs = math.max(0, Ses.Elapsed(s) - (now - (s.lastAt or s.start)))
-        s.since, s.paused, s.idle, s.pausedAt = nil, true, true, s.lastAt or now
+        PauseQuiet(s, now)
         FT.Fire("FT_SESSION_CHANGED")
     elseif s.paused and now - (s.pausedAt or now) > AUTO_END then
         AutoEnd("paused")
@@ -1949,6 +1961,21 @@ FT.On("PLAYER_ENTERING_WORLD", function(login, reload)
     if s and s.auto and (Ses.InPvP() or (BATTLEGROUNDS[s.zone] and Zone() ~= s.zone)) then
         AutoEnd("instance")
         s = FT.db.session
+    end
+    -- (Update 175) your own session: paused while you're in a battleground or an arena (its time and loot not
+    -- counted), back on once you're out
+    if s and not s.auto then
+        local now = time()
+        if Ses.InPvP() then
+            if not s.paused then
+                if s.since then s.secs = (s.secs or 0) + math.max(0, now - s.since) end
+                s.since, s.paused, s.idle, s.pausedAt, s.bg = nil, true, nil, now, true
+                FT.Fire("FT_SESSION_CHANGED")
+            end
+        elseif s.bg then
+            s.since, s.paused, s.pausedAt, s.bg, s.lastAt = now, nil, nil, nil, now
+            FT.Fire("FT_SESSION_CHANGED")
+        end
     end
     if not IsInInstance then return end
     local inside, kind = Ses.RealInstance() -- (Update 166: was IsInInstance - a layer hop read as an instance)

@@ -1171,7 +1171,8 @@ local function AtPlace(s)
     end
     local usual = secs >= 600 and worth / secs * 3600 or nil
     local r = Rate(s)
-    return usual, n >= 2 and r and best and r >= best
+    local bg = FT.Session.BATTLEGROUNDS and FT.Session.BATTLEGROUNDS[PlaceOf(s)] -- (Update 175) never "best"
+    return usual, not bg and n >= 2 and r and best and r >= best
 end
 -- a day's heading in the list: TODAY, YESTERDAY, the weekday this past week, else the date
 local function DayHead(t)

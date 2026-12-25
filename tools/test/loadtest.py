@@ -1153,7 +1153,60 @@ step("tracker an evening", function()
     loot(13463)
     assert(not own.paused and S.Current() == own, "the next loot: on again, the same session")
     S.Stop("you")
-    print("tracker an evening: Felwood, Winterspring, Alterac Valley (none), Felwood again; your own session paused when quiet")
+    -- (Update 175, Jay's /wolf session why: "Alterac Valley · 15 min, 523 loots") quiet after a log-out: the hours
+    -- counted before it stay counted (the quiet was taken off the whole session: 10 hours down to 15 minutes)
+    for _, auto in ipairs({ false, true }) do
+      local now = time()
+      FT.db.session = { start = now - 2 * 86400, since = now - 1800, secs = 36000, items = {}, money = 0, zone = "Felwood",
+        auto = auto or nil, lastAt = now - 86400, loots = 500, gaps = { 30, 30, 30, 30 } }
+      local s = S.Current()
+      S.AutoTick()
+      assert(s.paused, (auto and "farming" or "your own") .. " session quiet since before the log-out: paused")
+      assert(S.Elapsed(s) == 36000, (auto and "farming" or "your own") .. " session: its 10 hours kept, " .. S.Elapsed(s))
+      FT.db.session = nil
+      -- quiet while it runs: only the time up to the last loot counts
+      FT.db.session = { start = now - 3600, since = now - 3600, secs = 600, items = {}, money = 0, zone = "Felwood",
+        auto = auto or nil, lastAt = now - 1200, loots = 40, gaps = { 30, 30, 30, 30 } }
+      s = S.Current()
+      S.AutoTick()
+      assert(s.paused and S.Elapsed(s) == 600 + 2400, (auto and "farming" or "your own") .. " session: counted to the last loot, " .. S.Elapsed(s))
+      FT.db.session = nil
+    end
+    -- your own session in a battleground: paused there (its loot not counted), back on outside; none starts inside
+    S.Start()
+    own = S.Current()
+    loot(13463)
+    issecretvalue = function(v) return v == SECRET end
+    IsInInstance = function() return SECRET, SECRET end
+    GetInstanceInfo = function() return SECRET, SECRET end
+    zone = "Alterac Valley"
+    mock.fire("PLAYER_ENTERING_WORLD")
+    assert(S.Current() == own and own.paused, "your own session in a battleground: paused")
+    local before, secsIn = own.items[17306] or 0, S.Elapsed(own)
+    loot(17306); loot(17306); mock.now = mock.now + 1500
+    assert((own.items[17306] or 0) == before and own.paused and S.Elapsed(own) == secsIn, "its loot and time there not counted")
+    IsInInstance, GetInstanceInfo, issecretvalue = function() return false end, keep.gi, keep.sec
+    zone = "Felwood"
+    mock.fire("PLAYER_ENTERING_WORLD")
+    assert(not own.paused, "out of the battleground: on again")
+    S.Stop("you")
+    zone = "Alterac Valley"
+    S.Start()
+    assert(S.Current() == nil, "Start a session in a battleground: none")
+    zone = "Felwood"
+    -- a battleground's session is never your best this week
+    FT.db.sessions = {
+      { start = time() - 9000, stop = time() - 7000, secs = 2000, worth = 100000, zone = "Felwood" },
+      { start = time() - 6000, stop = time() - 4000, secs = 2000, worth = 100000, zone = "Felwood" } }
+    FT.db.session = { start = time() - 1500, since = time() - 1500, secs = 0, items = { [17306] = 500 }, money = 7600000,
+      zone = "Alterac Valley", lastAt = time(), loots = 523 }
+    local told = {}
+    local tell = FT.Tell
+    FT.Tell = function(m) told[#told + 1] = m end
+    S.Stop("you")
+    FT.Tell = tell
+    assert(told[1] and not told[1]:find("best spot"), "a battleground's session: not your best spot (" .. tostring(told[1]) .. ")")
+    print("tracker an evening: Felwood, Winterspring, Alterac Valley (none), Felwood again; your own session paused when quiet, and in a battleground")
   end)
   IsInInstance, GetRealZoneText, UnitIsDeadOrGhost, IsInGroup, issecretvalue, GetInstanceInfo = keep.inst, keep.zone, keep.dead, keep.group, keep.sec, keep.gi
   IsResting, FT.S.autoSession = keep.rest, keep.auto
