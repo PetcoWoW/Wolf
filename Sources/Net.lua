@@ -31,7 +31,7 @@ local QUEUE_MAX = 300         -- (Update 132) messages waiting to go, at most
 
 local queue = {}
 local bestOf = {} -- (v0.51) the pooled loot's index: "F" / "O" -> item -> { key, per, c } (Index below)
-local pending = {} -- id -> { p, from, t } a price waiting for a second user
+local pending = {} -- id -> { { p, from, t }, ... } prices waiting for a second user (Update 176: the last few Wolfs)
 
 -- (Update 109) under the one switch, Share prices
 local function On() return FT.S and FT.S.net ~= false and FT.S.sharePrices ~= false end
@@ -250,23 +250,78 @@ function N.Queued() return #queue end
 -- The junk guard
 ---------------------------------------------------------------------------
 -- "take": use it now; "hold": far off, waiting for a second user; "drop"
--- RULE R6: a price 3x off what we know waits for a second Wolf
+-- RULE R6: a price far off what we know waits for a second Wolf.
+-- (Update 176, Jay: "what if the price is incorrect, or it's like a bait price? Do we have a guard against it
+-- overriding Wolf's Blizzard API data?") "Far off" is ~30% from Blizzard's newest low for it - 2x when that's over 3
+-- hours old, below - (was 3x what we knew - and
+-- what we knew could be another Wolf's price already). Until a second Wolf says the same (within 10%, within 2
+-- hours), the item keeps Blizzard's price, or your own. 50x off: dropped. An item Blizzard's file doesn't have:
+-- your own price for it, else taken (nothing to judge it by)
+-- (Update 176, the robot's December hours on PvP Alliance: an item's lowest moved 30%+ in an hour 9% of the time, in
+-- a day 33%; PvE's and PvP's differed 30%+ at the same hour on 48% of items) the band follows how old Blizzard's
+-- price is: ~30% either way when it's 3 hours old or newer; 2x either way when older (a CurseForge Wolf's file can be
+-- days old - at 30% a third of the right prices would wait; at 2x, 9%)
+local PEER_BAND, PEER_BAND_OLD, PEER_FRESH = 0.30, 1.0, 3 * 3600
+N.PEER_BAND, N.PEER_BAND_OLD, N.PEER_FRESH = PEER_BAND, PEER_BAND_OLD, PEER_FRESH
+local OWN_SOURCES = { full = true, mine = true, live = true, search = true, snipe = true, feed = true, auctionator = true }
+N.OWN_SOURCES = OWN_SOURCES
+-- Blizzard's newest low for it and when (else your own price, seen by Wolf itself); nil: nothing to judge by
+function N.Anchor(id)
+    local F = FT.Feed
+    local h = F and F.On and F.On() and F.House and F.House()
+    local e = h and h.items and h.items[id]
+    if e and e.p and e.p > 0 then return e.p, h.t end
+    local own, t, src = FT.Price(id)
+    if own and own > 0 and OWN_SOURCES[src or ""] then return own, t end
+    return nil
+end
+function N.Band(anchorT)
+    return (anchorT and time() - anchorT <= PEER_FRESH) and PEER_BAND or PEER_BAND_OLD
+end
+local pendingN = 0
+local PENDING_PER = 4 -- (Update 176) the last few Wolfs' prices for an item, so one wrong first sender can't stop two right ones agreeing
 local function Guard(id, p, from, t)
-    local own = FT.Price(id)
-    local s = FT.An and FT.An.Stats(id)
-    local known = (s and (s.fair or s.avg)) or own
+    if not (id and p and p > 0 and p < math.huge) then return "drop" end
+    t = t or time()
+    local known, knownT = N.Anchor(id)
     if not known or known <= 0 then return "take" end
     local r = p / known
     if r > DROP or r < 1 / DROP then return "drop" end
-    if r < OUTLIER and r > 1 / OUTLIER then return "take" end
-    local w = pending[id]
-    if w and Short(w.from) ~= Short(from) and math.abs(w.p - p) <= AGREE * math.max(w.p, p) and math.abs(w.t - t) <= AGREE_WITHIN then
-        pending[id] = nil
-        return "take", (w.p + p) / 2
+    local band = 1 + N.Band(knownT)
+    if r <= band and r >= 1 / band then return "take" end
+    local list = pending[id]
+    if not list then
+        list = {}
+        pending[id] = list
+        pendingN = pendingN + 1
+        -- (a whole market from somewhere wrong can hold thousands: the old ones go when there are many)
+        if pendingN > 8000 then
+            local now = time()
+            for k, l in pairs(pending) do
+                local fresh = false
+                for _, x in ipairs(l) do if now - x.t <= AGREE_WITHIN then fresh = true break end end
+                if not fresh and k ~= id then pending[k] = nil; pendingN = pendingN - 1 end
+            end
+        end
     end
-    pending[id] = { p = p, from = from, t = t }
+    local me = Short(from)
+    for i = #list, 1, -1 do
+        local w = list[i]
+        if math.abs(w.t - t) > AGREE_WITHIN then
+            table.remove(list, i)
+        elseif Short(w.from) ~= me and math.abs(w.p - p) <= AGREE * math.max(w.p, p) then
+            pending[id] = nil
+            pendingN = pendingN - 1
+            return "take", (w.p + p) / 2
+        end
+    end
+    -- (the same Wolf saying it again doesn't make it agreed: its newest price replaces its last)
+    for i = #list, 1, -1 do if Short(list[i].from) == me then table.remove(list, i) end end
+    list[#list + 1] = { p = p, from = from, t = t }
+    while #list > PENDING_PER do table.remove(list, 1) end
     return "hold"
 end
+function N.Held() return pendingN end
 N.Guard = Guard
 
 ---------------------------------------------------------------------------

@@ -25,12 +25,12 @@ send WOLFBBD WHISPER Dan: N | 1 | <house> | Dan-Doomhowl | same | @659.25
 send WOLFBBD WHISPER Dan: N | 1 | <house> | Dan-Doomhowl | off | @662.25
 -- receiving compact
 mark scan: peer
-log scan: 150 items, worth 38555750, peer
-compact: took 150, sum 137256520, first 4923,122687,4,1860
+log scan: 150 items, worth 25766487, peer
+compact: took 98, sum 96658170, first 4923,122687,4,1860
 -- receiving the old format
 mark scan: peer
-log scan: 150 items, worth 38555750, peer
-old format: took 150, sum 137256520, first 7513,304407,4,660
+log scan: 150 items, worth 29144180, peer
+old format: took 117, sum 107817075, first 7513,304407,4,660
 -- a compact transfer garbled on the way
 print: The exchange: the compact data came changed on the way. From now on the old format is asked for - press Exchange again.
 old format asked for now: true
@@ -62,9 +62,9 @@ send WOLFBBD WHISPER Carol: Q | 1 | <house> | @8034.5 | m | 3
 send WOLFBBD WHISPER Kim: P | 1 | Kim-Doomhowl | @23 | 3 | 2
 tell: Receiving prices from Kim (their scan: just now)...
 mark scan: peer
-log scan: 150 items, worth 38555750, peer
-print: Received 150 prices from Kim (their scan: just now).
-by whisper: took 150, sum 137251270, first 4923,122687,4,1825
+log scan: 150 items, worth 25766487, peer
+print: Received 98 prices from Kim (their scan: just now).
+by whisper: took 98, sum 96654740, first 4923,122687,4,1825
 -- sending through a fight
 send WOLFBBD WHISPER Mo: O | 1 | <house> | @1504.25 | 46
 send WOLFBBD WHISPER Mo: C | 1 | <house> | @1506 | 46 | 2 | s
@@ -78,7 +78,7 @@ send WOLFBBD2 WHISPER Mo: Z | 4 | "$z$NnUu%8~XY#c''tSu'A_VYu(-WXd#c)NiTYu*;lVdu+
 send WOLFBBD WHISPER Mo: Z | 5 | M]6yRYuMSTdu"5kVnu"LbWu#5gPYu#LzRdu$6mTn#c&#lPdu&<iRn$Y(G_Pnu)3tQ
 send WOLFBBD WHISPER Mo: E | 5 | 46
 -- a transfer that goes quiet
-quiet: took 33, sum 40740388, first 3813,65807,4,660.25
+quiet: took 27, sum 34434627, first 3813,65807,4,660.25
 -- stop, test
 print: Exchange stopped.
 print: Exchange test: which ways the game carries Wolf's hidden messages (the realm restricts addon messages: unknown)...

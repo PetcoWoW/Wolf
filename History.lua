@@ -560,7 +560,8 @@ function H.TypicalFull(id, n)
 end
 -- a thin listing far off the usual price (a stray stack, a troll price): not taken as the price
 function H.Odd(id, p, q, source)
-    if source == "feed" or (q and q >= GUARD_Q) then return false end
+    -- (Update 176) another Wolf's price is checked however many it says are listed (a count is easy to say)
+    if source == "feed" or (q and q >= GUARD_Q and source ~= "peer") then return false end
     local u = Usual(id)
     return u ~= nil and (p < u * GUARD_LO or p > u * GUARD_HI), u
 end

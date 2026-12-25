@@ -289,6 +289,9 @@ function SA.SellingOut(id)
     if not (per and per >= SA.OUT_PER_DAY) then return nil end
     local l = FT.Hist and FT.Hist.Latest and FT.Hist.Latest(id)
     if not (l and l.t and time() - l.t <= SA.OUT_AGE) then return nil end
+    -- (a count Wolf saw itself or Blizzard's file says: another Wolf saying "none listed" is easy to say)
+    local own = FT.Net and FT.Net.OWN_SOURCES
+    if own and not own[l.source or ""] then return nil end
     local listed = l.gone and 0 or l.q
     if not listed then return nil end
     local usual = FT.Engine and FT.Engine.UsualStock and FT.Engine.UsualStock(id, true)

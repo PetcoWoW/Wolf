@@ -779,11 +779,13 @@ local function OnBegin(channel, sender, house, tWire, countText, dense, origin)
     if manual then FT.Tell(L["Receiving prices from %s (their scan: %s)..."]:format(from, FT.Ago(t))) end
 end
 
--- a price far from what we know is a mistake (or a joke): left out
-local function Believable(id, p)
-    local ours, _, source = FT.Price(id)
-    if not ours or ours <= 0 or source == "peer" then return true end
-    return p < ours * 50 and p > ours / 50
+-- a price far from what we know: (Update 176) the live prices' guard (Sources/Net.lua, RULE R6) - 30% from
+-- Blizzard's newest low for it waits for a second Wolf, 50x is dropped. The price taken: theirs, or the two agreed
+local function Believable(id, p, from, t)
+    local G = FT.Net and FT.Net.Guard
+    if not G then return "take", p end
+    local verdict, agreed = G(id, p, from, t)
+    return verdict, agreed or p
 end
 
 -- one price of a transfer: item, price, listed (nil: unknown), age in minutes before their scan
@@ -791,8 +793,10 @@ local function Take(st, id, p, q, age)
     if not (id and p) or id <= 0 or id >= 10000000 or p <= 0 or p >= MAX_PRICE then return end
     st.got = st.got + 1
     if q and (q <= 0 or q > 1000000) then q = nil end
-    if not Believable(id, p) then return end
-    FT.Hist.Observe(id, p, q, nil, st.t - math.min(age or 0, WINDOW / 60) * 60, "peer")
+    local t = st.t - math.min(age or 0, WINDOW / 60) * 60
+    local verdict, use = Believable(id, p, st.from, t)
+    if verdict ~= "take" then st.held = (st.held or 0) + 1 return end
+    FT.Hist.Observe(id, use, q, nil, t, "peer")
     st.taken = st.taken + 1
     st.value = st.value + p * (q or 0)
 end
@@ -861,7 +865,8 @@ local function Finish(sender, ended)
         -- small one - someone's search, the prices that changed - made Wolf skip the newer Blizzard prices for all
         -- the rest. The newer prices of the items it brought are kept either way (newest wins, item by item)
         local h = FT.Feed and FT.Feed.House and FT.Feed.House()
-        if st.got >= math.max(500, (h and h.count or 0) * 0.5) then
+        -- (Update 176) by what was taken: a transfer mostly held back (far off Blizzard's) isn't a whole market
+        if st.taken >= math.max(500, (h and h.count or 0) * 0.5) then
             FT.R().meta.lastPeerWhole = math.max(FT.R().meta.lastPeerWhole or 0, st.t)
         end
         if not FT.Hist.HasScan(st.t) then

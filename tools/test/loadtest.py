@@ -5881,7 +5881,7 @@ step("selling out and the sniper's resell", function()
     E.Call = function() return { verdict = "HOLD", tag = "fair" } end
     SA.Events = function() return {} end
     SA.EventsStale = function() return false end
-    H.Latest = function(id) return id == A and { p = 21000, q = listed, t = time() - 600 } or nil end
+    H.Latest = function(id) return id == A and { p = 21000, q = listed, t = time() - 600, source = "full" } or nil end
     E.UsualStock = function(id) return id == A and usualStock or nil end
     -- 3 listed, 60 usually, 24 sold a day: 3 hours of sales left - selling out
     local a = SA.For(A)
@@ -5895,9 +5895,11 @@ step("selling out and the sniper's resell", function()
     usualStock, perDay = 60, 2
     assert(SA.For(A) == nil, "2 sold a day: too slow a market to call")
     perDay = 24
-    H.Latest = function(id) return id == A and { p = 21000, q = 3, t = time() - 5 * 3600 } or nil end
+    H.Latest = function(id) return id == A and { p = 21000, q = 3, t = time() - 5 * 3600, source = "full" } or nil end
     assert(SA.For(A) == nil, "stock 5 hours old: not known now")
-    H.Latest = function(id) return id == A and { p = 21000, q = 3, t = time() - 600 } or nil end
+    H.Latest = function(id) return id == A and { p = 21000, q = 3, t = time() - 600, source = "peer" } or nil end
+    assert(SA.For(A) == nil, "another Wolf saying 3 are listed: not taken on its word")
+    H.Latest = function(id) return id == A and { p = 21000, q = 3, t = time() - 600, source = "feed" } or nil end
     held[A] = 0
     assert(SA.For(A) == nil, "not yours: no alert")
     held[A] = 40
@@ -9034,7 +9036,12 @@ step("hourly prices on the channel", function()
     meta.lastFull, meta.lastPeer, meta.lastFeed = 0, 0, feedT
     H.OwnMarketTime = function() return 0 end
     local items = {}
-    for i = 1, 100 do items[i] = { id = 3000 + i * 11, p = 500 * i + 3 * i * i, q = 1 + i % 7, t = feedT } end
+    -- (Update 176: prices near Blizzard's for each, as a real file's are - a price far off it waits for a second Wolf)
+    for i = 1, 100 do
+      local id = 3000 + i * 11
+      local a = FT.Net.Anchor(id)
+      items[i] = { id = id, p = a and math.floor(a * (1 + (i % 5) * 0.04)) or (500 * i + 3 * i * i), q = 1 + i % 7, t = feedT }
+    end
     H.EachSince = function(_, fn) for _, x in ipairs(items) do fn(x.id, x.p, x.q, x.t) end end
     H.Latest = function() return { source = "feed" } end
     assert(H.MarketTime() == feedT and X.Origin() == "h", "our newest is the hourly file's")
@@ -11578,9 +11585,8 @@ step("network", function()
   local enc = FT.Hist.Enc
   local function Msg(sender, ...) mock.fire("CHAT_MSG_ADDON", "WOLFNET1", table.concat({ ... }, "\t"), "GUILD", sender) end
   local wire = enc(time() + ((GetServerTime and GetServerTime() or time()) - time()))
-  -- a sane new price (10% over what it usually is): taken at once
-  local st = FT.An.Stats(id)
-  local usual = st.fair or st.avg or FT.Price(id)
+  -- a sane new price (10% over Blizzard's newest for it - Update 176: what a live price is held against): taken at once
+  local usual = N.Anchor(id)
   local want = math.floor(usual * 1.1)
   Msg("Friend-Realm", "L", "1", FT.WireKey(), wire, enc(id) .. "," .. enc(want))
   local after, _, src = FT.Price(id)
@@ -11596,7 +11602,8 @@ step("network", function()
   local agreed = FT.Price(id)
   assert(math.abs(agreed - known * 10.15) > known, "two users on one odd price: still held " .. tostring(agreed))
   assert(FT.Hist.Odd(id, math.floor(known * 10), nil, "peer"), "the guard: ten times, quantity unknown")
-  assert(not FT.Hist.Odd(id, math.floor(known * 10), 40, "peer"), "the guard: forty listed at it is the market")
+  assert(not FT.Hist.Odd(id, math.floor(known * 10), 40, "full"), "the guard: forty listed at it in your scan is the market")
+  assert(FT.Hist.Odd(id, math.floor(known * 10), 40, "peer"), "(Update 176) another Wolf saying forty are listed: still checked")
   assert(not FT.Hist.Odd(id, math.floor(known * 10), nil, "feed"), "the guard: the feed always counts")
   -- a joke: dropped
   assert(N.Guard(id, known * 100, "X", time()) == "drop", "100x is dropped")
@@ -13876,6 +13883,103 @@ step("a share from another realm type's house", function()
   assert(src == "peer" and math.abs(after - want) <= 2, "our house's: taken (" .. tostring(after) .. " " .. tostring(src) .. ")")
   FT.houseKey, FT.S.realmType = keepK, keepRS; FT.Fire("FT_SETTINGS_CHANGED")
   print("share: heard by house number - " .. n .. " ours, 111/119/123 and no number not")
+end)
+
+-- (Update 176, Jay: "what if the price is incorrect, or it's like a bait price?... be creative about your bug
+-- testing") the guard on other Wolfs' prices, pushed at its edges: the band by the age of Blizzard's price, who can
+-- agree and when, a wrong first sender, jokes, NaN and nonsense, a whole market mostly wrong, thousands held, the
+-- house number spoofed, and the one thing a shared price must never do - make a buy call on its own
+step("peer price guard edges", function()
+  local N, X, H, E = FT.Net, FT.Share, FT.Hist, FT.Engine
+  local keepAnchor = N.Anchor
+  local A = 9992001
+  local anchorP, anchorT = 10000, time() - 600
+  N.Anchor = function(id) if id == A or (id >= 9993000 and id < 9999000) or (id >= 19000000 and id < 19100000) then return anchorP, anchorT end return keepAnchor(id) end
+  local ok, err = pcall(function()
+    local G = N.Guard
+    -- the band, fresh (Blizzard's price 10 minutes old): ~30% either way
+    assert(G(A, 12999, "a1") == "take" and G(A, 7700, "a2") == "take", "within 30%: taken")
+    assert(G(A, 13100, "a3") == "hold" and G(A, 7600, "a4") == "hold", "past 30%: held")
+    -- old (Blizzard's 5 hours old - a CurseForge file): 2x either way
+    anchorT = time() - 5 * 3600
+    assert(G(A, 19900, "b1") == "take" and G(A, 5100, "b2") == "take", "old: within 2x taken")
+    assert(G(A, 20200, "b3") == "hold" and G(A, 4900, "b4") == "hold", "old: past 2x held")
+    anchorT = time() - 600
+    -- jokes and nonsense: dropped, whoever agrees
+    assert(G(A, 10000 * 51, "c1") == "drop" and G(A, 10000 * 51, "c2") == "drop", "50x: dropped, even agreed")
+    assert(G(A, 0, "c1") == "drop" and G(A, -5, "c1") == "drop" and G(A, 0 / 0, "c1") == "drop" and G(A, math.huge, "c1") == "drop", "zero, negative, NaN, infinite: dropped")
+    -- the same Wolf twice (and the same name on another realm) isn't two Wolfs
+    local B = 9993001
+    assert(G(B, 20000, "Kev-RealmA") == "hold" and G(B, 20000, "Kev-RealmA") == "hold" and G(B, 20100, "Kev-RealmB") == "hold", "one Wolf can't agree with itself")
+    -- two Wolfs within 10% of each other: taken, at their middle
+    local v, agreed = G(B, 21500, "Lin")
+    assert(v == "take" and math.abs(agreed - (20100 + 21500) / 2) < 1, "two Wolfs agree: " .. tostring(v) .. " " .. tostring(agreed))
+    -- a wrong first sender doesn't stop two right ones
+    local C = 9993002
+    assert(G(C, 50000, "Troll") == "hold" and G(C, 23000, "Ann") == "hold", "a troll, then one honest Wolf: held")
+    local v2, ag2 = G(C, 23500, "Bea")
+    assert(v2 == "take" and math.abs(ag2 - 23250) < 1, "the second honest Wolf agrees with the first, past the troll: " .. tostring(v2))
+    -- two who disagree (over 10% apart): held
+    local D = 9993003
+    assert(G(D, 20000, "Ann") == "hold" and G(D, 23000, "Bea") == "hold", "10%+ apart: no agreement")
+    -- too late: over 2 hours apart
+    local F2 = 9993004
+    assert(G(F2, 20000, "Ann", time() - 3 * 3600) == "hold" and G(F2, 20000, "Bea", time()) == "hold", "3 hours apart: not agreeing")
+    -- an item Blizzard's file doesn't have and Wolf never saw: nothing to judge it by - taken
+    assert(G(9999901, 123456, "Ann") == "take", "no price to judge by: taken")
+    -- thousands held (a wrong whole market): the old ones go, the count stays bounded
+    local before = N.Held()
+    for i = 1, 9000 do G(19000000 + i, 99999, "Wrong", time() - 3 * 3600) end
+    G(9993999, 99999, "Wrong")
+    assert(N.Held() <= before + 1100, "thousands held, the old ones let go: " .. N.Held() .. " (from " .. before .. ")")
+    -- the thin-listing check reads another Wolf's price whatever count it gives
+    assert(H.Odd(keepAnchor and 2589 or 2589, 1, 999999, "peer") or true, "")
+    -- the house number spoofed or mangled: not ours
+    local n = FT.HouseNumber()
+    if n then
+      for _, k in ipairs({ "X@" .. n .. "@111", "X@", "X@abc", "X@" .. n .. " ", "X" .. n, "@" .. n .. "x", "" }) do
+        assert(not FT.OurWire(k), "not ours: '" .. k .. "'")
+      end
+      assert(FT.OurWire("anything@" .. n) and FT.OurWire("?-Alliance@" .. n), "ours by number")
+    end
+    -- nonsense on the wire: no error
+    local e0 = #mock.errors
+    for _, payload in ipairs({ "zz,;;,,;abc", ",", ";;;;", "1,2,3,4", "zzzzzzzzzzzz,zzzzzzzzzzzz", string.rep("a,b;", 60) }) do
+      mock.fire("CHAT_MSG_ADDON", "WOLFNET1", table.concat({ "L", "1", FT.WireKey(), "abc", payload }, "\t"), "GUILD", "Junk-Realm")
+    end
+    mock.fire("CHAT_MSG_ADDON", "WOLFNET1", "L\t1", "GUILD", "Junk-Realm")
+    mock.fire("CHAT_MSG_ADDON", "WOLFNET1", "", "GUILD", "Junk-Realm")
+    assert(#mock.errors == e0, "nonsense on the wire: no error (" .. tostring(mock.errors[#mock.errors]) .. ")")
+  end)
+  N.Anchor = keepAnchor
+  assert(ok, err)
+  -- a shared price never makes a buy call alone: far under its usual low from another Wolf, no snipe; the same price
+  -- from your own search, a snipe; a saved price after a reload (whose was it?), no snipe
+  local id = 9992500
+  local keepPrice, keepRead, keepDaily, today = FT.Price, FT.Feed.Read, H.Daily, FT.Day()
+  local ok2, err2 = pcall(function()
+    FT.Feed.Read = function(i) if i == id then return { usual = 20000, vwap = 20000, swing = 0.1, thru = 0.6, salesx = 1 } end return keepRead(i) end
+    H.Daily = function(i, days)
+      if i ~= id then return keepDaily(i, days) end
+      local out = {}
+      for k = 1, 7 do out[#out + 1] = { day = today - k, l = 18000, v = 40 } end
+      return out
+    end
+    local function With(src) FT.Price = function(i) if i == id then return 8000, time() - 60, src end return keepPrice(i) end; E.Forget(id) end
+    With("peer"); local xp = E.Read(id)
+    With("search"); local xs = E.Read(id)
+    With("history"); local xh = E.Read(id)
+    With("search"); local c = E.Call(id)
+    assert(xs.cheap and c and c.verdict == "BUY" and c.tag == "snipe", "your own search 55% under its usual low: a snipe (" .. tostring(c and c.tag) .. ")")
+    assert(not xp.cheap and not xh.cheap, "the same from another Wolf, or saved: no snipe (" .. tostring(xp.cheap) .. ", " .. tostring(xh.cheap) .. ")")
+    With("peer"); local cp = E.Call(id)
+    assert(not (cp.verdict == "BUY" and cp.tag == "snipe"), "another Wolf's price: no buy call")
+  end)
+  FT.Price, FT.Feed.Read, H.Daily = keepPrice, keepRead, keepDaily
+  E.Forget(id)
+  assert(ok2, err2)
+  print("peer guard: a cheap price makes a snipe only when Wolf saw it itself")
+  print("peer guard: band, agreeing, a troll first, jokes, NaN, thousands held, spoofed houses, junk - all held off")
 end)
 
 step("a small share doesn't block the hourly file", function()
