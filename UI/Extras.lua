@@ -1877,7 +1877,6 @@ local HUD_MIN, HUD_MAX, HUD_DEFAULT, ROW_H = 3, 14, 6, 18
 local JUST_LOOTED = 6 -- seconds the newest find stays lit
 local FULL_W = 270
 local SIZE_TIP = { strip = "Strip", full = "Full" }
-local SIZE_BAR = { strip = 3, full = 11 } -- (Update 170) the one button's bar: the size it switches to
 
 local function HudRows()
     local n = FT.db.ui and FT.db.ui.hudRows
@@ -1953,44 +1952,68 @@ local function ItemIcon(id)
 end
 
 -- a small glyph button (pause, stop): no frame, just the glyph, brighter on hover
-local function Glyph(parent, glyph, tip, onClick)
+-- (Update 172, Jay's tracker Fix A: "make sure the icons are easier to read and you can differentiate between them")
+-- every control in a small box of its own; pause gold, stop red, then a gap, then the two window controls
+local CTRL_W, CTRL_H, CTRL_GAP, CTRL_SPLIT = 22, 20, 3, 8
+local function CtrlBox(b)
+    b:SetSize(CTRL_W, CTRL_H)
+    b.box = UI.Tex(b, "BACKGROUND", "bg2", 1)
+    b.box:SetAllPoints()
+    b.edge = UI.Border(b, "line", 1)
+end
+local function Glyph(parent, glyph, tip, onClick, color)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(20, 20)
+    CtrlBox(b)
+    b:SetFrameLevel(parent:GetFrameLevel() + 10)
+    b.color = color or "muted"
     b.tex = b:CreateTexture(nil, "OVERLAY")
     b.tex:SetSize(11, 11)
     b.tex:SetPoint("CENTER")
     b.tex:SetTexture(FT.MEDIA .. glyph)
-    b.tex:SetVertexColor(UI.RGB("muted"))
+    b.tex:SetVertexColor(UI.RGB(b.color))
     b.tip = tip
     b:SetScript("OnClick", function() onClick() end)
     b:SetScript("OnEnter", function(self) self.tex:SetVertexColor(UI.RGB("text")); UI.TipText(self, self.tip) end)
-    b:SetScript("OnLeave", function(self) self.tex:SetVertexColor(UI.RGB("muted")); GameTooltip:Hide() end)
+    b:SetScript("OnLeave", function(self) self.tex:SetVertexColor(UI.RGB(self.color)); GameTooltip:Hide() end)
     function b:SetGlyph(g, t) self.tex:SetTexture(FT.MEDIA .. g); self.tip = t end
     return b
 end
 
--- the size switch: three small bars, the one in use gold
--- (Update 170, Jay: "instead of having a minus button and plus button for the slim and the full version, just have a
--- single button") one button: it shows the size it switches to (a thin bar for Strip, a tall one for Full) and flips
+-- the size switch: one button (Update 170, Jay) that shows the size it switches to - (Update 172, Fix A) as a little
+-- window: a slim one for Strip, one with a title bar for Full (it was a bar, the same "-" as Put it away beside it)
 local function SizeSwitch(parent)
     local f = CreateFrame("Button", nil, parent)
-    f:SetSize(20, 20)
+    CtrlBox(f)
     -- (Update 168) above the tracker's other pieces, so nothing on it can take the click
     f:SetFrameLevel(parent:GetFrameLevel() + 10)
-    f.bg = UI.RoundTex(f, "BACKGROUND", "bg0", 0.9, nil, nil, 3)
-    f.bg:SetAllPoints()
-    f.bar = UI.Tex(f, "ARTWORK", "muted", 1)
-    f.bar:SetPoint("BOTTOM", 0, 4)
+    f.win = CreateFrame("Frame", nil, f)
+    f.win:SetPoint("CENTER")
+    f.edges = {}
+    for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+        local t = UI.Tex(f.win, "ARTWORK", "accent", 1)
+        if i <= 2 then
+            t:SetHeight(1); t:SetPoint(side .. "LEFT", f.win, side .. "LEFT", 0, 0); t:SetPoint(side .. "RIGHT", f.win, side .. "RIGHT", 0, 0)
+        else
+            t:SetWidth(1); t:SetPoint("TOP" .. side, f.win, "TOP" .. side, 0, 0); t:SetPoint("BOTTOM" .. side, f.win, "BOTTOM" .. side, 0, 0)
+        end
+        f.edges[i] = t
+    end
+    f.titleBar = UI.Tex(f.win, "ARTWORK", "accent", 1)
+    f.titleBar:SetPoint("TOPLEFT", 0, 0)
+    f.titleBar:SetPoint("TOPRIGHT", 0, 0)
+    f.titleBar:SetHeight(3)
+    local function Ink(self, c) for _, t in ipairs(self.edges) do UI.SetTexColor(t, c, 1) end UI.SetTexColor(self.titleBar, c, 1) end
     f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     f:SetScript("OnClick", function() FT.FlipHudSize() end)
     f:SetScript("OnEnter", function(self)
-        UI.SetTexColor(self.bar, "accent", 1)
+        Ink(self, "text")
         UI.TipText(self, L[SIZE_TIP[self.to or "full"]], L["Switches between Strip and Full: a right-click on the tracker does too."])
     end)
-    f:SetScript("OnLeave", function(self) UI.SetTexColor(self.bar, "muted", 1); GameTooltip:Hide() end)
+    f:SetScript("OnLeave", function(self) Ink(self, "accent"); GameTooltip:Hide() end)
     function f:Set(active)
         self.to = active == "full" and "strip" or "full"
-        self.bar:SetSize(10, SIZE_BAR[self.to])
+        if self.to == "full" then self.win:SetSize(13, 11) else self.win:SetSize(13, 5) end
+        self.titleBar:SetShown(self.to == "full")
     end
     return f
 end
@@ -2029,25 +2052,31 @@ local function BuildHUD()
     h.title = UI.Text(h, 11, "muted")
     -- (Update 168, Jay's S1 + F2) put it away: the session keeps running (a green dot on the minimap button says so;
     -- its right-click brings the tracker back)
+    -- (Update 172, Fix A) a chevron down in its own box (it was a "-", the same as the size switch's bar)
     h.hide = CreateFrame("Button", nil, h)
-    h.hide:SetSize(20, 20)
+    CtrlBox(h.hide)
     h.hide:SetFrameLevel(h:GetFrameLevel() + 10)
-    h.hide:SetPoint("TOPRIGHT", -4, -6)
-    h.hide.tex = UI.Tex(h.hide, "OVERLAY", "muted", 1)
-    h.hide.tex:SetSize(9, 2)
-    h.hide.tex:SetPoint("CENTER")
+    h.hide:SetPoint("TOPRIGHT", -5, -5)
+    h.hide.dots = {}
+    for i, xy in ipairs({ { -4, 2 }, { -2, 0 }, { 0, -2 }, { 2, 0 }, { 4, 2 } }) do
+        local t = UI.Tex(h.hide, "OVERLAY", "muted", 1)
+        t:SetSize(2, 2)
+        t:SetPoint("CENTER", xy[1], xy[2])
+        h.hide.dots[i] = t
+    end
+    local function HideInk(self, c) for _, t in ipairs(self.dots) do UI.SetTexColor(t, c, 1) end end
     h.hide:SetScript("OnClick", function() FT.Session.SetOnScreen(false) end)
     h.hide:SetScript("OnEnter", function(self)
-        UI.SetTexColor(self.tex, "text", 1)
+        HideInk(self, "text")
         UI.TipText(self, L["Put it away"], L["The session keeps running. Right-click the minimap button to bring the tracker back."])
     end)
-    h.hide:SetScript("OnLeave", function(self) UI.SetTexColor(self.tex, "muted", 1); GameTooltip:Hide() end)
+    h.hide:SetScript("OnLeave", function(self) HideInk(self, "muted"); GameTooltip:Hide() end)
     h.size = SizeSwitch(h)
-    h.size:SetPoint("RIGHT", h.hide, "LEFT", -2, 0)
-    h.stop = Glyph(h, "stop", L["Stop the session"], function() FT.Session.Stop() end)
-    h.stop:SetPoint("RIGHT", h.size, "LEFT", -4, 0)
-    h.pause = Glyph(h, "pause", L["Pause"], function() FT.Session.Pause() end)
-    h.pause:SetPoint("RIGHT", h.stop, "LEFT", 0, 0)
+    h.size:SetPoint("RIGHT", h.hide, "LEFT", -CTRL_GAP, 0)
+    h.stop = Glyph(h, "stop", L["Stop the session"], function() FT.Session.Stop() end, "down")
+    h.stop:SetPoint("RIGHT", h.size, "LEFT", -CTRL_SPLIT, 0)
+    h.pause = Glyph(h, "pause", L["Pause"], function() FT.Session.Pause() end, "accent")
+    h.pause:SetPoint("RIGHT", h.stop, "LEFT", -CTRL_GAP, 0)
     -- the strip's time
     h.time = UI.Text(h, 11, "dim")
     -- what it's made, and gold an hour beside it (T2: a size apart, both read at a glance)
@@ -2407,7 +2436,7 @@ function FT.UpdateHUD()
     if strip and rowsShown == 0 then
         local w = 11 + 7 + 7 + (h.time:GetStringWidth() or 30) + 9 + (h.madeLbl:GetStringWidth() or 26) + 4
             + (h.worth:GetStringWidth() or 40) + 6 + (h.sep:GetStringWidth() or 4) + 6 + (h.rate:GetStringWidth() or 40) + 12
-            + 40 + 4 + h.size:GetWidth() + 2 + 20 + 6
+            + 4 * CTRL_W + 2 * CTRL_GAP + CTRL_SPLIT + 10
         width = math.floor(math.max(200, w) + 0.5)
     end
     if math.abs((h:GetWidth() or 0) - width) > 1 then h:SetWidth(width) end

@@ -11813,6 +11813,15 @@ step("v0.51", function()
     mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r.")
   end
   assert(not h.size.b and h.size.to == "full", "(Update 170) one size button: on the strip it shows Full")
+  -- (Update 172, Jay's tracker Fix A) each control in its own box, told apart at a glance: pause and stop, a gap, the
+  -- size switch as a little window (a title bar when it goes to Full), Put it away as a chevron - no two alike
+  assert(h.size.titleBar:IsShown() and h.size.win:GetHeight() == 11, "the size switch on the strip: a window with a title bar")
+  assert(h.hide.dots and #h.hide.dots == 5 and not h.hide.tex, "Put it away: a chevron, not a dash")
+  for _, b in ipairs({ h.pause, h.stop, h.size, h.hide }) do assert(b.box and b:GetWidth() == 22, "a box for each control") end
+  local function L0(b) return mock.layout.Rect(b)[1] end
+  mock.layout.Settle(h)
+  assert(L0(h.pause) < L0(h.stop) and L0(h.stop) < L0(h.size) and L0(h.size) < L0(h.hide), "pause, stop, size, put away")
+  assert(L0(h.size) - (L0(h.stop) + 22) >= 8, "a gap between stop and the window controls")
   local a = h.__anch or {}
   local p1 = a.TOPRIGHT
   assert(p1 and not a.CENTER and not a.RIGHT and FT.db.ui.hud[1] == "TOPRIGHT", "pinned by the top-right corner")
@@ -11823,6 +11832,7 @@ step("v0.51", function()
   assert(not h:GetScript("OnEnter") and not h:GetScript("OnMouseWheel"), "no hover drop-down, no wheel over the strip")
   h.size:GetScript("OnClick")(h.size)
   assert(h.size.to == "strip", "on Full it shows Strip")
+  assert(not h.size.titleBar:IsShown() and h.size.win:GetHeight() == 5, "on Full: the slim window")
   assert(FT.HudSize() == "full" and h:GetWidth() == 270 and h.title:IsShown() and h.more:IsShown(), "Full: the panel")
   local p2 = (h.__anch or {}).TOPRIGHT
   assert(p2 and p2.x == p1[1] and p2.y == p1[2], "the corner stayed where it was")
