@@ -1559,13 +1559,26 @@ local TRADE_IDLE = 900 -- (Update 142) a trading session: quiet this long, pause
 local IDLE_MIN, IDLE_MAX, IDLE_GAPS, IDLE_FIRST = 180, 600, 4, 300
 local WAKE_WITHIN = 180
 local HEARTH = { [8690] = true, [556] = true } -- Hearthstone, Astral Recall
+-- (Update 174, Jay's screenshot: a session called Alterac Valley, 10 hours on) a battleground or an arena is never a
+-- farming place. Inside one the client can answer with secrets (Update 170 read those as "out in the world"), so the
+-- zone's name decides too
+local BATTLEGROUNDS = { ["Alterac Valley"] = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true }
+Ses.BATTLEGROUNDS = BATTLEGROUNDS
+function Ses.InPvP()
+    if BATTLEGROUNDS[Zone()] then return true end
+    if not IsInInstance then return false end
+    local inside, kind = IsInInstance()
+    if FT.Secret(inside) or FT.Secret(kind) then
+        local it
+        if GetInstanceInfo then it = select(2, GetInstanceInfo()) end
+        if it == nil or FT.Secret(it) then return false end
+        kind, inside = it, it ~= "none"
+    end
+    return (inside and (kind == "pvp" or kind == "arena")) and true or false
+end
 local function OutInTheWorld()
     if IsResting and IsResting() then return false end
-    if IsInInstance then
-        local inside, kind = FT.Instance()
-        if inside and (kind == "pvp" or kind == "arena") then return false end
-    end
-    return true
+    return not Ses.InPvP()
 end
 
 -- a loot line (not an item handed to you): starts a farming session when none runs
@@ -1672,8 +1685,18 @@ Ses.AutoEnd = AutoEnd
 -- paused; a city or an inn for two minutes, or a flight: over
 function Ses.AutoTick(now)
     local s = FT.db.session
-    if not (s and s.auto) then return end
+    if not s then return end
     now = now or time()
+    -- (Update 174) your own session: paused after a quarter hour with no loot or trade, the quiet time taken back off
+    -- (it ran on and on, hours of nothing counted into your gold an hour); never ended
+    if not s.auto then
+        if not s.paused and now - (s.lastAt or s.start) > TRADE_IDLE then
+            s.secs = math.max(0, Ses.Elapsed(s) - (now - (s.lastAt or s.start)))
+            s.since, s.paused, s.idle, s.pausedAt = nil, true, true, s.lastAt or now
+            FT.Fire("FT_SESSION_CHANGED")
+        end
+        return
+    end
     if UnitOnTaxi and UnitOnTaxi("player") then return AutoEnd("flight") end
     -- (Update 142) a trading session lives in town: no city or inn ending; quiet for a quarter hour, paused; then the
     -- usual 15 minutes paused, over
@@ -1926,6 +1949,12 @@ end)
 FT.On("PLAYER_ENTERING_WORLD", function(login, reload)
     if not (login or reload) then Ses.NoteHop() end -- (Update 166) a loading screen: maybe a layer hop
     local s = FT.db and FT.db.session
+    -- (Update 174) into a battleground or arena: a farming session there is over (secret answers included); one that
+    -- started inside one by mistake (Update 170's) is over once you're out
+    if s and s.auto and (Ses.InPvP() or (BATTLEGROUNDS[s.zone] and Zone() ~= s.zone)) then
+        AutoEnd("instance")
+        s = FT.db.session
+    end
     if not IsInInstance then return end
     local inside, kind = Ses.RealInstance() -- (Update 166: was IsInInstance - a layer hop read as an instance)
     local dungeon = inside and (kind == "party" or kind == "raid")
@@ -2008,10 +2037,42 @@ function Ses.Busy()
     return next(busy) ~= nil or GetTime() < busyUntil
 end
 
+-- (Update 174, Jay: "it's not counting the different zones I'm going") a farming session is one zone: a second loot
+-- of your own in another zone within 3 minutes closes it and starts the next one there (one loot isn't enough - a
+-- mob at the border, a herb just over the line). Not a dungeon's run (it has its own rules), not a trading session,
+-- not right after a layer hop (Update 166), never your own session
+local NEW_ZONE_WITHIN = 180
+function Ses.ZoneCheck(msg, money)
+    local s = FT.db.session
+    if not (s and s.auto and not s.runZone and not s.trading and not s.paused) then return end
+    local z = Zone()
+    if z == s.zone or z == "?" or Ses.Hopping() or not OutInTheWorld() then s.elsewhere = nil; return end
+    if not money and not OwnLoot(msg or "") then return end
+    local now, e = time(), s.elsewhere
+    if e and e.zone == z and now - e.t <= NEW_ZONE_WITHIN then
+        s.elsewhere = nil
+        AutoEnd("new zone")
+        if not FT.db.session then Ses.AutoMaybe(msg, money) end
+        return
+    end
+    s.elsewhere = { zone = z, t = now }
+end
+-- (Update 174) your own session pauses when you've gone quiet too (it never ends on its own): the next loot or trade
+-- puts it back on, the quiet time not counted
+local function WakeOwn(s)
+    if s and not s.auto and s.paused and s.idle then
+        s.since, s.paused, s.idle, s.pausedAt = time(), nil, nil, nil
+        FT.Fire("FT_SESSION_CHANGED")
+    end
+end
+Ses.WakeOwn = WakeOwn
+
 FT.On("CHAT_MSG_LOOT", function(msg)
     if Ses.Busy() then return end
+    if type(msg) == "string" then Ses.ZoneCheck(msg) end
     if not FT.db.session and type(msg) == "string" then Ses.AutoMaybe(msg) end
     local s = FT.db.session
+    WakeOwn(s)
     local id, n = Ses.ParseLoot(msg)
     if s and s.auto then
         -- only your own loot keeps a farming session going (an item handed to you doesn't)
@@ -2048,8 +2109,10 @@ FT.On("CHAT_MSG_MONEY", function(msg)
     -- (Update 142) coin looted after trading in town: the trading session ends, a farming one starts
     local t = FT.db.session
     if t and t.trading and Ses.ParseMoney(msg) > 0 and OutInTheWorld() then AutoEnd("farming now") end
+    if Ses.ParseMoney(msg) > 0 then Ses.ZoneCheck(msg, true) end
     if not FT.db.session and Ses.ParseMoney(msg) > 0 then Ses.AutoMaybe(msg, true) end
     local s = FT.db.session
+    if Ses.ParseMoney(msg) > 0 then WakeOwn(s) end
     if s and s.auto and s.paused and s.idle then
         -- (coin wakes it the same way: twice; the coin of the first is held with it)
         if not Wake(s, nil, nil, msg) then
@@ -2103,6 +2166,7 @@ function Ses.Traded(net)
             FT.Fire("FT_SESSION_CHANGED")
         end
     end
+    if net > 0 then WakeOwn(s) end
     if not s or s.paused then return end
     -- (once a trade, however many times the game's line arrives: kept on the session itself)
     local now = time()

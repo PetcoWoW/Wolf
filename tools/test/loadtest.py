@@ -1086,6 +1086,82 @@ step("calls with a record", function()
   assert(ok, err)
 end)
 
+-- (Update 174, Jay's screenshot: "Alterac Valley", 10 hours, 4g an hour) the tracker through an evening: a zone, the
+-- next zone, a battleground that answers in secrets, back out; your own session going quiet
+step("tracker an evening", function()
+  if mock.reloaded then return end
+  local S = FT.Session
+  local keep = { inst = IsInInstance, zone = GetRealZoneText, dead = UnitIsDeadOrGhost, group = IsInGroup, sec = issecretvalue,
+    gi = GetInstanceInfo, auto = FT.S.autoSession, rest = IsResting, list = FT.db.sessions }
+  local ok, err = pcall(function()
+    FT.db.session, FT.db.parked, FT.db.sessions = nil, nil, {}
+    FT.S.autoSession = true
+    IsInInstance = function() return false end
+    UnitIsDeadOrGhost = function() return false end
+    IsInGroup = function() return false end
+    IsResting = function() return false end
+    S.hopUntil = 0
+    local zone = "Felwood"
+    GetRealZoneText = function() return zone end
+    local loot = function(id) mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r.") end
+    -- Felwood
+    loot(13463); mock.now = mock.now + 40; loot(13463)
+    local a = S.Current()
+    assert(a and a.auto and a.zone == "Felwood", "a farming session in Felwood")
+    -- ride to Winterspring: one loot there is still Felwood's (a border mob); the second makes it Winterspring's
+    zone = "Winterspring"
+    mock.now = mock.now + 60; loot(13467)
+    assert(S.Current() == a, "one loot in the next zone: the same session")
+    mock.now = mock.now + 50; loot(13467)
+    local b = S.Current()
+    assert(b and b ~= a and b.zone == "Winterspring", "the second loot there: a session of Winterspring's")
+    assert(a.endWhy == "new zone" and (FT.db.sessions[1] == a or FT.db.lastDropped == a), "Felwood's over, for the new zone: " .. tostring(a.endWhy))
+    assert((b.items[13467] or 0) >= 1, "the loot that started it counted in it")
+    -- into Alterac Valley, the client answering in secrets
+    local SECRET = {}
+    issecretvalue = function(v) return v == SECRET end
+    IsInInstance = function() return SECRET, SECRET end
+    GetInstanceInfo = function() return SECRET, SECRET end
+    zone = "Alterac Valley"
+    mock.fire("PLAYER_ENTERING_WORLD")
+    assert(S.Current() == nil, "into a battleground: the farming session is over")
+    loot(17306); loot(17306)
+    mock.fire("CHAT_MSG_MONEY", "You loot 2 Gold")
+    assert(S.Current() == nil, "no session starts in a battleground, secrets or not")
+    -- back out to Felwood: farming again
+    IsInInstance, GetInstanceInfo, issecretvalue = function() return false end, keep.gi, keep.sec
+    zone = "Felwood"
+    mock.fire("PLAYER_ENTERING_WORLD")
+    loot(13463); mock.now = mock.now + 30; loot(13463)
+    local c = S.Current()
+    assert(c and c.zone == "Felwood", "out of the battleground, farming: a Felwood session")
+    S.Stop("you")
+    -- a session that started in a battleground by mistake (Update 170's), saved: over once you're out
+    FT.db.session = { start = time() - 3600, since = time() - 3600, secs = 0, items = {}, money = 0, zone = "Alterac Valley", auto = true, lastAt = time() }
+    mock.fire("PLAYER_ENTERING_WORLD")
+    assert(S.Current() == nil, "a battleground's session, out of it: over")
+    -- your own session: a quarter hour quiet, paused (the quiet not counted); the next loot puts it back on
+    S.Start()
+    local own = S.Current()
+    loot(13463)
+    local t0 = time()
+    mock.now = mock.now + 1200
+    S.AutoTick()
+    assert(own.paused and own.idle, "your own session, 20 minutes quiet: paused")
+    local secs = S.Elapsed(own)
+    assert(secs <= time() - t0 - 1200 + 5, "the quiet time not counted: " .. secs)
+    loot(13463)
+    assert(not own.paused and S.Current() == own, "the next loot: on again, the same session")
+    S.Stop("you")
+    print("tracker an evening: Felwood, Winterspring, Alterac Valley (none), Felwood again; your own session paused when quiet")
+  end)
+  IsInInstance, GetRealZoneText, UnitIsDeadOrGhost, IsInGroup, issecretvalue, GetInstanceInfo = keep.inst, keep.zone, keep.dead, keep.group, keep.sec, keep.gi
+  IsResting, FT.S.autoSession = keep.rest, keep.auto
+  FT.db.session, FT.db.parked = nil, nil
+  FT.db.sessions = keep.list
+  assert(ok, err)
+end)
+
 -- (Update 170, from KiraFarm) the tracker: a dungeon parks a farming session, the exit rules, no loot from a vendor,
 -- the mailbox or a trade, stale prices kept, vendor worth beside market worth, a pocket counted once
 step("tracker: dungeons and what counts", function()
