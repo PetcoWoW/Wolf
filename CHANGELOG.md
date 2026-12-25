@@ -1,5 +1,26 @@
 # Wolf
 
+## Update 172 - Invest lists every buy, a neater Sessions calendar, tracker buttons you can tell apart
+
+**Invest** (Jay's Invest A)
+
+- **Every buy Wolf backs right now, in one list** under the best buy and Also worth a look: the call, now, usual, how
+  far under, sells a day, the gold if you buy, its track record, and a Buy button on each row. Best first by the gold
+  it should make you. Show: all, strong only, or what you can afford.
+- **The section bar shows on Home too** (Home, Dips, Levelers, Raiders, Events, Yours, Farm, Crates): Home is a tab
+  like the rest. The More ways tiles and Your buys on Wolf's calls are gone.
+
+**Sessions** (closer to the C1 picture)
+
+- Every block is its day's full width and says where and how much an hour. Sessions back to back stack down the day
+  instead of squeezing side by side; a day too full ends in "+9 more" (hover: all of them; click: the next one).
+  Nothing runs past an edge. The calendar takes half the page.
+
+**The session tracker** (Fix A)
+
+- Each control has its own box: pause and stop, a gap, then the size switch as a little window (a title bar when it
+  goes to Full, a slim one for Strip) and Put it away as a chevron. They no longer look alike.
+
 ## Update 171 - Levelers opens instantly
 
 - **Invest > Levelers** worked out every leveling material's read the first time you opened it after each hourly price
