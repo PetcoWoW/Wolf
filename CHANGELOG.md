@@ -1,5 +1,24 @@
 # Wolf
 
+## Update 174 - A session tracker that counts right, and a simpler Sessions page
+
+**The tracker** (Jay: "it's not accurate and it's not counting the different zones I'm going")
+
+- **A session is one zone.** Loot twice in a new zone within 3 minutes and the session closes and the next one starts
+  there (one loot over the border doesn't count). The tracker always shows the zone you're farming.
+- **Never in a battleground or arena.** Inside one, the game can hide where you are, and Update 170 read that as "out in
+  the world": a session started in Alterac Valley and ran on for hours. A session from a battleground that's still on
+  ends once you're out.
+- **Your own sessions pause when you go quiet** (a quarter hour with no loot or trade): the quiet time isn't counted,
+  and the next loot puts it back on. They still never end on their own.
+- **One size: Full.** The Strip and the size switch are gone; Put it away sends it to the minimap button.
+
+**Sessions** (Jay's L1)
+
+- No more calendar: every session on the left, newest first by day (where, when, how long, what it made, gold an
+  hour), filtered by All, Dungeons, Herbs, Mining or Mobs; the one you click on the right: made, per hour, your usual
+  there, what it's worth today, its loot with what to do with each, and a button to sell the SELLs.
+
 ## Update 173 - Blizzard's newest prices reach every item again
 
 - **Fix: items stuck on an old scan while the window said "Prices 30m old".** When another Wolf sent you a few prices
