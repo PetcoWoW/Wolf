@@ -73,22 +73,34 @@ E.Med = Med
 -- Now: only the 8 days it reads (H.RecentDays, not kept), and kept for the day - days before today don't change
 local lowsBuf = {}
 local lowOf, lowDay = {}, nil
+local stockOf, stockBuf = {}, {} -- (Update 176) id -> usual listed (false: not known); a buffer
 local function UsualLow(id)
     if not (FT.Hist and (FT.Hist.RecentDays or FT.Hist.Daily)) then return nil end
     local today = FT.Day()
     -- (and when the robot's file starts a new day: its lows of yesterday come with it)
     local ft = FT.Feed and FT.Feed.Time and FT.Feed.Time()
     local stamp = today * 100000 + (ft and FT.Day(ft) or 0) % 100000
-    if lowDay ~= stamp then wipe(lowOf); lowDay = stamp end
+    if lowDay ~= stamp then wipe(lowOf); wipe(stockOf); lowDay = stamp end
     local c = lowOf[id]
     if c ~= nil then return c or nil end
     wipe(lowsBuf)
+    wipe(stockBuf)
     for _, d in ipairs((FT.Hist.RecentDays or FT.Hist.Daily)(id, 8) or {}) do
         if d.day < today and d.l and d.l > 0 then lowsBuf[#lowsBuf + 1] = d.l end
+        if d.day < today and d.v and d.v > 0 then stockBuf[#stockBuf + 1] = d.v end
     end
     c = #lowsBuf >= 4 and Med(lowsBuf) or nil
     lowOf[id] = c or false
+    stockOf[id] = #stockBuf >= 4 and Med(stockBuf) or false
     return c
+end
+-- (Update 176, from Umbral Market's "Selling out") how many are usually listed: the middle of the last week's days
+-- (4 or more), read with the usual low (the same days, the same cache). nil: not known
+function E.UsualStock(id)
+    if not id then return nil end
+    UsualLow(id)
+    local v = stockOf[id]
+    return v or nil
 end
 -- (a new day of your own scans for yesterday, a house switch: read again)
 FT.On("FT_HOUSE_CHANGED", function() lowDay = nil end)
@@ -364,11 +376,38 @@ end
 -- after the auction house's cut, times how often calls like it have been right on this house (its record; no record
 -- yet: the study's 71% for a clean dip). n: how many - each page says how many it suggests
 E.DIP_RATE = 0.71
-function E.ExpectedGold(c, now, usual, n)
+-- (Update 176, from Umbral Market's sniper) a cheap listing is bought to put back up: it sells at no more than one
+-- copper under the next listing above what you buy (the price fresh, 3 hours or newer), and no more than its usual.
+-- A dip waits for its usual to come back: its usual. nil id: the usual
+E.BOOK_AGE = 3 * 3600
+function E.ResellAt(id, c, now, usual)
+    if not (usual and usual > 0) then return usual end
+    if not (id and c and c.tag == "snipe" and now and now > 0) then return usual end
+    local H = FT.Hist
+    local b = H and H.Book and H.Book(id)
+    if not (b and b.t and time() - b.t <= E.BOOK_AGE) then return usual end
+    for i = 1, H.Depth(b) do
+        local p = H.LevelAt(b, i)
+        if not p then break end
+        if p > now * 1.001 then return math.min(usual, math.max(now, p - 1)) end
+    end
+    return usual
+end
+-- (Update 176) what's too little to bother with, as the sniper has it: under 50 silver, or under 10% on what it costs
+E.MIN_GOLD, E.MIN_MARGIN = 5000, 0.10
+function E.ExpectedGold(c, now, usual, n, id)
     if not (now and now > 0 and usual and n and n > 0) then return 0, 0 end
     local rate = c and c.record and c.record.rate or E.DIP_RATE
-    local each = usual * (1 - FT.Cut()) - now
-    return each > 0 and n * each * rate or 0, rate
+    id = id or (c and c.id)
+    local sell = E.ResellAt(id, c, now, usual) or usual
+    -- (Update 176) the deposits it'll likely lose before it sells, each (Sales.Expect's rule)
+    local Sa = FT.Sales
+    local lost = (id and Sa and Sa.Deposit and Sa.LostDeposits) and Sa.Deposit(id, 1) * Sa.LostDeposits(id, sell) or 0
+    local each = sell * (1 - FT.Cut()) - now - lost
+    if each < now * E.MIN_MARGIN then return 0, rate end
+    local gold = n * each * rate
+    if gold < E.MIN_GOLD then return 0, rate end
+    return gold, rate
 end
 -- the record in words, for the hover lines: "Calls like this: right 25 of 34 these 4 weeks"
 function E.RecordText(r)
@@ -535,6 +574,7 @@ function E.Call(id)
         say = verb .. "  ·  " .. (where and (where .. "  ·  ") or "") .. plain,
         strength = verdict == "BUY" and 2 or (tag == "trap" or tag:sub(1, 6) == "group_") and 2 or 1,
         rule = "e_" .. tag, trap = tag == "trap" or nil, flags = x.flags, group = gs, dip = x.dip and plain or nil }
+    c.id = id -- (Update 176: the buy's gold reads its listings)
     E.Judge(id, c)
     cache[id] = c
     if c.verdict ~= "HOLD" then Log(id, c) end

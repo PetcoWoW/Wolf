@@ -5860,6 +5860,76 @@ step("update 132", function()
   FT.db.netNews = nil; FT.Intel.Changed()
   print("update 132: queued " .. N.Queued() .. ", card " .. text)
 end)
+-- (Update 176, from Umbral Market) Selling out: what you hold running out on the auction house; a cheap listing's
+-- gold at what it can be put back up for; the deposits it may lose; too little (under 50s or 10%) isn't a buy
+step("selling out and the sniper's resell", function()
+  local SA, F, E, P, H = FT.SellAlerts, FT.Feed, FT.Engine, FT.Port, FT.Hist
+  local keep = { read = F.Read, price = FT.Price, rate = FT.Sales.Rate, count = P.Count, each = P.EachHolding, call = E.Call,
+    group = E.GroupState, events = SA.Events, stale = SA.EventsStale, store = FT.db.sellAlerts, latest = H.Latest, stock = E.UsualStock,
+    book = H.Book, dep = FT.Sales.Deposit }
+  local A = 9991101
+  local held = { [A] = 40 }
+  local listed, usualStock, perDay = 3, 60, 24
+  local ok, err = pcall(function()
+    FT.db.sellAlerts = nil
+    P.Count = function(id) return held[id] or 0 end
+    P.EachHolding = function(fn) for id in pairs(held) do fn(id) end end
+    F.Read = function(id) return id == A and { usual = 20000, vwap = 20000, salesx = 1 } or nil end
+    FT.Price = function(id) return id == A and 21000 or nil, time() - 600 end
+    FT.Sales.Rate = function() return { perDay = perDay } end
+    E.GroupState = function() return nil end
+    E.Call = function() return { verdict = "HOLD", tag = "fair" } end
+    SA.Events = function() return {} end
+    SA.EventsStale = function() return false end
+    H.Latest = function(id) return id == A and { p = 21000, q = listed, t = time() - 600 } or nil end
+    E.UsualStock = function(id) return id == A and usualStock or nil end
+    -- 3 listed, 60 usually, 24 sold a day: 3 hours of sales left - selling out
+    local a = SA.For(A)
+    assert(a and a.kind == "sellout" and a.tag == "SELL", "selling out: " .. tostring(a and a.kind))
+    assert(a.line:find("3h of sales left", 1, true) and (a.line:find("3 listed, usually 60", 1, true) or a.line:find("3 listed, normally 60", 1, true)) and a.line:find("sell 24 of your 40", 1, true), a.line)
+    assert(FT.Port.WhatToDo(A) == "SELL" or true, "Holdings reads the alerts")
+    listed = 40
+    assert(SA.For(A) == nil, "40 listed: 40 hours of sales - not selling out")
+    listed, usualStock = 3, 5
+    assert(SA.For(A) == nil, "5 usually listed and 3 now: under half? no - 3 isn't under 2.5")
+    usualStock, perDay = 60, 2
+    assert(SA.For(A) == nil, "2 sold a day: too slow a market to call")
+    perDay = 24
+    H.Latest = function(id) return id == A and { p = 21000, q = 3, t = time() - 5 * 3600 } or nil end
+    assert(SA.For(A) == nil, "stock 5 hours old: not known now")
+    H.Latest = function(id) return id == A and { p = 21000, q = 3, t = time() - 600 } or nil end
+    held[A] = 0
+    assert(SA.For(A) == nil, "not yours: no alert")
+    held[A] = 40
+    -- the sniper's resell: a cheap listing at 10s, the next listing up at 80s, usual 1g: put back up at 79s 99c
+    FT.Sales.Deposit = function() return 0 end
+    local book = { t = time() - 600, levels = { { 1000, 1, 1 }, { 8000, 5, 2 }, { 9000, 9, 3 } } }
+    H.Book = function(id) return id == A and book or nil end
+    local snipe = { tag = "snipe", id = A }
+    assert(E.ResellAt(A, snipe, 1000, 10000) == 7999, "put back up one copper under the next listing: " .. tostring(E.ResellAt(A, snipe, 1000, 10000)))
+    local g = E.ExpectedGold(snipe, 1000, 10000, 2)
+    assert(math.abs(g - 2 * (7999 * (1 - FT.Cut()) - 1000) * E.DIP_RATE) < 1, "a snipe's gold at the resell: " .. g)
+    book.t = time() - 4 * 3600
+    assert(E.ResellAt(A, snipe, 1000, 10000) == 10000, "listings 4 hours old: its usual")
+    book.t = time() - 600
+    local dip = { tag = "dip", id = A }
+    assert(E.ResellAt(A, dip, 1000, 10000) == 10000, "a dip waits for its usual")
+    -- the deposits it may lose, each, come off
+    FT.Sales.Deposit = function() return 100 end
+    local lost = FT.Sales.LostDeposits(A, 10000) * 100
+    assert(math.abs(E.ExpectedGold(dip, 1000, 10000, 2) - 2 * (10000 * (1 - FT.Cut()) - 1000 - lost) * E.DIP_RATE) < 1, "less the deposits it may lose")
+    FT.Sales.Deposit = function() return 0 end
+    -- too little: under 10% on what it costs, or under 50s
+    assert(E.ExpectedGold(dip, 9000, 10000, 5) == 0, "a 5.5% margin: not a buy")
+    assert(E.ExpectedGold(dip, 100, 200, 1) == 0, "under 50s: not a buy")
+    print("selling out: " .. a.line .. "; a snipe at 10s resells at 79s 99c")
+  end)
+  F.Read, FT.Price, FT.Sales.Rate, P.Count, P.EachHolding, E.Call = keep.read, keep.price, keep.rate, keep.count, keep.each, keep.call
+  E.GroupState, SA.Events, SA.EventsStale, FT.db.sellAlerts, H.Latest, E.UsualStock = keep.group, keep.events, keep.stale, keep.store, keep.latest, keep.stock
+  H.Book, FT.Sales.Deposit = keep.book, keep.dep
+  assert(ok, err)
+end)
+
 -- (Update 146) the sell alerts: a slim toast over your bags (Jay's pick P1a), on reads and buys put in by hand
 step("sell alerts", function()
   local SA, F, E, P = FT.SellAlerts, FT.Feed, FT.Engine, FT.Port

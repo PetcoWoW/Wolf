@@ -279,6 +279,40 @@ local function FromSpike(id, held)
         line = table.concat(bits, "  ·  ") }
 end
 
+-- (Update 176, from Umbral Market's "Selling out") what you hold is running out on the auction house: under 12 hours
+-- of its sales left there and under half of what's usually listed - list now, while there's little to undercut.
+-- Only a real market (5+ sold a day, 5+ usually listed); its stock from the newest prices (yours, a Wolf of your
+-- house's or Blizzard's file), 3 hours old at most
+SA.OUT_HOURS, SA.OUT_SHARE, SA.OUT_PER_DAY, SA.OUT_STOCK, SA.OUT_AGE = 12, 0.5, 5, 5, 3 * 3600
+function SA.SellingOut(id)
+    local per = PerDay(id)
+    if not (per and per >= SA.OUT_PER_DAY) then return nil end
+    local l = FT.Hist and FT.Hist.Latest and FT.Hist.Latest(id)
+    if not (l and l.t and time() - l.t <= SA.OUT_AGE) then return nil end
+    local listed = l.gone and 0 or l.q
+    if not listed then return nil end
+    local usual = FT.Engine and FT.Engine.UsualStock and FT.Engine.UsualStock(id)
+    if not (usual and usual >= SA.OUT_STOCK) then return nil end
+    local hours = listed / (per / 24)
+    if hours >= SA.OUT_HOURS or listed >= usual * SA.OUT_SHARE then return nil end
+    return { hours = hours, listed = listed, usual = usual, per = per }
+end
+local function FromSellingOut(id, held)
+    local x = SA.SellingOut(id)
+    if not x then return nil end
+    local r = FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
+    local price = math.max(FT.Price(id) or 0, (r and r.usual) or 0)
+    if price <= 0 then return nil end
+    local q = SellQty(id, held)
+    local gold = price * q * (1 - FT.Cut()) - LostDeposits(id, price, q)
+    if gold < SA.MIN then return nil end
+    local left = x.hours < 1 and L["under an hour of sales left"] or L["about %dh of sales left"]:format(math.floor(x.hours + 0.5))
+    local bits = { left, L["%s listed, usually %s"]:format(FT.Num(x.listed), FT.Num(math.floor(x.usual + 0.5))),
+        q < held and L["sell %s of your %s"]:format(FT.Num(q), FT.Num(held)) or L["sell your %s"]:format(FT.Num(held)) }
+    return { id = id, kind = "sellout", tag = L["SELL"], right = L["selling out"], qty = q, held = held, worth = gold, gold = gold,
+        line = table.concat(bits, "  ·  ") }
+end
+
 -- Futures' SELL calls for holders (raid week, Onyxia's first week, battleground week, the Black Market's ceiling):
 -- looked up at most every half hour (they change by the day), one list a frame in the background (FT.Job). The
 -- consumables (the costliest list) only in the days before the raids open, the only time it says sell.
@@ -404,12 +438,12 @@ function SA.For(id, picks)
         return nil
     end
     picks = picks or PickMap()
-    return FromWolfBuy(id, held) or FromPick(id, held, picks[id]) or FromSpike(id, held) or FromEvent(id, held)
+    return FromWolfBuy(id, held) or FromPick(id, held, picks[id]) or FromSpike(id, held) or FromSellingOut(id, held) or FromEvent(id, held)
 end
 
 -- (Update 170, the track record) a sell alert's kind graded like the calls it follows: a spike or a bounce is a "sell
 -- high" call, a dip that isn't bouncing a "trap" call. Quiet (under 55% right of 20+ graded) on your house: no alert
-SA.RANK = { undercut = 0, bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, event = 7, buy = 8, strong = 9 }
+SA.RANK = { undercut = 0, bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, sellout = 6.5, event = 7, buy = 8, strong = 9 }
 local RECORD_OF_KIND = { spike = "high", bounced = "high", stuck = "trap" }
 function SA.Quiet(kind)
     local E = FT.Engine
