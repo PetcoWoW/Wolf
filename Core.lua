@@ -1574,6 +1574,17 @@ function FT.FixSide()
     FT.Fire("FT_HOUSE_CHANGED", FT.house)
 end
 FT.On("PLAYER_ENTERING_WORLD", function() if FT.sideKey then FT.FixSide() end end)
+-- (Update 175, Jay's debug: several Wolfs asking as "?-Alliance") the game can still have no server name at the first
+-- loading screen: asked again every 30 seconds for 10 minutes until it does
+FT.On("PLAYER_LOGIN", function()
+    if not (C_Timer and C_Timer.NewTicker) then return end
+    local tries, ticker = 0, nil
+    ticker = C_Timer.NewTicker(30, function()
+        tries = tries + 1
+        if FT.sideKey and FT.sideKey:sub(1, 2) == "?-" then FT.FixSide() end
+        if tries >= 20 or not (FT.sideKey and FT.sideKey:sub(1, 2) == "?-") then ticker:Cancel() end
+    end)
+end)
 
 ---------------------------------------------------------------------------
 -- /wolf perf: what the long jobs cost the last time, the memory, the saved prices

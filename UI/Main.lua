@@ -181,7 +181,7 @@ local function PageHook(name, page, hook, ...)
                 page.errCard = card
             end
             local line = tostring(err or "?"):gsub("^[^:]*%.lua:%d+: ", ""):sub(1, 140)
-            card.text:SetText(FT.C("down", L["Part of this page broke"]) .. FT.C("dim", "  ·  ") .. line .. FT.C("dim", "  ·  " .. L["the rest of Wolf works; /wolf debug tells more"]))
+            card.text:SetText(FT.C("down", L["Part of this page broke"]) .. FT.C("dim", "  ·  ") .. line .. FT.C("dim", "  ·  " .. L["the rest of Wolf works; /wolf errors tells more"]))
             card:Show()
         elseif card then
             card:Hide()

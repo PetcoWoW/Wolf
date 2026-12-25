@@ -92,6 +92,18 @@ local Enc, Dec = FT.Hist.Enc, FT.Hist.Dec
 
 -- a line for /wolf debug
 local function Log(...) FT.Debug("share:", ...) end
+-- (Update 175, Jay's debug: "Chunky Szn asks for another server or side: ?-Alliance (ours: Forever-Alliance)") a
+-- Wolf that couldn't read its server's name yet says "?" for it. The hidden channel and whispers only reach this
+-- server, so "?" and the same side is ours (either way round)
+local function Ours(house)
+    local mine = FT.houseKey
+    if type(house) ~= "string" or not mine then return false end
+    if house == mine then return true end
+    local a, sa = house:match("^(.-)%-(%a+)$")
+    local b, sb = mine:match("^(.-)%-(%a+)$")
+    return sa ~= nil and sa == sb and (a == "?" or b == "?")
+end
+X.Ours = Ours
 
 ---------------------------------------------------------------------------
 -- The compact data: numbers as printable characters, no separators. Of the 92 printable characters (none of
@@ -353,7 +365,7 @@ function X.SendNames(to)
     SayOn(1, "W:" .. Short(to), "H", PROTO, FT.houseKey or "", table.concat(names, ","))
 end
 function X.OnNames(sender, house, text)
-    if not X.On() or house ~= FT.houseKey or type(text) ~= "string" then return end
+    if not X.On() or not Ours(house) or type(text) ~= "string" then return end
     local peers = Peers()
     for name in text:gmatch("[^,]+") do
         local key = Short(name)
@@ -581,7 +593,7 @@ end
 X.Origin = Origin
 
 local function OnAsk(channel, sender, house, haveWire, flags)
-    if house ~= FT.houseKey then
+    if not Ours(house) then
         Log(Short(sender), "asks for another server or side:", house, "(ours:", tostring(FT.houseKey) .. ")")
         return
     end
@@ -715,7 +727,7 @@ end
 ---------------------------------------------------------------------------
 -- an offer heard: ours isn't needed when it's as fresh; the ask going on takes it down
 local function OnOffer(channel, sender, house, tWire, countText)
-    if house ~= FT.houseKey then return end
+    if not Ours(house) then return end
     local w = Dec(tWire)
     if not w then return end
     local t, count = FromWire(w), Dec(countText) or 0
@@ -730,7 +742,7 @@ end
 
 -- nothing for us (Exchange pressed): why, for the report
 local function OnNo(channel, sender, house, asker, why, tWire)
-    if not (ask and ask.manual) or house ~= FT.houseKey or not IsMe(asker) then return end
+    if not (ask and ask.manual) or not Ours(house) or not IsMe(asker) then return end
     local w = Dec(tWire) or 0
     Log(Short(sender), "has nothing to give:", why)
     if not IsWhisper(channel) then ask.heardBroadcast = true end
@@ -738,7 +750,7 @@ local function OnNo(channel, sender, house, asker, why, tWire)
 end
 
 local function OnBegin(channel, sender, house, tWire, countText, dense, origin)
-    if house ~= FT.houseKey or ins[sender] then return end
+    if not Ours(house) or ins[sender] then return end
     if Scanning() then
         Log(Short(sender), "begins - not taken: our own scan runs")
         return
@@ -953,7 +965,7 @@ end
 
 -- someone tells of a scan: fresher than ours, we ask them (and whoever else is on that channel) at once
 function X.OnAnnounce(channel, sender, house, tWire, countText)
-    if not X.On() or house ~= FT.houseKey or IsMe(sender) then return end
+    if not X.On() or not Ours(house) or IsMe(sender) then return end
     local w = Dec(tWire)
     if not w then return end
     local t = math.min(FromWire(w), time())

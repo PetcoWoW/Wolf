@@ -1429,6 +1429,39 @@ step("sessions list", function()
     assert(ST.Show() == "all", "All to start")
     ST.SetShow("dungeons")
     assert(ST.Picked() == strat, "Dungeons: the run picked, " .. tostring(ST.Picked() and ST.Picked().zone))
+    -- (Update 175, Jay's screenshot: Herbs with nothing in it, "Part of this page broke · attempt to call a nil
+    -- value") a filter with no sessions: no error, nothing picked, the detail says so
+    for _, k in ipairs({ "herbs", "mining", "mobs" }) do
+      for _, x in ipairs(FT.db.sessions) do x.kind = "dungeon"; x.runs = { { secs = 1500, worth = 500000 } } end
+      local e0 = #mock.errors
+      local okk, e = pcall(ST.SetShow, k)
+      assert(okk and #mock.errors == e0, k .. " with none: no error (" .. tostring(e or mock.errors[#mock.errors]) .. ")")
+      assert(ST.Picked() == nil, k .. " with none: nothing picked")
+    end
+    ST.SetShow("all")
+    -- every shape of saved session the tracker has made since v0.57, each filter: no error
+    local t0 = time() - 3 * 3600
+    local shapes = {
+      { start = t0, stop = t0 + 1800, secs = 1800, zone = "Felwood", auto = true, items = { [13464] = 12, [13463] = 4 }, worth = 300000, loots = 20 },
+      { start = t0, stop = t0 + 900, secs = 900, zone = "Searing Gorge", auto = true, items = { [7911] = 9, [3858] = 6 }, worth = 90000, loots = 15 },
+      { start = t0, stop = t0 + 600, secs = 600, zone = "Orgrimmar", auto = true, trading = true, trade = 50000, items = {}, worth = 50000 },
+      { start = t0, stop = t0 + 700, secs = 700, zone = "Stormwind", auto = true, pockets = 9, items = { [5428] = 3 }, worth = 1000 },
+      { start = t0, stop = t0 + 700, secs = 700, zone = "Stormwind", auto = true, opening = true, loots = 3, opened = { [5759] = 3 }, items = {}, worth = 0 },
+      { start = t0, stop = t0 + 2700, secs = 2700, zone = "Stratholme", runZone = "Stratholme", runs = { { secs = 1500, worth = 500000 } }, items = { [12360] = 1 }, worth = 500000 },
+      { start = t0, stop = t0 + 1320, secs = 1320, zone = "Alterac Valley", items = { [17306] = 7 }, money = 760000, worth = 760500 },
+      { start = t0 }, -- an old one with almost nothing in it
+      { stop = t0, secs = 0, zone = nil, name = "Mine" },
+    }
+    FT.db.sessions = shapes
+    for _, k in ipairs({ "all", "dungeons", "herbs", "mining", "mobs" }) do
+      local e0 = #mock.errors
+      local okk, e = pcall(ST.SetShow, k)
+      assert(okk and #mock.errors == e0, "every shape, " .. k .. ": no error (" .. tostring(e or mock.errors[#mock.errors]) .. ")")
+      for _, x in ipairs(shapes) do
+        local okp, ep = pcall(ST.Pick, x)
+        assert(okp and #mock.errors == e0, "every shape, " .. k .. ", picked: no error (" .. tostring(ep or mock.errors[#mock.errors]) .. ")")
+      end
+    end
     ST.SetShow("all")
   end)
   FT.db.sessions = keep
@@ -13669,6 +13702,19 @@ end)
 -- (Update 173, Jay: "my scan says 2 hours ago, but the ticker reads 30 minutes") a small batch of prices from another
 -- Wolf must not make Wolf skip the newer Blizzard file: the batch's items keep their newer prices, every other item
 -- takes Blizzard's newer one instead of your old scan's
+-- (Update 175, Jay's debug: Wolfs asking as "?-Alliance" were turned away as another server) "?" and the same side is
+-- ours, either way round; another side or another named server isn't
+step("a share from a wolf without its server name", function()
+  local X, keep = FT.Share, FT.houseKey
+  FT.houseKey = "Forever-Alliance"
+  assert(X.Ours("Forever-Alliance") and X.Ours("?-Alliance"), "ours: the same, and ? on our side")
+  assert(not X.Ours("?-Horde") and not X.Ours("Doomhowl-Alliance") and not X.Ours("another-house") and not X.Ours(nil), "not ours: the other side, another server")
+  FT.houseKey = "?-Alliance"
+  assert(X.Ours("Forever-Alliance") and not X.Ours("Forever-Horde"), "ours while we don't know our server yet")
+  FT.houseKey = keep
+  print("share: ?-Alliance heard as ours on Forever-Alliance")
+end)
+
 step("a small share doesn't block the hourly file", function()
   local F, H = FT.Feed, FT.Hist
   local h = F.House()
