@@ -1,5 +1,13 @@
 # Wolf
 
+## Update 173 - Blizzard's newest prices reach every item again
+
+- **Fix: items stuck on an old scan while the window said "Prices 30m old".** When another Wolf sent you a few prices
+  (their search, or what changed), Wolf took it as a scan of the whole auction house and skipped the newer Blizzard
+  prices for everything else, so those items stayed on your last scan (2 hours old in Jay's case). Now only your own
+  full scan, or a whole market from another Wolf, does that; otherwise the Blizzard prices load as usual, and an item
+  another Wolf saw more recently keeps that newer price.
+
 ## Update 172 - Invest lists every buy, a neater Sessions calendar, tracker buttons you can tell apart
 
 **Invest** (Jay's Invest A)

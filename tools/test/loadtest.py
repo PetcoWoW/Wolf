@@ -13619,6 +13619,50 @@ step("heavy player every tab", function()
   assert(#said == 0, "errors logged: " .. table.concat(said, " | "))
   assert(#over == 0, table.concat(over, "; "))
 end)
+-- (Update 173, Jay: "my scan says 2 hours ago, but the ticker reads 30 minutes") a small batch of prices from another
+-- Wolf must not make Wolf skip the newer Blizzard file: the batch's items keep their newer prices, every other item
+-- takes Blizzard's newer one instead of your old scan's
+step("a small share doesn't block the hourly file", function()
+  local F, H = FT.Feed, FT.Hist
+  local h = F.House()
+  assert(h and h.raw and h.count > 0, "an hourly file")
+  local ids = {}
+  for id in pairs(h.raw) do if FT.Price(id) then ids[#ids + 1] = id end; if #ids >= 40 then break end end
+  assert(#ids >= 20, "items in the hourly file: " .. #ids)
+  local meta = FT.R().meta
+  local keep = { t = h.t, full = meta.lastFull, peer = meta.lastPeer, whole = meta.lastPeerWhole }
+  -- (the clock past every price the test files hold - one build's file is stamped ahead of the test's clock; this
+  -- step runs last for that)
+  local latest = h.t
+  for _, id in ipairs(ids) do local _, t = FT.Price(id); if t and t > latest then latest = t end end
+  if latest + 3 * 3600 > time() then mock.now = mock.now + (latest + 3 * 3600 - time()) end
+  local now = time()
+  -- your full scan 2 hours ago, on every item
+  for _, id in ipairs(ids) do H.Observe(id, (FT.Price(id)) or 100, 5, nil, now - 7200, "full") end
+  meta.lastFull = now - 7200
+  -- another Wolf's small batch 10 minutes ago: three items, a finished transfer
+  local batch = { ids[1], ids[2], ids[3] }
+  for _, id in ipairs(batch) do H.Observe(id, math.floor(((FT.Price(id)) or 100) * 1.05) + 1, 2, nil, now - 600, "peer") end
+  H.MarkScan("peer", now - 600)
+  -- then the newer Blizzard file (30 minutes old): taken
+  h.t = now - 1800
+  F.Take()
+  mock.run(10, 0.05)
+  local stale, kept = 0, 0
+  for k, id in ipairs(ids) do
+    local _, t, source = FT.Price(id)
+    if k <= 3 then
+      if source == "peer" and t == now - 600 then kept = kept + 1 end
+    elseif not (t and t >= now - 1800) then
+      stale = stale + 1
+    end
+  end
+  print(string.format("a small share, then a newer hourly file: %d of %d items still on the 2-hour scan, %d of 3 shared prices kept", stale, #ids - 3, kept))
+  h.t, meta.lastFull, meta.lastPeer, meta.lastPeerWhole = keep.t, keep.full, keep.peer, keep.whole
+  assert(kept == 3, "the batch's newer prices kept")
+  assert(stale == 0, "everything else took the newer Blizzard prices: " .. stale .. " still on the old scan")
+end)
+
 step("logout", function() mock.fire("PLAYER_LOGOUT") end)
 '''
 lua.execute('return function(...) ' + script + ' end')(FT)

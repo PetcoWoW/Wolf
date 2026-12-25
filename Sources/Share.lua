@@ -842,6 +842,14 @@ local function Finish(sender, ended)
     if ended or st.got >= st.count * 0.9 then
         FT.Hist.MarkScan("peer", st.t)
         FT.R().meta.lastPeerFrom = st.from
+        -- (Update 173, Jay: "my scan says 2 hours ago... the ticker reads 30 minutes") a whole market (about half the
+        -- hourly file's items or more, at least 500) is the only transfer that stands in for a scan of everything; a
+        -- small one - someone's search, the prices that changed - made Wolf skip the newer Blizzard prices for all
+        -- the rest. The newer prices of the items it brought are kept either way (newest wins, item by item)
+        local h = FT.Feed and FT.Feed.House and FT.Feed.House()
+        if st.got >= math.max(500, (h and h.count or 0) * 0.5) then
+            FT.R().meta.lastPeerWhole = math.max(FT.R().meta.lastPeerWhole or 0, st.t)
+        end
         if not FT.Hist.HasScan(st.t) then
             FT.Hist.LogScan({ t = st.t, items = st.got, value = st.value, source = "peer", summary = true })
         end

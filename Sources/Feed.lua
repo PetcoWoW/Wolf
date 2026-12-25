@@ -983,8 +983,12 @@ function F.Take()
     if FT.Scanner and FT.Scanner.mode then return end -- a scan of our own is running: it wins anyway
     local h = F.House()
     if not (h and h.t and h.count > 0) then return end
-    local own = FT.Hist.MarketTime()
-    if own and own >= h.t then return end           -- our own (or a received) scan is newer
+    -- (Update 173) skipped only for a newer scan of the whole market: your own full scan, or a whole market another
+    -- Wolf sent. A small transfer doesn't count (it left everything else on an older price); the items it brought keep
+    -- theirs, since a price only replaces a newer one of the same item - never
+    local meta = FT.R().meta
+    local own = math.max(meta.lastFull or 0, meta.lastPeerWhole or 0)
+    if own >= h.t then return end
     if FT.Hist.HasScan(h.t) then return end         -- taken before
     taking = true
     local sum = FT.Scanner.NewSummary()
