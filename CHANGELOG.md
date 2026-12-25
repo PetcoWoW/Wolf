@@ -1,5 +1,20 @@
 # Wolf
 
+## Update 175 - Hotfix: Sessions opens again, sessions keep their time, and the network hears everyone
+
+- **Sessions opens again.** Update 174's page broke as soon as it showed a session ("Part of this page broke ·
+  attempt to call a nil value"): the edge around the session you picked was drawn on something that can't hold one.
+  Wolf's test world now refuses that the way the game does.
+- **A session keeps its time.** A session that went quiet had the quiet taken off its whole time, hours logged out
+  included: Jay's 10-hour session was saved as 15 minutes, with a gold an hour far too high. A pause now counts up to
+  your last loot and keeps everything before it - your own sessions, farming and trading ones.
+- **Your own session in a battleground.** It pauses there (time and loot not counted) and comes back on once you're
+  out; Start a session doesn't start one inside. A battleground's session is never "your best".
+- **The price network hears everyone.** A Wolf that couldn't read the server's name asks as "?-Alliance" - many on
+  Forever do - and was turned away as another server, both ways. "?" on your side is your server now (the hidden
+  channel only reaches it); Wolf also asks the game for the name again for 10 minutes after log-in.
+- A page that breaks now points to /wolf errors (it said /wolf debug).
+
 ## Update 174 - A session tracker that counts right, and a simpler Sessions page
 
 **The tracker** (Jay: "it's not accurate and it's not counting the different zones I'm going")
