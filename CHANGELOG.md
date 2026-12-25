@@ -1,5 +1,15 @@
 # Wolf
 
+## Update 177 - A tooltip that says it once (Jay's pick D1)
+
+- **One Wolf line.** Auctionator's Auction line becomes Wolf's: gold "Wolf", its word beside it ("about normal", "12%
+  under normal", "SELL 14 of 20", "BUY", "not worth listing"), then the price and where it came from and how old -
+  "Blizzard 42m", "your scan 5m", "a Wolf 3m" - grey, orange past 2 hours. The separate call line under it is gone
+  (Shift still says why).
+- **Auctionator's Vendor line keeps its words** ("Vendor x20"), with Wolf's sum for the stack and no empty silver or
+  copper.
+- Green now only marks a vendor or disenchant that pays more than the auction house; the word says the rest.
+
 ## Update 176 - The price network hears only your own auction house, and three ideas from Umbral Market
 
 **The price network** (Jay: "wildly different prices for the Wolf scans from other players... the actual AH prices are

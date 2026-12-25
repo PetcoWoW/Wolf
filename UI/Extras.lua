@@ -412,6 +412,7 @@ end)
 -- out there. Nothing of the bag addon is touched: lines are added after the game (or the bag addon) has set the
 -- tooltip, and the tooltip isn't redrawn by us.
 local tipCache = {}
+function FT.TooltipCacheClear() wipe(tipCache) end -- (Update 177, for the tests)
 local TIP_FRESH = 10
 FT.On("FT_PRICES_CHANGED", function() wipe(tipCache) end)
 FT.On("FT_SCAN_DONE", function(mode) if mode == "mine" then return end wipe(tipCache) end)
@@ -520,6 +521,25 @@ function FT.WorthListing(itemID, net, vendor)
     return net >= vendor + deposit
 end
 
+-- (Update 177, Jay's tooltip pick D1: "show if it's from API refresh or from another Wolf so we can see how updated it
+-- is") where Wolf's price came from and how old, after it: "Blizzard 42m", "your scan 5m", "a Wolf 3m" - grey, orange
+-- past 2 hours
+local SRC_WORD = { feed = "Blizzard", full = "your scan", mine = "your scan", live = "your scan", search = "your scan",
+    snipe = "your scan", peer = "a Wolf", auctionator = "Auctionator", auctionmaster = "AuctionMaster", history = "saved" }
+local SRC_OLD = 2 * 3600
+function FT.TipSource(source, t)
+    local word = L[SRC_WORD[source or ""] or "scan"]
+    if not t then return FT.C("dim", word) end
+    local d = math.max(0, time() - t)
+    local age
+    if d < 3600 then age = math.floor(d / 60) .. "m"
+    elseif d < 86400 then
+        local h, m = math.floor(d / 3600), math.floor((d % 3600) / 60)
+        age = h .. "h" .. (m > 0 and (" " .. m .. "m") or "")
+    else age = math.floor(d / 86400) .. "d" end
+    return FT.C(d > SRC_OLD and "orange" or "dim", word .. " " .. age)
+end
+
 function FT.TipPriceBlock(itemID, s, de, noAuction)
     local out = {}
     local vendor = FT.VendorSell and FT.VendorSell(itemID) or 0
@@ -531,17 +551,18 @@ function FT.TipPriceBlock(itemID, s, de, noAuction)
     if vendor > bestV then best, bestV = "vendor", vendor end
     if net > bestV and not weak then best, bestV = "auction", net end
     if de and de > bestV then best, bestV = "de", de end
-    if vendor > 0 then out[#out + 1] = { L["Vendor"], FT.Money(math.floor(vendor), "short"), kind = "vendor", best = best == "vendor" } end
+    if vendor > 0 then out[#out + 1] = { L["Vendor"], FT.Money(math.floor(vendor), "short"), kind = "vendor", best = best == "vendor", unit = vendor } end
     if price then
-        local _, _, age = FT.PriceTag(s.source, s.t)
         local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(itemID)
         -- (Update 170) "slow" by the same word as the item card when the house's week knows it ("sells poorly")
         local word = FT.Sales and FT.Sales.Word and FT.Sales.Word(itemID)
         local slow
         if word and word ~= "rarely" then slow = word == "poorly"
         else slow = rate and (rate.hours or 0) >= 12 and (rate.perDay or 0) < SLOW_PER_DAY end
-        out[#out + 1] = { L["Auction"], FT.Money(price, "short") .. ((slow and not weak) and FT.C("down", "  " .. L["slow"]) or "")
-            .. (age and FT.C("dim", "  " .. age) or ""), kind = "auction", price = true, best = best == "auction",
+        -- (Update 177, D1) the Wolf line: Wolf's price, then where it came from and how old (the call's word goes on the
+        -- left beside "Wolf", TipLines)
+        out[#out + 1] = { "Wolf", FT.Money(price, "short") .. ((slow and not weak) and FT.C("down", "  " .. L["slow"]) or "")
+            .. FT.C("dim", "  ·  ") .. FT.TipSource(s.source, s.t), kind = "auction", price = true, best = best == "auction",
             weak = weak or nil }
     end
     if de then out[#out + 1] = { L["Disenchant"], FT.Money(math.floor(de), "short"), kind = "de", best = best == "de" } end
@@ -563,11 +584,39 @@ local function TipLines(itemID, detail)
     -- auction house after its cut). After a dungeon: disenchant the green Disenchants, vendor the green Vendors,
     -- auction the rest. (The old "Sell it: X beats disenchanting (Y)" line: tools/archive/update-133.)
     local block = FT.TipPriceBlock(itemID, s, de)
-    for _, l in ipairs(block) do out[#out + 1] = l end
+    local wolfLine
+    for _, l in ipairs(block) do
+        out[#out + 1] = l
+        if l.kind == "auction" then wolfLine = l end
+    end
     -- (Update 170) yours, in your bags: the sell alerts' call (SELL, SELL?) in place of the market's word, so the two
     -- never disagree on one item (a dip's BUY over a stack that should go)
     local mine = FT.SellAlerts and FT.SellAlerts.CallFor and FT.SellAlerts.CallFor(itemID)
-    if mine then
+    -- (Update 177, D1) the word rides on the Wolf line, beside "Wolf": the sell call ("SELL 14 of 20"), a call to act
+    -- (BUY, CRAFT, OVERPRICED...), else where the price stands ("about normal", "12% under normal"); one not worth
+    -- listing says so. No line of its own (Shift still says why)
+    if wolfLine then
+        local word
+        if wolfLine.weak then
+            word = FT.C("dim", L["not worth listing"])
+        elseif mine and not mine.buy then
+            local q, held = mine.qty or mine.held or 0, mine.held or 0
+            word = FT.C("up", mine.tag .. ((q > 0 and q < held) and (" " .. FT.Num(q)) or ""))
+                .. FT.C("dim", (q > 0 and q < held) and (" " .. string.format(L["of %s"], FT.Num(held))) or (held > 0 and (" " .. string.format(L["your %s"], FT.Num(held))) or ""))
+        else
+            local tv = FT.Verdict(sig)
+            local w = (sig ~= "NODATA" and tv ~= "WAIT" and tv ~= "HOLD") and FT.SignalText(sig) or ""
+            if w ~= "" then
+                word = FT.C(FT.SIGNAL_COLORS[sig] or "muted", w)
+            elseif s.price and s.fair and s.fair > 0 then
+                local d = s.price / s.fair - 1
+                local pc = math.floor(math.abs(d) * 100 + 0.5)
+                word = FT.C("dim", pc < 5 and L["about normal"] or string.format(d < 0 and L["%d%% under normal"] or L["%d%% over normal"], pc))
+            end
+        end
+        wolfLine.word = word
+        if detail and mine and not mine.buy and mine.line and mine.line ~= "" then out[#out + 1] = { FT.C("dim", mine.line) } end
+    elseif mine then
         out[#out + 1] = { FT.C("up", mine.tag) .. FT.C("dim", "  " .. string.format(L["your %s"], FT.Num(mine.held or 0))),
             FT.C("up", mine.right or "") }
         if detail and mine.line and mine.line ~= "" then out[#out + 1] = { FT.C("dim", mine.line) } end
@@ -815,9 +864,8 @@ local function Overwrite(tt, i, label, value, lc, vc)
 end
 
 local GREEN = { 0.25, 0.85, 0.35 }
--- (Update 139, V2) an auction price barely over a vendor's: gray, and why after its name
+-- (Update 139, V2) an auction price barely over a vendor's: gray (Update 177: "not worth listing" is its word)
 local WEAK = { 0.54, 0.55, 0.6 }
-local function WeakWords() return "  ·  " .. L["not worth listing"] end
 local function AddLines(tt, itemID)
     if not itemID or not FT.S or not FT.S.tooltip then return end
     if tt.IsForbidden and tt:IsForbidden() then return end
@@ -825,7 +873,6 @@ local function AddLines(tt, itemID)
     tt.wolfSellPrice = nil
     local lines = LinesFor(tt, itemID)
     if (not lines or #lines == 0) and not folded then return end
-    local _, hasAuction = Already(tt)
     -- another addon's own Vendor line (Auctionator's) stays the one; the game's Sell Price, where the client wouldn't
     -- let Wolf hold it back, is said again in the block: the numbers side by side matter more
     local hasVendor = AddonVendor(tt)
@@ -834,18 +881,29 @@ local function AddLines(tt, itemID)
     local first = tt:NumLines() + 1
     local saidVendor = false
     for _, l in ipairs(lines or {}) do
+        -- (Update 177, Jay's pick D1) the auction line is Wolf's: gold "Wolf", its word beside it, its price with where
+        -- it came from and how old. Green only for a vendor or disenchant that pays more than the auction house (the
+        -- word says the rest); a price not worth listing, grey
+        local lc, vc = l.best and l.kind ~= "auction" and GREEN or { 0.8, 0.82, 0.86 }, l.best and l.kind ~= "auction" and GREEN or { 1, 1, 1 }
+        if l.weak then lc, vc = WEAK, WEAK end
+        local label = l[1]
+        if l.kind == "auction" then label = "|cfff0b90bWolf|r" .. (l.word and (FT.C("dim", "  ·  ") .. l.word) or "") end
         if l.kind and atr[l.kind] then
-            local lc, vc = l.best and GREEN or { 0.8, 0.82, 0.86 }, l.best and GREEN or { 1, 1, 1 }
-            if l.weak then lc, vc = WEAK, WEAK end
-            Overwrite(tt, atr[l.kind], l[1] .. (l.weak and WeakWords() or ""), l[2], lc, vc)
+            local value = l[2]
+            -- Auctionator's own Vendor line keeps its words ("Vendor x20"): its count, Wolf's sum
+            if l.kind == "vendor" and l.unit then
+                local fs = _G[tt:GetName() .. "TextLeft" .. atr.vendor]
+                local was = fs and Plain(fs:GetText())
+                local n = was and tonumber(was:match("x(%d+)"))
+                if was and was ~= "" then label = was end
+                if n and n > 1 then value = FT.Money(math.floor(l.unit * n), "short") end
+                lc = l.best and GREEN or { 1, 0.82, 0 }
+            end
+            Overwrite(tt, atr[l.kind], label, value, lc, vc)
             if l.kind == "vendor" then saidVendor = true end
         elseif l.kind then
             local skip = l.kind == "vendor" and hasVendor
             if not skip then
-                local label = (l.kind == "auction" and hasAuction) and "Wolf" or l[1]
-                local lc, vc = l.best and GREEN or { 0.8, 0.82, 0.86 }, l.best and GREEN or { 1, 1, 1 }
-                if l.kind == "auction" and hasAuction and not l.best and not l.weak then label = "|cfff0b90bWolf|r" end
-                if l.weak then lc, vc, label = WEAK, WEAK, label .. WeakWords() end
                 tt:AddDoubleLine(label, l[2], lc[1], lc[2], lc[3], vc[1], vc[2], vc[3])
                 if l.kind == "vendor" then saidVendor = true end
             end

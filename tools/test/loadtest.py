@@ -1340,9 +1340,10 @@ step("bag calls and one sell rule", function()
     SA.Calls()
     assert(SA.CallFor(id) and SA.CallFor(id).right == "+25%", "the call by item")
     local text = {}
-    for _, l in ipairs(FT.TooltipLines(id, true)) do text[#text + 1] = Plain((l[1] or "") .. " " .. (l[2] or "")) end
+    for _, l in ipairs(FT.TooltipLines(id, true)) do text[#text + 1] = Plain((l[1] or "") .. " " .. (l.word or "") .. " " .. (l[2] or "")) end
     local all = table.concat(text, "\n")
-    assert(all:find("SELL  your 7", 1, true) and all:find("25% over its usual", 1, true), "the tooltip's SELL line:\n" .. all)
+    -- (Update 177, D1) the sell call rides on the Wolf line: "Wolf  ·  SELL your 7"
+    assert(all:find("Wolf SELL your 7", 1, true) and all:find("25% over its usual", 1, true), "the tooltip's SELL on the Wolf line:\n" .. all)
     -- the corner mark: off by default; on, a mark on that item's slot only
     assert(FT.S.bagMarks == false, "marks off unless turned on")
     local bag = CreateFrame("Frame", "ContainerFrame1", UIParent)
@@ -2507,6 +2508,69 @@ step("card: where it's from", function()
   FT.SRC, FT.Where.Get = saveSRC, saveGet
   assert(ok, err)
 end)
+-- (Update 177, Jay's pick D1, tooltips canvas) the Wolf line as the board draws it: gold "Wolf", the word beside it
+-- ("about normal", "SELL 14 of 20", "not worth listing"), the price, then where it came from and how old - grey,
+-- orange past 2 hours; Auctionator's "Vendor x20" keeps its words, with Wolf's sum for 20
+step("tooltip d1", function()
+  local function P(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "") end
+  local now = time()
+  local cases = { { "feed", now - 42 * 60, "Blizzard 42m", false }, { "peer", now - 180, "a Wolf 3m", false },
+    { "full", now - 300, "your scan 5m", false }, { "feed", now - (2 * 3600 + 40 * 60), "Blizzard 2h 40m", true },
+    { "search", now - 3 * 86400, "your scan 3d", true }, { "history", now - 7200, "saved 2h", false } }
+  for _, c in ipairs(cases) do
+    local t = FT.TipSource(c[1], c[2])
+    assert(P(t) == c[3], "where and how old: " .. P(t) .. " (wanted " .. c[3] .. ")")
+    assert(t == FT.C(c[4] and "orange" or "dim", c[3]), (c[4] and "orange" or "grey") .. ": " .. c[3])
+  end
+  -- the word on the Wolf line
+  local SA, keepAll, keepStats = FT.SellAlerts, FT.SellAlerts.All, FT.An.Stats
+  local id
+  for _, r in ipairs(FT.Market.Rows()) do if FT.Price(r.id) and (FT.VendorSell(r.id) or 0) > 0 and not FT.Craft.ByOutput(r.id) then id = r.id break end end
+  local ok, err = pcall(function()
+    local function WolfLine()
+      FT.TooltipCacheClear()
+      for _, l in ipairs(FT.TooltipLines(id, false) or {}) do if l.kind == "auction" then return l end end
+    end
+    local st = keepStats(id)
+    FT.An.Stats = function(i) if i ~= id then return keepStats(i) end local c = {} for k, v in pairs(st) do c[k] = v end c.fair = c.price * 1.02 return c end
+    local l = WolfLine()
+    assert(l and l[1] == "Wolf" and P(l.word) == "about normal", "fair: about normal (" .. P(l and l.word) .. ")")
+    FT.An.Stats = function(i) if i ~= id then return keepStats(i) end local c = {} for k, v in pairs(st) do c[k] = v end c.fair = c.price / 0.88 return c end
+    l = WolfLine()
+    assert(P(l.word) == "12% under normal", "under: " .. P(l.word))
+    FT.An.Stats = keepStats
+    SA.All = function() return { { id = id, held = 20, qty = 14, kind = "spike", tag = FT.L["SELL"], right = "+18%", line = "18% over its usual" } } end
+    FT.Fire("FT_INVENTORY_CHANGED"); SA.Calls()
+    l = WolfLine()
+    assert(P(l.word) == "SELL 14 of 20", "a sell call: " .. P(l.word))
+    SA.All = function() return { { id = id, held = 20, qty = 20, kind = "spike", tag = FT.L["SELL"], right = "+18%" } } end
+    FT.Fire("FT_INVENTORY_CHANGED"); SA.Calls()
+    l = WolfLine()
+    assert(P(l.word) == "SELL your 20", "selling all: " .. P(l.word))
+    assert(P(l[2]):find("·", 1, true), "the price, then where from: " .. P(l[2]))
+  end)
+  SA.All, FT.An.Stats = keepAll, keepStats
+  FT.Fire("FT_INVENTORY_CHANGED"); SA.Calls()
+  FT.TooltipCacheClear()
+  assert(ok, err)
+  -- Auctionator's Vendor x20: its words kept, Wolf's sum for 20; its Auction line becomes the Wolf line
+  local tt = GameTooltip
+  local realInfo = C_Item.GetItemInfo
+  C_Item.GetItemInfo = function(x) local t = { realInfo(x) } t[14] = 0 return unpack(t, 1, 14) end
+  tt:ClearLines(); tt:SetOwner(UIParent, "ANCHOR_RIGHT")
+  tt:AddLine("Item " .. id)
+  tt:AddDoubleLine("Vendor x20", "1g")
+  tt:AddDoubleLine("Auction x20", "48g 00 00")
+  FT.TooltipAdd(tt, id)
+  C_Item.GetItemInfo = realInfo
+  local l2, r2 = P(GameTooltipTextLeft2:GetText()), P(GameTooltipTextRight2:GetText())
+  local l3, r3 = P(GameTooltipTextLeft3:GetText()), P(GameTooltipTextRight3:GetText())
+  assert(l2 == "Vendor x20" and r2 == P(FT.Money(FT.VendorSell(id) * 20, "short")), "Auctionator's Vendor x20, Wolf's sum: " .. l2 .. " | " .. r2)
+  assert(l3:find("^Wolf") and r3:find(P(FT.Money(FT.Price(id), "short")), 1, true), "the Wolf line in Auctionator's place: " .. l3 .. " | " .. r3)
+  print("tooltip d1: " .. l2 .. " | " .. r2 .. " // " .. l3 .. " | " .. r3)
+  tt:Hide()
+end)
+
 step("tooltip under auctionator", function()
   -- (Update 135: Wolf's own hook, called straight - the test world keeps only the last tooltip hook registered, the
   -- recipe-materials one, so mock.tdp never reached Wolf's lines) an item with an auction price and a vendor price
@@ -2538,12 +2602,13 @@ step("tooltip under auctionator", function()
   for i, x in ipairs(out) do
     local t = P(x)
     if t:find("^Vendor") then vend = vend + 1 end
-    if t:find("^Auction") then auc = auc + 1; assert(t:find(P(FT.Money(FT.Price(id), "short")), 1, true), "Auction: Wolf's price: " .. t) end
-    if t:find("^Wolf") then wolf = wolf + 1 end
+    if t:find("^Auction") then auc = auc + 1 end
+    if t:find("^Wolf") then wolf = wolf + 1; assert(t:find(P(FT.Money(FT.Price(id), "short")), 1, true), "the Wolf line: Wolf's price: " .. t) end
     if t:match("^%s*$") then blank = blank + 1 end
     if t == "Inventory" then inv = i end
   end
-  assert(vend == 1 and auc == 1 and wolf == 0 and blank == 0, ("Vendor %d, Auction %d, Wolf %d, blank %d"):format(vend, auc, wolf, blank))
+  -- (Update 177, Jay's pick D1) Auctionator's Auction line becomes the Wolf line: Vendor once, Wolf once, no Auction left
+  assert(vend == 1 and auc == 0 and wolf == 1 and blank == 0, ("Vendor %d, Auction %d, Wolf %d, blank %d"):format(vend, auc, wolf, blank))
   assert(inv and P(out[inv + 1]):find("Petco Forever", 1, true) and inv > 3, "the bag counts under it")
   -- without Auctionator (Jay's friend): Wolf's own block, as before
   tt:ClearLines()
@@ -2551,7 +2616,7 @@ step("tooltip under auctionator", function()
   FT.TooltipAdd(tt, id)
   local mine = {}
   for i = 1, tt:NumLines() do mine[#mine + 1] = P(_G["GameTooltipTextLeft" .. i]:GetText()) end
-  assert(table.concat(mine, "/"):find("Auction", 1, true), "no Auctionator: Wolf's Auction line: " .. table.concat(mine, "/"))
+  assert(table.concat(mine, "/"):find("Wolf", 1, true), "no Auctionator: Wolf's own line: " .. table.concat(mine, "/"))
   C_Item.GetItemInfo = realInfo
 end)
 step("look", function()
@@ -5278,7 +5343,7 @@ step("item tooltips", function()
       local ok, out = pcall(FT.TooltipLines, r.id, false)
       if not ok then err = err or (r.id .. ": " .. tostring(out)) end
       local auc
-      for _, l in ipairs(ok and out or {}) do if l.price and l[1] == FT.L["Auction"] then auc = true end end
+      for _, l in ipairs(ok and out or {}) do if l.price and l[1] == "Wolf" then auc = true end end
       if auc then lines = lines + 1 end
       local ok2, out2 = pcall(FT.TooltipLines, r.id, true) -- (Shift: the detail)
       if not ok2 then err = err or (r.id .. " (Shift): " .. tostring(out2)) end
@@ -5321,8 +5386,13 @@ step("item tooltips", function()
   -- doesn't say it already (the game's Sell Price); "Wolf" in place of "Auction" when another addon has an Auction line
   local function Left(i) local fs = _G["GameTooltipTextLeft" .. i] return fs and fs:GetText() end
   local has = {}
-  for i = 1, GameTooltip:NumLines() do local t = Left(i) if t then has[t] = (has[t] or 0) + 1 end end
-  assert(has[FT.L["Auction"]] == 1, "one Auction line")
+  local wolfN = 0
+  for i = 1, GameTooltip:NumLines() do
+    local t = Left(i)
+    if t then has[t] = (has[t] or 0) + 1; if t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):find("^Wolf") then wolfN = wolfN + 1 end end
+  end
+  -- (Update 177, D1) Wolf's own line, gold "Wolf" with its word, once
+  assert(wolfN == 1 and not has[FT.L["Auction"]], "one Wolf line, no Auction line: " .. wolfN)
   local v = FT.VendorSell(id) or 0
   if v > 0 then assert(has[FT.L["Vendor"]] == 1, "a Vendor line") end
   GameTooltip:ClearLines(); GameTooltip:AddLine("Item " .. id); GameTooltip:AddLine((_G.SELL_PRICE or "Sell Price") .. ": 50s")
@@ -5399,12 +5469,13 @@ step("tooltip price block", function()
     if c and c[2] > 0.8 and c[1] < 0.3 then greens = greens + 1 end
   end
   local joined = table.concat(labels, " // ")
-  local v1, a1 = joined:find(FT.L["Vendor"], 1, true), joined:find(FT.L["Auction"], 1, true)
-  assert(v1 and a1 and v1 < a1, "Vendor right above Auction: " .. joined)
+  local v1, a1 = joined:find(FT.L["Vendor"], 1, true), joined:find("Wolf", 1, true)
+  assert(v1 and a1 and v1 < a1, "Vendor right above the Wolf line: " .. joined)
   local nv = 0
   for _, t in ipairs(labels) do if t == FT.L["Vendor"] then nv = nv + 1 end end
   assert(nv == 1, "the vendor price once: " .. joined)
-  assert(greens == 1, "one green line: " .. greens)
+  -- (Update 177) green only for a vendor or disenchant that pays more than the auction house: one at most
+  assert(greens <= 1, "one green line at most: " .. greens)
   -- the hold-back itself: the line skipped where the client allows it, only with Wolf's tooltip on
   local hooks = {}
   local realTDP = TooltipDataProcessor
