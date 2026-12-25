@@ -98,13 +98,21 @@ local function newObj(kind, name, parent)
         __w = 100, __h = 20, __parent = parent, __name = name, __points = 0, __alpha = 1 }, Frame)
     return o
 end
+-- (Update 175, Jay's error: a border put on a texture, Theme.lua:434) a texture, a font string or a line has none of
+-- a frame's makers or scripts, as in the game: calling one is an error here too
+local REGION = { Texture = true, FontString = true, MaskTexture = true, Line = true }
+local FRAME_ONLY = { CreateTexture = true, CreateFontString = true, CreateMaskTexture = true, CreateLine = true,
+    SetScript = true, HookScript = true, RegisterEvent = true, SetFrameLevel = true, CreateTitleRegion = true }
+local function RegionLacks(self, k) return FRAME_ONLY[k] and REGION[rawget(self, "__kind")] or false end
 Frame.__index = function(self, k)
+    if RegionLacks(self, k) then return nil end
     local m = methods[k]
     if m then return m end
     -- the game's methods are CamelCase; the addon's own fields (lowercase) are nil until it sets them
     if type(k) == "string" and k:match("^%u") then return function() return nil end end
     return nil
 end
+mock_RegionLacks = RegionLacks
 local function NoteUpdater(self)
     if not self.__idx then return end
     if self.__scripts.OnUpdate then

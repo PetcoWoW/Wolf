@@ -17,7 +17,9 @@ end
 local M = {}
 mock.layout = M
 local idx = Frame.__index
+local RegionLacks = mock_RegionLacks
 Frame.__index = function(self, k)
+    if RegionLacks and RegionLacks(self, k) then return nil end
     local own = M[k]
     if own then return own end
     return idx(self, k)

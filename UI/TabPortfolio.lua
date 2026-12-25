@@ -1273,7 +1273,11 @@ function ST.Build(p)
             row.selBg = UI.Tex(row, "BACKGROUND", "bg2", 1)
             row.selBg:SetPoint("TOPLEFT", 0, -2)
             row.selBg:SetPoint("BOTTOMRIGHT", 0, 2)
-            row.selEdge = UI.Border(row.selBg, "accent", 0.9)
+            -- (Update 175, Jay's error: Theme.lua:434 "attempt to call a nil value") the picked row's edge on a frame
+            -- of its own (a texture can't hold a border's pieces); only its 1px sides, so the row's words show
+            row.selEdge = CreateFrame("Frame", nil, row)
+            row.selEdge:SetAllPoints(row.selBg)
+            UI.Border(row.selEdge, "accent", 0.9)
             row.name = UI.Text(row, 13, "text")
             row.name:SetPoint("TOPLEFT", 8, -4)
             row.name:SetPoint("RIGHT", row, "RIGHT", -100, 0)
@@ -1292,7 +1296,7 @@ function ST.Build(p)
             for _, t in ipairs({ row.name, row.sub, row.made, row.rate }) do t:SetShown(not isHead) end
             if isHead then
                 row.head:SetText(x.head)
-                row.selBg:Hide()
+                row.selBg:Hide(); row.selEdge:Hide()
                 return
             end
             local s = x.s
@@ -1304,7 +1308,7 @@ function ST.Build(p)
             row.made:SetText(FT.Money(math.floor(Worth(s)), "gold"))
             local r = Rate(s)
             row.rate:SetText(r and FT.C(s == picked and "accent" or "dim", FT.Money(math.floor(r), "gold") .. L["/hr"]) or "")
-            row.selBg:SetShown(s == picked)
+            row.selBg:SetShown(s == picked); row.selEdge:SetShown(s == picked)
         end,
         onClick = function(x, button)
             if not x.s then return end
