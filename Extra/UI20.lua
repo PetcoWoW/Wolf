@@ -291,7 +291,7 @@ function SA.SellingOut(id)
     if not (l and l.t and time() - l.t <= SA.OUT_AGE) then return nil end
     local listed = l.gone and 0 or l.q
     if not listed then return nil end
-    local usual = FT.Engine and FT.Engine.UsualStock and FT.Engine.UsualStock(id)
+    local usual = FT.Engine and FT.Engine.UsualStock and FT.Engine.UsualStock(id, true)
     if not (usual and usual >= SA.OUT_STOCK) then return nil end
     local hours = listed / (per / 24)
     if hours >= SA.OUT_HOURS or listed >= usual * SA.OUT_SHARE then return nil end
@@ -532,6 +532,7 @@ function SA.CallFor(id)
     return byID and byID[id] or nil
 end
 local function Forget() byAt = nil end
+SA.Fresh = Forget -- (Update 176: the stock of what you hold just worked out)
 FT.On("FT_PRICES_CHANGED", Forget)
 FT.On("FT_INVENTORY_CHANGED", Forget)
 

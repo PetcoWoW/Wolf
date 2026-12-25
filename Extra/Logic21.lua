@@ -96,8 +96,16 @@ local function UsualLow(id)
 end
 -- (Update 176, from Umbral Market's "Selling out") how many are usually listed: the middle of the last week's days
 -- (4 or more), read with the usual low (the same days, the same cache). nil: not known
-function E.UsualStock(id)
+-- peek: only what's worked out already (the sell alerts look over everything you hold at once: a week of history
+-- each, all in one frame, could run too long; what you hold is worked out in the background - WarmLows)
+function E.UsualStock(id, peek)
     if not id then return nil end
+    if peek then
+        local ft = FT.Feed and FT.Feed.Time and FT.Feed.Time()
+        local stamp = FT.Day() * 100000 + (ft and FT.Day(ft) or 0) % 100000
+        if lowDay ~= stamp then return nil end
+        return stockOf[id] or nil
+    end
     UsualLow(id)
     local v = stockOf[id]
     return v or nil
@@ -767,10 +775,19 @@ local function WarmLows()
     warmedFor = stamp
     local want = { [709] = true, [706] = true, [707] = true }
     for i, m in ipairs(E.Movers()) do if i > 6 then break end want[m.key] = true end
-    local ids = {}
-    for id in pairs(F.ReadIDs()) do if want[Group(id) or 0] then ids[#ids + 1] = id end end -- (one pass)
+    local ids, seen = {}, {}
+    for id in pairs(F.ReadIDs()) do if want[Group(id) or 0] then ids[#ids + 1] = id; seen[id] = true end end -- (one pass)
+    -- (Update 176) what you hold too: its usual stock, for Selling out
+    if FT.Port and FT.Port.EachHolding then
+        FT.Port.EachHolding(function(id) if not seen[id] then seen[id] = true; ids[#ids + 1] = id end end)
+    end
     if #ids == 0 then return end
-    FT.Job("chartLows", #ids, function(i) UsualLow(ids[i]) end, nil, 1)
+    FT.Job("chartLows", #ids, function(i) UsualLow(ids[i]) end, function()
+        -- (Update 176) the stock of what you hold is known now: the sell alerts look again
+        local SA = FT.SellAlerts
+        if SA and SA.Fresh then SA.Fresh() end
+        if SA and SA.Check then FT.Debounce("sellAlerts", 10, SA.Check) end
+    end, 1)
 end
 FT.On("FT_PRICES_CHANGED", function() FT.Debounce("chartLows", 8, WarmLows) end)
 FT.On("FT_READY", function() FT.Debounce("chartLows", 20, WarmLows) end)

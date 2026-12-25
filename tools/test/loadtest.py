@@ -5922,6 +5922,22 @@ step("selling out and the sniper's resell", function()
     -- too little: under 10% on what it costs, or under 50s
     assert(E.ExpectedGold(dip, 9000, 10000, 5) == 0, "a 5.5% margin: not a buy")
     assert(E.ExpectedGold(dip, 100, 200, 1) == 0, "under 50s: not a buy")
+    -- the usual stock itself: the middle of the last week's listed counts, read only once worked out by the alerts
+    local B = 9991102
+    local keepDaily, today = H.Daily, FT.Day()
+    H.Daily = function(id, days)
+      if id ~= B then return keepDaily(id, days) end
+      local out = {}
+      for k = 1, 7 do out[#out + 1] = { day = today - k, l = 900, v = 50 + k } end
+      out[#out + 1] = { day = today, l = 100, v = 1 } -- (today's isn't counted: still going)
+      return out
+    end
+    E.UsualStock = keep.stock
+    local peekFirst = E.UsualStock(B, true)
+    local got = E.UsualStock(B)
+    local peekAfter = E.UsualStock(B, true)
+    H.Daily = keepDaily
+    assert(peekFirst == nil and got == 54 and peekAfter == 54, "usual stock: " .. tostring(peekFirst) .. ", " .. tostring(got) .. ", " .. tostring(peekAfter))
     print("selling out: " .. a.line .. "; a snipe at 10s resells at 79s 99c")
   end)
   F.Read, FT.Price, FT.Sales.Rate, P.Count, P.EachHolding, E.Call = keep.read, keep.price, keep.rate, keep.count, keep.each, keep.call
@@ -7982,7 +7998,10 @@ step("invest a with buys", function()
       FT.InvestHome.FillHome(home)
       mock.layout.Settle(WolfOfBootyBayFrame)
       assert(home.hero.x and home.hero.name:IsShown(), "the best buy up top")
-      assert(#home.list.items == #buys - 1, "every other buy in the list: " .. #home.list.items)
+      -- (Update 176) a buy that brings under 50s, or under 10% on what it costs, isn't one: not listed
+      local worth = 0
+      for _, x in ipairs(buys) do local m = FT.InvestHome.BuyMath(x); if m and m.expected > 0 then worth = worth + 1 end end
+      assert(worth >= 6 and #home.list.items == worth - 1, "every other buy worth it in the list: " .. #home.list.items .. " of " .. worth)
       local found, texts = mock.layout.Overlaps(WolfOfBootyBayFrame)
       local cut = 0
       for _, t in ipairs(texts) do if t.cut or t.spill or t.out then cut = cut + 1; print("invest a cut @" .. size .. ": " .. tostring(t.text):sub(1, 80)) end end
