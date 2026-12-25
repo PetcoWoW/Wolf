@@ -1344,7 +1344,7 @@ step("bag calls and one sell rule", function()
 end)
 
 -- (Update 170, Jay's C1) Sessions: the week as a calendar, a block a session, the one clicked below with its loot
-step("sessions calendar", function()
+step("sessions list", function()
   local keep = FT.db.sessions
   local ST = FT.Tabs.sessions
   local function Plain(x) return (x or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
@@ -1370,27 +1370,31 @@ step("sessions calendar", function()
     ST.Refresh()
     mock.layout.Settle(WolfOfBootyBayFrame)
     assert(WolfOfBootyBayFrame:IsShown(), "Wolf's window is open")
-    assert(ST.Picked() == FT.db.sessions[1] or ST.Picked().start >= FT.db.sessions[1].start, "the newest session is shown below")
-    ST.Toggle(FT.db.sessions[2])
+    -- (Update 174, Jay's L1) the list, newest first by day, and the session picked beside it
+    assert(ST.Picked() and ST.Picked().zone == "Felwood", "the newest session is picked: " .. tostring(ST.Picked() and ST.Picked().zone))
+    ST.Pick(FT.db.sessions[2])
     assert(ST.Picked() == FT.db.sessions[2], "a click picks a session")
-    ST.Toggle(FT.db.sessions[1])
-    -- a week back: no sessions, nothing picked; forward again
-    local prev = ST.Week()
-    FT.Tabs.sessions.Refresh()
-    print("sessions calendar: week " .. prev .. ", picked " .. tostring(ST.Picked() and ST.Picked().zone))
+    ST.Pick(FT.db.sessions[1])
     local paint = os.getenv("WOLF_PAINT")
     if paint and paint ~= "" then
       mock.layout.Settle(WolfOfBootyBayFrame)
-      local fh = io.open(paint .. "/sessions_c1.paint", "w")
+      local fh = io.open(paint .. "/sessions_l1.paint", "w")
       if fh then fh:write(table.concat(mock.layout.Paint(WolfOfBootyBayFrame), "\n")); fh:close() end
     end
     local found, texts = mock.layout.Overlaps(WolfOfBootyBayFrame)
     local cut = 0
-    for _, t in ipairs(texts) do if t.out then cut = cut + 1; print("cut: " .. Plain(t.text)) end end
-    print("sessions calendar: overlaps " .. tostring(#(found or {})) .. ", cut " .. cut)
-    assert(#(found or {}) == 0 and cut == 0, "the week's blocks and their words fit")
-    -- (Update 172, Jay's screenshot) a busy week like his: a run of dungeons after midnight, an afternoon of short
-    -- sessions back to back, one across the evening - at every window size, nothing over anything, nothing past an edge
+    local heads = {}
+    for _, t in ipairs(texts) do
+      if t.out then cut = cut + 1; print("cut: " .. Plain(t.text)) end
+      local p = Plain(t.text)
+      if p == "TODAY" or p == "YESTERDAY" then heads[p] = true end
+    end
+    assert(heads.TODAY, "the list's days: TODAY")
+    for _, o in ipairs(found or {}) do print("overlap: " .. Plain(o[1].text) .. " x " .. Plain(o[2].text)) end
+    print("sessions: overlaps " .. tostring(#(found or {})) .. ", cut " .. cut)
+    assert(#(found or {}) == 0 and cut == 0, "the list and the session fit")
+    -- a busy week like Jay's (a run of dungeons after midnight, an afternoon of short sessions back to back, a
+    -- battleground) - at every window size, nothing over anything, nothing past an edge; the filters
     local busy = {}
     local yday = math.max(0, today - 1)
     for k = 0, 2 do busy[#busy + 1] = S(yday, 0.6 + k * 0.45, 24, "Stratholme", 60 + k * 20, { [14047] = 10 }) end
@@ -1409,10 +1413,9 @@ step("sessions calendar", function()
       local cut2, more = 0, 0
       for _, t in ipairs(t2) do
         if t.out or t.cut or t.spill then cut2 = cut2 + 1; print("busy cut @" .. size .. ": " .. Plain(t.text)) end
-        if Plain(t.text):find("^%+%d+ more") then more = more + 1 end
       end
       for _, o in ipairs(f2 or {}) do print("busy overlap @" .. size .. ": " .. Plain(o[1].text) .. " x " .. Plain(o[2].text)) end
-      print(string.format("sessions calendar, a busy week @%s: overlaps %d, cut %d, '+N more' blocks %d", size, #(f2 or {}), cut2, more))
+      print(string.format("sessions, a busy week @%s: overlaps %d, cut %d", size, #(f2 or {}), cut2))
       if paint and paint ~= "" then
         local fh = io.open(paint .. "/sessions_busy_" .. size .. ".paint", "w")
         if fh then fh:write(table.concat(mock.layout.Paint(WolfOfBootyBayFrame), "\n")); fh:close() end
@@ -1420,6 +1423,13 @@ step("sessions calendar", function()
       assert(#(f2 or {}) == 0 and cut2 == 0, "a busy week fits @" .. size)
     end
     FT.SetWindowSize("std")
+    -- the filters: Dungeons shows only the runs (the one picked follows)
+    local strat = FT.db.sessions[#FT.db.sessions]
+    strat.runs = { { secs = 1500, worth = 500000 } }
+    assert(ST.Show() == "all", "All to start")
+    ST.SetShow("dungeons")
+    assert(ST.Picked() == strat, "Dungeons: the run picked, " .. tostring(ST.Picked() and ST.Picked().zone))
+    ST.SetShow("all")
   end)
   FT.db.sessions = keep
   assert(ok, err)

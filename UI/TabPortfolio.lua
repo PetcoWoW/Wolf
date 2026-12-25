@@ -1118,27 +1118,29 @@ function T.OnItems()
 end
 
 ---------------------------------------------------------------------------
--- (Update 170, Jay's C1: "C1 is amazing lets do that") Sessions (was Your runs): your week as a calendar on top - a
--- column a day, each session a block where and as long as it ran, brighter the more it made an hour - and the session
--- you click below it: what it made, gold an hour, your usual there, what its loot is worth today, the loot with what
--- to do with each (SELL, KEEP, VENDOR...), and one button to sell the SELLs. ‹ › step back and forth a week.
--- Right-click a block: rename or delete. (The old list of runs: tools/archive/update-170/TabPortfolio.lua)
+-- (Update 174, Jay's L1: the calendar "still incredibly confusing... make it look simpler") Sessions: on the left
+-- every session, newest first, by day - where, when, how long, what it made and its gold an hour; on the right the
+-- one you click: what it made, gold an hour, your usual there, what its loot is worth today, the loot with what to do
+-- with each (SELL, KEEP, VENDOR...), and one button to sell the SELLs. All / Dungeons / Herbs / Mining / Mobs on top
+-- of the list. Right-click a session: rename or delete. (The calendar: tools/archive/update-174/TabPortfolio.lua)
 ---------------------------------------------------------------------------
 local ST = {}
 FT.Tabs.sessions = ST
 local sessView
-local week = 0          -- weeks back from this one
-local picked            -- the session shown below (a saved one, or the one running)
+local picked            -- the session shown on the right (a saved one, or the one running)
+local show = "all"      -- the list's filter
 local DAY = 86400
-local LABEL_W = 44
-local DAYS = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }
+local LIST_W = 360
 
--- this week's Monday, 00:00, `back` weeks ago
-local function WeekStart(back)
+-- this week's Monday, 00:00
+local function WeekStart()
     local d = date("*t")
     local since = (d.wday + 5) % 7 -- days since Monday
-    local t = time({ year = d.year, month = d.month, day = d.day - since, hour = 0, min = 0, sec = 0 })
-    return t - (back or 0) * 7 * DAY
+    return time({ year = d.year, month = d.month, day = d.day - since, hour = 0, min = 0, sec = 0 })
+end
+local function DayStart(t)
+    local d = date("*t", t)
+    return time({ year = d.year, month = d.month, day = d.day, hour = 0, min = 0, sec = 0 })
 end
 local function Secs(s)
     if s == FT.Session.Current() then return FT.Session.Elapsed(s) or 0 end
@@ -1156,17 +1158,7 @@ local function Rate(s)
     return secs >= 600 and Worth(s) / secs * 3600 or nil
 end
 local function PlaceOf(s) return s.zone or s.name or "?" end
--- the sessions that started in the week shown (the running one too), oldest first
-local function InWeek(ws)
-    local out = {}
-    for _, s in ipairs(FT.Session.List()) do
-        if s.start and s.start >= ws and s.start < ws + 7 * DAY then out[#out + 1] = s end
-    end
-    local cur = FT.Session.Current()
-    if cur and cur.start and cur.start >= ws and cur.start < ws + 7 * DAY then out[#out + 1] = cur end
-    table.sort(out, function(a, b) return a.start < b.start end)
-    return out
-end
+local function NameOf(s) return (s.name and s ~= FT.Session.Current()) and s.name or PlaceOf(s) end
 -- gold an hour at a place: your usual (every session there) and whether s is your best there (2 or more)
 local function AtPlace(s)
     local worth, secs, best, n = 0, 0, nil, 0
@@ -1181,22 +1173,28 @@ local function AtPlace(s)
     local r = Rate(s)
     return usual, n >= 2 and r and best and r >= best
 end
--- a block's colour by its gold an hour against your usual: under it, around it, well over it
-local function Shade(s, usual)
-    local r = Rate(s)
-    if not (r and usual and usual > 0) then return "line", 0.9, "text" end
-    if r >= usual * 1.25 then return "accent", 1, "black" end
-    if r >= usual * 0.85 then return "accent", 0.62, "black" end
-    return "line", 0.9, "text"
+-- a day's heading in the list: TODAY, YESTERDAY, the weekday this past week, else the date
+local function DayHead(t)
+    local d0, today = DayStart(t), DayStart(time())
+    if d0 == today then return L["TODAY"] end
+    if d0 == today - DAY then return L["YESTERDAY"] end
+    if today - d0 < 7 * DAY then return date("%A", t):upper() end
+    return (date("%b %d", t):gsub(" 0", " ")):upper()
 end
 local function DayWord(t)
-    local today = WeekStart(0) + ((date("*t").wday + 5) % 7) * DAY
-    local d0 = time({ year = tonumber(date("%Y", t)), month = tonumber(date("%m", t)), day = tonumber(date("%d", t)), hour = 0 })
+    local d0, today = DayStart(t), DayStart(time())
     if d0 == today then return L["today"] end
     if d0 == today - DAY then return L["yesterday"] end
     return date("%a", t)
 end
 local function Clock(t) return (date("%I:%M %p", t):gsub("^0", ""):lower()) end
+-- the list's filter: dungeons (a run inside), herbs, mining, or mobs (the rest)
+local function Kind(s)
+    if s.runZone or (type(s.runs) == "table" and #s.runs > 0) then return "dungeons" end
+    local k = FT.Session.KindOf and FT.Session.KindOf(s) or "mobs"
+    if k == "herbs" or k == "mining" then return k end
+    return "mobs"
+end
 
 -- what to do with a found item you still hold: the sell alerts' call first (SELL), then the Holdings call (VENDOR,
 -- DISENCHANT, SELL DOWN, FALLING), else KEEP with where its price is. sell: true for a sell at the auction house
@@ -1218,6 +1216,19 @@ local function WhatToDo(id)
     return FT.C("text", L["KEEP"]) .. "  " .. FT.C("dim", (c and c.where) or (word and word:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) or "")
 end
 
+-- a stat tile on the right: its label small, its figure big
+local function Tile(parent)
+    local t = UI.Panel(parent, "bg1", "line")
+    t:SetHeight(58)
+    t.lbl = UI.Text(t, 11, "dim")
+    t.lbl:SetPoint("TOPLEFT", 12, -10)
+    t.val = UI.Text(t, 20, "text")
+    t.val:SetPoint("TOPLEFT", t.lbl, "BOTTOMLEFT", 0, -6)
+    t.val:SetPoint("RIGHT", -8, 0)
+    if t.val.SetWordWrap then t.val:SetWordWrap(false) end
+    return t
+end
+
 function ST.Build(p)
     ST.bar = UI.GroupBar(p, "you")
     ST.bar:SetPoint("TOPLEFT", 12, -8)
@@ -1225,73 +1236,142 @@ function ST.Build(p)
     f:SetPoint("TOPLEFT", 0, -30)
     f:SetPoint("BOTTOMRIGHT", 0, 0)
     sessView = f
-    -- the top line: the week's totals (or the session running), ‹ the week ›, Start
-    f.toggle = UI.Button(p, L["Start a session"], 10, 24, "primary", function()
+    -- the top line: the week's totals; Start on the right
+    f.toggle = UI.Button(p, L["Start a session"], 10, 24, "default", function()
         if FT.Session.Current() then FT.Session.Stop("you") else FT.Session.Start() end
     end)
     f.toggle:FitText(24)
     f.toggle:SetPoint("TOPRIGHT", p, "TOPRIGHT", -12, -6)
-    f.next = UI.Button(p, "›", 24, 22, "ghost", function() if week > 0 then week = week - 1; picked = nil; ST.Refresh() end end)
-    f.next:SetPoint("RIGHT", f.toggle, "LEFT", -12, 0)
-    f.range = UI.Text(p, 13, "text")
-    f.range:SetPoint("RIGHT", f.next, "LEFT", -6, 0)
-    f.prev = UI.Button(p, "‹", 24, 22, "ghost", function() week = week + 1; picked = nil; ST.Refresh() end)
-    f.prev:SetPoint("RIGHT", f.range, "LEFT", -6, 0)
     f.note = UI.Text(p, 12, "text")
     f.note:SetPoint("LEFT", ST.bar, "RIGHT", 14, 0)
-    f.note:SetPoint("RIGHT", f.prev, "LEFT", -12, 0)
+    f.note:SetPoint("RIGHT", f.toggle, "LEFT", -12, 0)
     if f.note.SetWordWrap then f.note:SetWordWrap(false) end
-    -- the calendar
-    local cal = UI.Panel(f, "bg1", "line")
-    cal:SetPoint("TOPLEFT", 8, -8)
-    cal:SetPoint("TOPRIGHT", -8, -8)
-    cal:SetHeight(260)
-    f.cal = cal
-    cal.todayBg = UI.Tex(cal, "BACKGROUND", "bg2", 1)
-    cal.days, cal.hours, cal.lines, cal.blocks = {}, {}, {}, {}
-    for i = 1, 7 do
-        local t = UI.Text(cal, 11, "dim")
-        if t.SetWordWrap then t:SetWordWrap(false) end
-        cal.days[i] = t
+    -- the list
+    local lp = UI.Panel(f, "bg1", "line")
+    lp:SetPoint("TOPLEFT", 8, -8)
+    lp:SetPoint("BOTTOMLEFT", 8, 8)
+    lp:SetWidth(LIST_W)
+    f.listPanel = lp
+    lp.chips = {}
+    local prev
+    for _, c in ipairs({ { "all", "All" }, { "dungeons", "Dungeons" }, { "herbs", "Herbs" }, { "mining", "Mining" }, { "mobs", "Mobs" } }) do
+        local b = UI.Button(lp, L[c[2]], 10, 20, "ghost", function() ST.SetShow(c[1]) end)
+        b:FitText(20)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 6, 0) else b:SetPoint("TOPLEFT", 12, -9) end
+        b.key = c[1]
+        lp.chips[#lp.chips + 1] = b
+        prev = b
     end
-    cal.rule = UI.Tex(cal, "ARTWORK", "line", 0.8)
-    cal.rule:SetHeight(1)
-    cal.empty = UI.Text(cal, 12, "dim")
-    cal.empty:SetPoint("CENTER", 0, -10)
+    lp.rule = UI.HLine(lp, "line", 1)
+    lp.rule:SetPoint("TOPLEFT", 0, -37)
+    lp.rule:SetPoint("TOPRIGHT", 0, -37)
+    lp.list = UI.List(lp, {
+        rowHeight = 46,
+        setup = function(row)
+            row.head = UI.Text(row, 11, "dim")
+            row.head:SetPoint("BOTTOMLEFT", 6, 5)
+            row.selBg = UI.Tex(row, "BACKGROUND", "bg2", 1)
+            row.selBg:SetPoint("TOPLEFT", 0, -2)
+            row.selBg:SetPoint("BOTTOMRIGHT", 0, 2)
+            row.selEdge = UI.Border(row.selBg, "accent", 0.9)
+            row.name = UI.Text(row, 13, "text")
+            row.name:SetPoint("TOPLEFT", 8, -4)
+            row.name:SetPoint("RIGHT", row, "RIGHT", -100, 0)
+            row.sub = UI.Text(row, 11, "dim")
+            row.sub:SetPoint("BOTTOMLEFT", 8, 4)
+            row.sub:SetPoint("RIGHT", row, "RIGHT", -100, 0)
+            row.made = UI.Text(row, 13, "text", "RIGHT")
+            row.made:SetPoint("TOPRIGHT", -16, -4) -- (room for the list's scroll bar)
+            row.rate = UI.Text(row, 11, "dim", "RIGHT")
+            row.rate:SetPoint("BOTTOMRIGHT", -16, 4)
+            for _, t in ipairs({ row.name, row.sub, row.made, row.rate }) do if t.SetWordWrap then t:SetWordWrap(false) end end
+        end,
+        update = function(row, x)
+            local isHead = x.head ~= nil
+            row.head:SetShown(isHead)
+            for _, t in ipairs({ row.name, row.sub, row.made, row.rate }) do t:SetShown(not isHead) end
+            if isHead then
+                row.head:SetText(x.head)
+                row.selBg:Hide()
+                return
+            end
+            local s = x.s
+            local cur = s == FT.Session.Current()
+            local runs = type(s.runs) == "table" and #s.runs or 0
+            UI.FitBits(row.name, NameOf(s) .. (runs > 0 and ("  " .. FT.C("blue", string.format(L["%d runs"], runs))) or "")
+                .. (cur and ("  " .. FT.C("up", L["now"])) or ""))
+            UI.FitBits(row.sub, Clock(s.start) .. "  ·  " .. FT.Duration(Secs(s)) .. (x.best and ("  ·  " .. FT.C("accent", L["best"])) or ""))
+            row.made:SetText(FT.Money(math.floor(Worth(s)), "gold"))
+            local r = Rate(s)
+            row.rate:SetText(r and FT.C(s == picked and "accent" or "dim", FT.Money(math.floor(r), "gold") .. L["/hr"]) or "")
+            row.selBg:SetShown(s == picked)
+        end,
+        onClick = function(x, button)
+            if not x.s then return end
+            if button == "RightButton" and x.s ~= FT.Session.Current() then ST.Menu(x.s) return end
+            ST.Pick(x.s)
+        end,
+        onEnter = function(row, x)
+            if not x.s then return end
+            GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(NameOf(x.s), 1, 1, 1)
+            GameTooltip:AddLine(L["Click: its loot and what to do with it. Right-click: rename or delete."], 0.6, 0.64, 0.7, true)
+            GameTooltip:Show()
+        end,
+    })
+    lp.list:SetPoint("TOPLEFT", 6, -42)
+    lp.list:SetPoint("BOTTOMRIGHT", -6, 6)
+    lp.list:SetEmptyText(L["No sessions yet: go farm something, it tracks itself."])
     -- the session picked
     local d = UI.Panel(f, "bg1", "line")
-    d:SetPoint("TOPLEFT", cal, "BOTTOMLEFT", 0, -8)
+    d:SetPoint("TOPLEFT", lp, "TOPRIGHT", 12, 0)
     d:SetPoint("BOTTOMRIGHT", -8, 8)
     f.detail = d
-    d.name = UI.Text(d, 17, "text")
-    d.name:SetPoint("TOPLEFT", 14, -12)
-    d.when = UI.Text(d, 11, "dim")
-    d.when:SetPoint("BOTTOMLEFT", d.name, "BOTTOMRIGHT", 12, 1)
-    d.best = UI.Text(d, 11, "accent")
-    d.best:SetPoint("LEFT", d.when, "RIGHT", 12, 0)
-    d.stats = UI.Text(d, 12, "text")
-    d.stats:SetPoint("TOPRIGHT", -14, -14)
-    d.stats:SetJustifyH("RIGHT")
+    d.name = UI.Text(d, 22, "text")
+    d.name:SetPoint("TOPLEFT", 20, -16)
+    d.when = UI.Text(d, 12, "dim")
+    d.when:SetPoint("BOTTOMLEFT", d.name, "BOTTOMRIGHT", 12, 2)
+    d.bestBox = CreateFrame("Frame", nil, d)
+    d.bestBox:SetPoint("TOPRIGHT", -20, -16)
+    d.bestBox:SetSize(100, 22)
+    UI.Border(d.bestBox, "accent", 1)
+    d.best = UI.Text(d.bestBox, 12, "accent")
+    d.best:SetPoint("CENTER")
+    d.best:SetText(L["your best here"])
+    d.bestBox:SetWidth((d.best:GetStringWidth() or 80) + 20)
+    d.tiles = {}
+    for i, lbl in ipairs({ "Made", "Per hour", "Your usual here", "Worth today" }) do
+        local t = Tile(d)
+        t.lbl:SetText(L[lbl])
+        d.tiles[i] = t
+    end
+    local function PlaceTiles()
+        local w = ((d:GetWidth() or 0) - 40 - 36) / 4
+        for i, t in ipairs(d.tiles) do
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT", d, "TOPLEFT", 20 + (i - 1) * (w + 12), -56)
+            t:SetWidth(math.max(40, w))
+        end
+    end
+    UI.OnSize(d, PlaceTiles)
     local cols = {
         { key = "name", title = L["Loot"], width = "fill" },
-        { key = "qty", title = L["How many"], width = 80, justify = "RIGHT" },
-        { key = "each", title = L["Each"], width = 110, justify = "RIGHT" },
-        { key = "total", title = L["Total"], width = 90, justify = "RIGHT" },
-        { key = "todo", title = L["What to do"], width = 220, justify = "RIGHT" },
+        { key = "qty", title = L["How many"], width = 70, justify = "RIGHT" },
+        { key = "each", title = L["Each"], width = 96, justify = "RIGHT" },
+        { key = "total", title = L["Total"], width = 86, justify = "RIGHT" },
+        { key = "todo", title = L["What to do"], width = 190, justify = "RIGHT" },
     }
     d.header = UI.Header(d, cols, function() end)
-    d.header:SetPoint("TOPLEFT", 8, -40)
-    d.header:SetPoint("TOPRIGHT", -8, -40)
+    d.header:SetPoint("TOPLEFT", 14, -128)
+    d.header:SetPoint("TOPRIGHT", -14, -128)
     d.list = UI.List(d, {
-        rowHeight = 22, cols = cols,
+        rowHeight = 30, cols = cols,
         update = function(row, x)
             local c = row.cells
             if x.id then
-                local _, _, icon = FT.Item(x.id)
-                c.name:SetText("|T" .. (icon or 134400) .. ":14|t " .. FT.ItemText(x.id, 30))
+                c.name:SetText(FT.ItemText(x.id, 30))
                 c.qty:SetText(FT.Num(x.qty))
-                local ch = (x.thenUnit and x.thenUnit > 0) and (x.nowUnit / x.thenUnit - 1) or nil
-                c.each:SetText(FT.Money(math.floor(x.nowUnit), "short") .. ((ch and math.abs(ch) >= 0.05) and FT.C(ch > 0 and "up" or "down", " " .. FT.Pct(ch)) or ""))
+                c.each:SetText(FT.Money(math.floor(x.nowUnit), "short"))
                 c.total:SetText(FT.Money(math.floor(x.nowUnit * x.qty), "short"))
                 c.todo:SetText(x.todo or "")
             else
@@ -1308,17 +1388,17 @@ function ST.Build(p)
         onEnter = function(row, x) if x.id then UI.TipItem(row, x.id) end end,
     })
     d.list:SetPoint("TOPLEFT", d.header, "BOTTOMLEFT", 0, -2)
-    d.list:SetPoint("BOTTOMRIGHT", -8, 44)
-    d.list:SetEmptyText(L["No sessions yet. Start one before a farming run (here, or right-click the minimap button): everything you loot counts."])
-    d.sell = UI.Button(d, L["Sell at the auction house"], 10, 26, "primary", function()
+    d.list:SetPoint("BOTTOMRIGHT", -14, 50)
+    d.list:SetEmptyText(L["Nothing looted in this session."])
+    d.sell = UI.Button(d, L["Sell at the auction house"], 10, 28, "primary", function()
         if d.sellFirst and FT.SellIt then FT.SellIt(d.sellFirst) end
     end)
-    d.sell:SetPoint("BOTTOMLEFT", 14, 10)
-    d.sellNote = UI.Text(d, 11, "dim")
+    d.sell:SetPoint("BOTTOMLEFT", 20, 14)
+    d.sellNote = UI.Text(d, 12, "dim")
     d.sellNote:SetPoint("LEFT", d.sell, "RIGHT", 12, 0)
-    d.hint = UI.Text(d, 11, "dim")
-    d.hint:SetPoint("BOTTOMRIGHT", -14, 16)
-    d.hint:SetText(L["click a block above for its session · right-click: rename or delete"])
+    d.none = UI.Text(d, 13, "dim")
+    d.none:SetPoint("CENTER")
+    d.none:SetText(L["Pick a session on the left: its loot, and what to do with each."])
     f:SetScript("OnSizeChanged", function() if f:IsVisible() then ST.Refresh() end end)
 end
 
@@ -1340,276 +1420,48 @@ function ST.Menu(s)
     })
 end
 
--- a session picked: shown below the calendar
-function ST.Toggle(s)
+-- a session picked: shown on the right
+function ST.Pick(s)
     picked = s
     ST.Refresh()
 end
-ST.Pick = ST.Toggle
+ST.Toggle = ST.Pick
 function ST.Picked() return picked end
-function ST.Week() return week end
+function ST.Show() return show end
+function ST.SetShow(k) show = k; ST.Refresh() end
 
--- one block on the calendar
-local function Block(cal, i)
-    local b = cal.blocks[i]
-    if b then return b end
-    b = CreateFrame("Button", nil, cal)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b.sel = UI.Tex(b, "BACKGROUND", "text", 1)
-    b.sel:SetPoint("TOPLEFT", -2, 2)
-    b.sel:SetPoint("BOTTOMRIGHT", 2, -2)
-    b.bg = UI.Tex(b, "BORDER", "accent", 1)
-    b.bg:SetAllPoints()
-    if b.SetClipsChildren then b:SetClipsChildren(true) end
-    b.label = UI.Text(b, 10, "black")
-    b.label:SetPoint("TOPLEFT", 4, -3)
-    b.label:SetPoint("RIGHT", -3, 0)
-    b.label:SetJustifyH("LEFT")
-    if b.label.SetWordWrap then b.label:SetWordWrap(false) end
-    b:SetScript("OnClick", function(self, button)
-        -- (Update 172) "+N more": the next of them each click
-        if self.more then
-            local at = 0
-            for k, s in ipairs(self.more) do if s == picked then at = k end end
-            ST.Pick(self.more[at % #self.more + 1])
-            return
-        end
-        if not self.s then return end
-        if button == "RightButton" and self.s ~= FT.Session.Current() then ST.Menu(self.s) return end
-        ST.Toggle(self.s)
-    end)
-    b:SetScript("OnEnter", function(self)
-        if self.more then
-            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:AddLine(string.format(L["%d more sessions this day"], #self.more), 1, 1, 1)
-            for k, s in ipairs(self.more) do
-                if k > 12 then GameTooltip:AddLine("...", 0.6, 0.64, 0.7) break end
-                local r = Rate(s)
-                GameTooltip:AddDoubleLine(Clock(s.start) .. "  " .. PlaceOf(s), r and (FT.Money(math.floor(r), "short") .. L["/hr"]) or FT.Duration(Secs(s)), 0.85, 0.85, 0.85, 0.85, 0.85, 0.85)
-            end
-            GameTooltip:AddLine(L["Click: the next one's loot"], 0.6, 0.64, 0.7)
-            GameTooltip:Show()
-            return
-        end
-        local s = self.s
-        if not s then return end
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:AddLine(s.name or s.zone or "?", 1, 1, 1)
-        local r = Rate(s)
-        GameTooltip:AddLine(string.format("%s, %s  ·  %s%s", DayWord(s.start), Clock(s.start), FT.Duration(Secs(s)),
-            r and ("  ·  " .. string.format(L["%s an hour"], FT.Money(math.floor(r), "short"))) or ""), 0.8, 0.8, 0.8)
-        GameTooltip:AddLine(string.format(L["Made %s"], FT.Money(math.floor(Worth(s)), "short")), 0.8, 0.8, 0.8)
-        GameTooltip:AddLine(L["Click: its loot"] .. ((s ~= FT.Session.Current()) and ("  ·  " .. L["Right-click: rename or delete"]) or ""), 0.6, 0.64, 0.7)
-        GameTooltip:Show()
-    end)
-    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    cal.blocks[i] = b
-    return b
-end
-
--- the calendar: day columns, an hour scale fitted to when you farmed (6 hours at least), a block a session
-local function DrawWeek(f, sessions, ws)
-    local cal = f.cal
-    local W, H = cal:GetWidth() or 0, cal:GetHeight() or 0
-    if W <= 0 then W = (f:GetWidth() or 900) - 16 end
-    if H <= 0 then H = 260 end
-    local headH = 24
-    local colW = (W - LABEL_W - 2) / 7
-    -- the hours shown
-    local lo, hi
-    for _, s in ipairs(sessions) do
-        local day0 = ws + math.floor((s.start - ws) / DAY) * DAY
-        local a = (s.start - day0) / 3600
-        local b = math.min(24, a + math.max(Secs(s), ((s.stop or time()) - s.start)) / 3600)
-        lo = math.min(lo or a, a)
-        hi = math.max(hi or b, b)
-    end
-    lo, hi = math.floor(lo or 16), math.ceil(hi or 24)
-    if hi - lo < 6 then
-        local add = 6 - (hi - lo)
-        lo = math.max(0, lo - math.floor(add / 2))
-        hi = math.min(24, lo + 6)
-        lo = math.max(0, hi - 6)
-    end
-    local span = hi - lo
-    local pxh = (H - headH - 8) / span
-    -- the days, with what each made
-    local todayIdx = week == 0 and ((date("*t").wday + 5) % 7 + 1) or nil
-    local made = {}
-    for _, s in ipairs(sessions) do
-        local i = math.floor((s.start - ws) / DAY) + 1
-        made[i] = (made[i] or 0) + Worth(s)
-    end
-    for i, t in ipairs(cal.days) do
-        t:ClearAllPoints()
-        t:SetPoint("TOPLEFT", LABEL_W + (i - 1) * colW + 8, -6)
-        t:SetWidth(colW - 10)
-        local name = (i == todayIdx) and FT.C("accent", L["Today"]) or L[DAYS[i]]
-        t:SetText(name .. (made[i] and made[i] > 0 and ("  " .. FT.C("text", FT.Money(math.floor(made[i]), "gold"))) or ""))
-    end
-    cal.rule:ClearAllPoints()
-    cal.rule:SetPoint("TOPLEFT", 1, -headH)
-    cal.rule:SetPoint("TOPRIGHT", -1, -headH)
-    cal.todayBg:SetShown(todayIdx ~= nil)
-    if todayIdx then
-        cal.todayBg:ClearAllPoints()
-        cal.todayBg:SetPoint("TOPLEFT", LABEL_W + (todayIdx - 1) * colW, -1)
-        cal.todayBg:SetSize(colW, H - 2)
-    end
-    -- the hour scale: a label and a faint line every 2 hours (4 when it's long)
-    local stepH = span > 10 and 4 or 2
-    local n = 0
-    for h = math.ceil(lo / stepH) * stepH, hi - 1, stepH do
-        n = n + 1
-        local lab, line = cal.hours[n], cal.lines[n]
-        if not lab then
-            lab = UI.Text(cal, 10, "dim")
-            line = UI.Tex(cal, "ARTWORK", "line", 0.25)
-            line:SetHeight(1)
-            cal.hours[n], cal.lines[n] = lab, line
-        end
-        local y = -(headH + 4 + (h - lo) * pxh)
-        local hh = h % 24
-        lab:ClearAllPoints()
-        lab:SetPoint("TOPRIGHT", cal, "TOPLEFT", LABEL_W - 6, y - 1)
-        lab:SetText((hh == 0 and "12" or tostring((hh - 1) % 12 + 1)) .. (hh < 12 and " am" or " pm"))
-        lab:Show()
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", LABEL_W, y)
-        line:SetPoint("TOPRIGHT", -1, y)
-        line:Show()
-    end
-    for i = n + 1, #cal.hours do cal.hours[i]:Hide(); cal.lines[i]:Hide() end
-    -- the blocks
-    local usual = FT.Session.UsualPerHour()
-    local bestRate, best = nil, nil
-    for _, s in ipairs(sessions) do
-        local r = s ~= FT.Session.Current() and Rate(s)
-        if r and (s.secs or 0) >= 1200 and (not bestRate or r > bestRate) then bestRate, best = r, s end
-    end
-    -- (Update 172, Jay's screenshot: "it looks a lot neater in the mockup") the C1 picture's way: a block the column's
-    -- width, every block with its words. Each day's sessions go down its column in time order; one that would lie over
-    -- the one before starts just under it (a 2 px gap), and what no longer fits in the column becomes one "+N more"
-    -- block (hover: them all; click: the next one)
-    local MIN_H, GAP, MORE_H = 20, 2, 18
-    local bottom = H - 4
-    local byDay = {}
-    for i, s in ipairs(sessions) do
-        local day = math.floor((s.start - ws) / DAY)
-        byDay[day] = byDay[day] or {}
-        table.insert(byDay[day], i)
-    end
-    local place, more = {}, {}
-    for day, list in pairs(byDay) do
-        table.sort(list, function(x, y) return sessions[x].start < sessions[y].start end)
-        local floorY = headH + 4
-        for k, i in ipairs(list) do
-            local s = sessions[i]
-            local day0 = ws + day * DAY
-            local a = (s.start - day0) / 3600
-            local len = math.max(Secs(s), ((s.stop or time()) - s.start)) / 3600
-            local top = math.max(headH + 4 + (a - lo) * pxh, floorY)
-            local h = math.max(MIN_H, len * pxh)
-            local left = #list - k -- (still to place after this one)
-            local room = bottom - top - (left > 0 and (GAP + MORE_H) or 0)
-            if room < MIN_H then
-                -- the rest of the day in one block
-                local rest = {}
-                for j = k, #list do rest[#rest + 1] = sessions[list[j]] end
-                local mt = math.min(top, bottom - MORE_H)
-                more[#more + 1] = { day = day, top = mt, h = math.max(14, bottom - mt), list = rest }
-                break
-            end
-            h = math.min(h, room)
-            place[i] = { day = day, top = top, h = h }
-            floorY = top + h + GAP
-        end
-    end
-    local n = 0
-    for i, s in ipairs(sessions) do
-        local x = place[i]
-        if x then
-            n = n + 1
-            local b = Block(cal, n)
-            b.s, b.more = s, nil
-            b:ClearAllPoints()
-            b:SetPoint("TOPLEFT", cal, "TOPLEFT", LABEL_W + x.day * colW + 4, -x.top)
-            b:SetSize(math.max(10, colW - 8), x.h)
-            local color, alpha, ink = Shade(s, usual)
-            if s == FT.Session.Current() then color, alpha, ink = "blue", 0.85, "black" end
-            UI.SetTexColor(b.bg, color, alpha)
-            local r = Rate(s)
-            local where = (s == FT.Session.Current() and (L["Now"] .. " · ") or "") .. PlaceOf(s)
-            local rate = r and (FT.Money(math.floor(r), "gold") .. L["/hr"]) or FT.Duration(Secs(s))
-            local ic = UI.C[ink] or UI.C.text
-            b.label:SetTextColor(ic[1], ic[2], ic[3])
-            -- (whole bits off the end - "best", then the rate - and the place shortened with "..." last: never past
-            -- the block's edge)
-            b.label:Show()
-            UI.FitBits(b.label, where .. "  ·  " .. rate .. (s == best and ("  ·  " .. L["best"]) or ""))
-            b.sel:SetShown(s == picked)
-            b:Show()
-        end
-    end
-    for _, m in ipairs(more) do
-        n = n + 1
-        local b = Block(cal, n)
-        b.s, b.more = nil, m.list
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", cal, "TOPLEFT", LABEL_W + m.day * colW + 4, -m.top)
-        b:SetSize(math.max(10, colW - 8), m.h)
-        UI.SetTexColor(b.bg, "line", 1)
-        local ic = UI.C.text
-        b.label:SetTextColor(ic[1], ic[2], ic[3])
-        b.label:Show()
-        local tot = 0
-        for _, s in ipairs(m.list) do tot = tot + Worth(s) end
-        UI.FitBits(b.label, string.format(L["+%d more"], #m.list) .. "  ·  " .. FT.Money(math.floor(tot), "gold"))
-        local sel = false
-        for _, s in ipairs(m.list) do if s == picked then sel = true end end
-        b.sel:SetShown(sel)
-        b:Show()
-    end
-    for i = n + 1, #cal.blocks do cal.blocks[i]:Hide() end
-    cal.empty:SetShown(#sessions == 0)
-    cal.empty:SetText(week == 0 and L["No sessions this week yet: go farm something, it tracks itself"] or L["No sessions this week"])
-end
-
--- the session below: its numbers, its loot and what to do with each, the sell button
 local function DrawPicked(d, s)
-    if not s then
-        d.name:SetText(FT.C("dim", L["Pick a session above"]))
-        d.when:SetText(""); d.best:SetText(""); d.stats:SetText("")
-        d.list:SetItems({}, true)
-        d.sell:Hide(); d.sellNote:SetText("")
+    local any = s ~= nil
+    for _, w in ipairs({ d.name, d.when, d.header, d.list }) do w:SetShown(any) end
+    for _, t in ipairs(d.tiles) do t:SetShown(any) end
+    d.none:SetShown(not any)
+    if not any then
+        d.bestBox:Hide(); d.sell:Hide(); d.sellNote:SetText("")
         return
     end
     local cur = s == FT.Session.Current()
-    d.name:SetText((s.name and not cur) and s.name or PlaceOf(s))
+    UI.FitBits(d.name, NameOf(s))
     d.when:SetText(cur and string.format(L["running since %s"], Clock(s.start))
         or string.format("%s %s – %s", DayWord(s.start), Clock(s.start), Clock(s.stop or s.start)))
     local usual, isBest = AtPlace(s)
-    d.best:SetText((isBest and not cur) and L["your best here"] or "")
+    d.bestBox:SetShown(isBest and not cur and true or false)
     local sum = FT.Session.Summary(s)
     local r = Rate(s)
-    local dot = FT.C("dim", "   ")
-    local bits = { FT.C("dim", L["made"] .. " ") .. FT.Money(math.floor(Worth(s)), "gold") }
-    if r then bits[#bits + 1] = FT.C("dim", L["per hour"] .. " ") .. FT.C("accent", FT.Money(math.floor(r), "gold")) end
-    if usual and not cur then bits[#bits + 1] = FT.C("dim", L["usual here"] .. " ") .. FT.Money(math.floor(usual), "gold") end
-    if sum and not cur then
-        local now = sum.worth
-        bits[#bits + 1] = FT.C("dim", L["worth today"] .. " ") .. FT.C(now >= Worth(s) and "up" or "down", FT.Money(math.floor(now), "gold"))
-    end
-    UI.FitBits(d.stats, table.concat(bits, dot))
+    d.tiles[1].val:SetText(FT.Money(math.floor(Worth(s)), "gold"))
+    d.tiles[2].val:SetText(r and FT.C("accent", FT.Money(math.floor(r), "gold")) or FT.C("dim", L["after 10 min"]))
+    d.tiles[3].val:SetText(usual and FT.Money(math.floor(usual), "gold") or FT.C("dim", "-"))
+    local now = sum and sum.worth
+    d.tiles[4].val:SetText(now and FT.C(now >= Worth(s) and "up" or "down", FT.Money(math.floor(now), "gold")) or FT.C("dim", "-"))
     -- the loot, the most valuable first
     local found = {}
     for id, qty in pairs(s.items or {}) do
         local nowUnit = FT.Session.UnitValue(id) or 0
-        local thenTotal = s.found and s.found[id]
-        found[#found + 1] = { id = id, qty = qty, nowUnit = nowUnit, thenUnit = thenTotal and qty > 0 and thenTotal / qty or nil,
-            sortV = nowUnit * qty }
+        found[#found + 1] = { id = id, qty = qty, nowUnit = nowUnit, sortV = nowUnit * qty }
     end
-    table.sort(found, function(a, b) return a.sortV > b.sortV end)
+    table.sort(found, function(a, b)
+        if a.sortV ~= b.sortV then return a.sortV > b.sortV end
+        return a.id < b.id
+    end)
     local rows, sells, sellGold, first = {}, 0, 0, nil
     for i, it in ipairs(found) do
         if i > 30 then rows[#rows + 1] = { text = string.format(L["%d more"], #found - 30) } break end
@@ -1622,14 +1474,14 @@ local function DrawPicked(d, s)
         end
         rows[#rows + 1] = it
     end
-    if (s.money or 0) > 0 then rows[#rows + 1] = { text = L["Gold looted"], value = s.money } end
+    if (s.money or 0) > 0 then rows[#rows + 1] = { text = L["Coin and vendor loot"], value = s.money } end
     if (s.trade or 0) > 0 then rows[#rows + 1] = { text = L["Gold traded"], value = s.trade } end
     d.list:SetItems(rows, true)
     d.sellFirst = first
     d.sell:SetShown(sells > 0)
     if sells > 0 then
         d.sell:SetLabel(sells == 1 and L["Sell the SELL at the auction house"] or string.format(L["Sell the %d SELLs at the auction house"], sells))
-        d.sell:FitText(26)
+        d.sell:FitText(28)
         d.sellNote:SetText(string.format(L["+%s after the cut"], FT.Money(math.floor(sellGold), "short")))
     else
         d.sellNote:SetText("")
@@ -1642,34 +1494,37 @@ function ST.Refresh()
     local cur = FT.Session.Current()
     f.toggle:SetLabel(cur and L["Stop the session"] or L["Start a session"])
     f.toggle:FitText(24)
-    -- the calendar takes about half the page (Update 172: room for a busy day's blocks; the loot list below rarely
-    -- needs more than a handful of rows)
-    local H = f:GetHeight() or 0
-    if H > 0 then f.cal:SetHeight(math.max(200, math.min(440, math.floor(H * 0.52)))) end
-    local ws = WeekStart(week)
-    local sessions = InWeek(ws)
-    f.range:SetText(string.format("%s – %s", (date("%b %d", ws):gsub(" 0", " ")), (date("%b %d", ws + 6 * DAY):gsub(" 0", " "))))
-    f.next:SetShown(week > 0)
-    -- the top line: the session running, else the week shown
-    if cur then
-        local sum = FT.Session.Summary(cur)
-        f.note:SetText(string.format(L["Running: %s so far, %s an hour."], FT.Money(math.floor(sum.worth), "short"),
-            sum.perHour and FT.Money(math.floor(sum.perHour), "short") or "..."))
+    -- every session, newest first (the running one on top), filtered
+    local all = {}
+    if cur then all[#all + 1] = cur end
+    for _, s in ipairs(FT.Session.List()) do all[#all + 1] = s end
+    table.sort(all, function(a, b) return (a.start or 0) > (b.start or 0) end)
+    -- the top line: this week's time, gold and gold an hour
+    local ws, secs, worth = WeekStart(), 0, 0
+    for _, s in ipairs(all) do if (s.start or 0) >= ws then secs, worth = secs + Secs(s), worth + Worth(s) end end
+    if secs > 0 then
+        UI.FitBits(f.note, FT.C("dim", L["this week"] .. " ") .. FT.Duration(secs) .. FT.C("dim", "  ·  ")
+            .. FT.Money(math.floor(worth), "gold") .. (secs >= 600 and (FT.C("dim", "  ·  ") .. FT.C("accent", FT.Money(math.floor(worth / secs * 3600), "gold") .. L["/hr"])) or ""))
     else
-        local secs, worth = 0, 0
-        for _, s in ipairs(sessions) do secs, worth = secs + Secs(s), worth + Worth(s) end
-        if secs > 0 then
-            UI.FitBits(f.note, FT.C("dim", (week == 0 and L["this week"] or L["that week"]) .. " ") .. FT.Duration(secs) .. FT.C("dim", "  ·  ")
-                .. FT.Money(math.floor(worth), "gold") .. (secs >= 600 and (FT.C("dim", "  ·  ") .. FT.C("accent", FT.Money(math.floor(worth / secs * 3600), "gold") .. L["/hr"])) or ""))
-        else
-            f.note:SetText("")
+        f.note:SetText("")
+    end
+    for _, b in ipairs(f.listPanel.chips) do b:SetActive(b.key == show) end
+    -- the best at each place (2 or more there): marked
+    local items, lastHead, inIt = {}, nil, false
+    for _, s in ipairs(all) do
+        if show == "all" or Kind(s) == show then
+            local head = DayHead(s.start or time())
+            if head ~= lastHead then items[#items + 1] = { head = head }; lastHead = head end
+            local _, isBest = AtPlace(s)
+            items[#items + 1] = { s = s, best = isBest and s ~= cur }
+            if s == picked then inIt = true end
         end
     end
-    -- the session shown below: the one picked if it's in this week, else the newest
-    local inIt = false
-    for _, s in ipairs(sessions) do if s == picked then inIt = true end end
-    if not inIt then picked = sessions[#sessions] end
-    DrawWeek(f, sessions, ws)
+    if not inIt then
+        picked = nil
+        for _, x in ipairs(items) do if x.s then picked = x.s break end end
+    end
+    f.listPanel.list:SetItems(items, true)
     DrawPicked(f.detail, picked)
 end
 FT.On("FT_SESSION_CHANGED", function() if sessView and sessView:IsVisible() then ST.Refresh() end end)

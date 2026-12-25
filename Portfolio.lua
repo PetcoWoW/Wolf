@@ -1531,12 +1531,7 @@ function Ses.ZoneRate(zone, kinds)
     return { perHour = worth / secs * 3600, secs = secs, n = n }
 end
 
--- your gold an hour over your saved sessions (nil: none of an hour or more in all)
-function Ses.UsualPerHour()
-    local worth, secs = 0, 0
-    for _, s in ipairs(Ses.List()) do worth, secs = worth + (s.worth or 0), secs + (s.secs or 0) end
-    return secs >= 3600 and worth / secs * 3600 or nil
-end
+-- (Update 174) your usual gold an hour (for the calendar's shading) went with the calendar
 
 ---------------------------------------------------------------------------
 -- (v0.57) The farming tracker: a session that runs itself. Your first gather or loot out of town (not resting in a
