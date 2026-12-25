@@ -12,6 +12,14 @@ completely different")
   updates (and doesn't take yours).
 - **Cleared once.** Whole markets received before are forgotten, so Blizzard's next hourly prices always come in;
   wrong prices are gone within the hour (a chart's past days can keep an odd low for up to a week).
+- **A guard on every shared price** (Jay: "what if the price is incorrect, or it's like a bait price?"). Another Wolf's
+  price more than about 30% from Blizzard's newest price for that item (2x when Blizzard's is over 3 hours old - a
+  CurseForge file can be days old) waits until a second Wolf says the same; until then the item keeps Blizzard's price,
+  or your own. The robot's December hours on PvP Alliance: 9% of items move that much in an hour, while PvE's and PvP's
+  differ that much on 48%. One wrong first sender can't block two right ones; 50x off is dropped whoever agrees; the
+  thin-listing check reads a shared price however many it says are listed.
+- **A shared price never makes a call on its own.** A snipe (BUY) only fires on a price Wolf saw itself - your scan
+  or search, Blizzard's file, Auctionator - and Selling out only on a count Wolf saw itself.
 
 **From Umbral Market**
 

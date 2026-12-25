@@ -22,7 +22,6 @@ local SEND_EVERY = 1.2
 local MSG_MAX = 236          -- (and the version, a few more)
 local MAX_LIVE = 400          -- prices in one round of live updates
 local CHANGED = 0.03          -- a price counts as changed from 3% on
-local OUTLIER = 3             -- 3x either way of what we know: held until a second user agrees
 local DROP = 50               -- 50x: dropped
 local AGREE = 0.10
 local AGREE_WITHIN = 2 * 3600
