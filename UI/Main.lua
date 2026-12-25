@@ -45,11 +45,13 @@ FT.GROUPS = {
     -- (Update 135, Jay: "you can honestly replace make gold with invest") the tab is Invest: Dips, Levelers, Raiders,
     -- Yours, Farm (Jay's signed pictures; Extra\UI21.lua). Levelers keeps the old key, so old links land there.
     -- (Update 151) Home first (Jay's I1 on the event engine: the tab opens on it), then Events, its whole list
+    -- (Update 172, Jay's Invest A) the bar shows on Home too, in the picture's order: Home, Dips, Levelers, Raiders,
+    -- Events, Yours, Farm, Crates
     make = { { "home", "Home", "signals", "invest:home" },
-        { "events", "Events", "signals", "invest:events" },
         { "dips", "Dips", "signals", "invest:dips" },
         { "levelmats", "Levelers", "signals", "invest:level" },
         { "raiders", "Raiders", "signals", "invest:raiders" },
+        { "events", "Events", "signals", "invest:events" },
         { "yours", "Yours", "signals", "invest:yours" },
         { "de", "Enchanting", "signals", "make", flip = "de", nobar = true },
         -- (Update 80) Waylaid Crates went to Craft > Grow (Update 133, Jay: crates are the rep route to recipes)

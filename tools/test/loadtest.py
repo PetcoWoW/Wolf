@@ -7721,6 +7721,50 @@ step("smooth charts", function()
   end
 end)
 -- (Update 151) the homes: every tile goes where it says, the cards and chips filter, the buttons act
+-- (Update 172, Jay: "get as accurate to the mockup as you can") Invest A with a dozen buys, as the picture has them:
+-- the best one up top, also worth a look, then the list - nothing over anything at any window size
+step("invest a with buys", function()
+  local keepScan = FT.Invest.Scan
+  local ids = {}
+  for _, r in ipairs(FT.Market.Rows()) do if r.id and r.price and r.price > 500 then ids[#ids + 1] = r.id end; if #ids >= 13 then break end end
+  local buys = {}
+  for i, id in ipairs(ids) do
+    local now = FT.Price(id)
+    buys[i] = { id = id, now = now, usual = math.floor(now * (1.2 + (i % 4) * 0.05)), perDay = 20 + i * 7,
+      c = { verdict = "BUY", strong = i == 1, tag = (i % 3 == 0) and "snipe" or "dip", plain = "a clean dip",
+        record = (i % 3 == 0) and { n = 51, right = 47, wrong = 4, even = 0, rate = 0.92 } or { n = 34, right = 25, wrong = 3, even = 6, rate = 0.74 } } }
+  end
+  FT.Invest.Scan = function() return { buys = buys } end
+  local ok, err = pcall(function()
+    for _, size in ipairs({ "min", "std", "max" }) do
+      FT.SetWindowSize(size)
+      FT.Show("today")
+      FT.ShowSub("make", "home")
+      local home = FT.Invest.pages.home
+      FT.InvestHome.FillHome(home)
+      mock.layout.Settle(WolfOfBootyBayFrame)
+      FT.InvestHome.FillHome(home)
+      mock.layout.Settle(WolfOfBootyBayFrame)
+      assert(home.hero.x and home.hero.name:IsShown(), "the best buy up top")
+      assert(#home.list.items == #buys - 1, "every other buy in the list: " .. #home.list.items)
+      local found, texts = mock.layout.Overlaps(WolfOfBootyBayFrame)
+      local cut = 0
+      for _, t in ipairs(texts) do if t.cut or t.spill or t.out then cut = cut + 1; print("invest a cut @" .. size .. ": " .. tostring(t.text):sub(1, 80)) end end
+      for _, o in ipairs(found or {}) do print("invest a overlap @" .. size .. ": " .. tostring(o[1].text):sub(1, 50) .. " x " .. tostring(o[2].text):sub(1, 50)) end
+      print(string.format("invest a @%s: %d in the list, overlaps %d, cut %d", size, #home.list.items, #(found or {}), cut))
+      local paint = os.getenv("WOLF_PAINT")
+      if paint and paint ~= "" then
+        local fh = io.open(paint .. "/invest_a_" .. size .. ".paint", "w")
+        if fh then fh:write(table.concat(mock.layout.Paint(WolfOfBootyBayFrame), "\n")); fh:close() end
+      end
+      assert(#(found or {}) == 0 and cut == 0, "Invest A fits @" .. size)
+    end
+  end)
+  FT.Invest.Scan = keepScan
+  FT.SetWindowSize("std")
+  assert(ok, err)
+end)
+
 step("homes click through", function()
   OnDay(1797465600, function() -- Dec 17, 2026: Warsong Gulch's week ahead, the Faire after it, Winter Veil on
     -- Invest: the tab row opens the home
@@ -7730,7 +7774,8 @@ step("homes click through", function()
     assert(FT.Invest.lane == "home", "Invest opens on its home")
     local home = FT.Invest.pages.home
     assert(home:IsShown(), "the home shows")
-    assert(not FT.Tabs.signals.viewSeg:IsShown(), "no section bar on the home")
+    -- (Update 172, Jay's Invest A) the section bar shows on Home too: Home is a tab like the rest
+    assert(FT.Tabs.signals.viewSeg:IsShown(), "the section bar on the home")
     -- (Update 170, Jay's signed Invest mock-up) the best buy right now, or why there's none; the rest under it
     assert(home.hero:IsShown() and (home.hero.empty:IsShown() or home.hero.name:IsShown()), "the best buy, or why there's none")
     if home.hero.x then
@@ -7741,7 +7786,13 @@ step("homes click through", function()
       assert(FT.Shop.Has(home.hero.x.id), "Buy: on the auction house's Buy list")
       FT.db.shop = shopWas
     end
-    assert(home.buys:IsShown(), "your buys on Wolf's calls")
+    -- (Update 172) every buy Wolf backs right now, in a list (Your buys on Wolf's calls went); its Show filters
+    assert(home.list and home.listBox:IsShown() and home.listLab:GetText():find("%d"), "the list of every buy, with how many")
+    local nAll = #(home.list.items or {})
+    home.showBtns.strong:GetScript("OnClick")(home.showBtns.strong)
+    assert(home.show == "strong" and #(home.list.items or {}) <= nAll, "Show: strong only")
+    home.showBtns.all:GetScript("OnClick")(home.showBtns.all)
+    assert(home.buys == nil and home.tiles == nil, "no Your buys, no More ways tiles")
     mock.layout.Settle(WolfOfBootyBayFrame)
     local paint = os.getenv("WOLF_PAINT")
     if paint and paint ~= "" then
@@ -7750,16 +7801,15 @@ step("homes click through", function()
       local fh = io.open(paint .. "/invest_home.paint", "w")
       if fh then fh:write(table.concat(mock.layout.Paint(WolfOfBootyBayFrame), "\n")); fh:close() end
     end
-    -- the tiles
-    local want = { "events", "dips", "level", "raiders", "farm", "crates" }
-    for i, t in ipairs(home.tiles.tiles) do
-      if t:IsShown() then
-        FT.ShowSub("make", "home")
-        t:GetScript("OnClick")(t)
-        assert(FT.Invest.lane == want[i], "tile " .. i .. " opens " .. want[i] .. ", got " .. tostring(FT.Invest.lane))
-      end
+    -- the section bar, in the picture's order, opens each section (Update 172: the tiles went)
+    local order = {}
+    for _, e in ipairs(FT.GROUPS.make) do if not e.nobar then order[#order + 1] = e[2] end end
+    assert(table.concat(order, ",") == "Home,Dips,Levelers,Raiders,Events,Yours,Farm,Crates", "the bar: " .. table.concat(order, ","))
+    local want = { dips = "dips", levelmats = "level", raiders = "raiders", events = "events", spots = "farm", crates = "crates", home = "home" }
+    for key, lane in pairs(want) do
+      FT.ShowSub("make", key)
+      assert(FT.Invest.lane == lane and FT.Tabs.signals.viewSeg:IsShown(), key .. " opens " .. lane .. ", got " .. tostring(FT.Invest.lane))
     end
-    assert(FT.Tabs.signals.viewSeg:IsShown(), "the bar is back off the home")
     -- the Events page: the picks, their filters and card (the picks list was the I1 home's)
     FT.ShowSub("make", "events")
     local ev = FT.Invest.pages.events
@@ -11819,7 +11869,8 @@ step("v0.51", function()
   -- (Update 135, Jay's signed pictures) Invest: Dips, Levelers, Raiders, Yours, then Farm; Enchanting and Dungeons by link
   -- (Update 151, Jay's I1 on the event engine) Home first, then Events
   -- (Update 170) Crates after Farm (the Reputation tab went)
-  assert(table.concat(keys, ",") == "home,events,dips,levelmats,raiders,yours,de,spots,crates,dungeons", "Invest's sections: " .. table.concat(keys, ","))
+  -- (Update 172, Jay's Invest A) the picture's order: Events after Raiders
+  assert(table.concat(keys, ",") == "home,dips,levelmats,raiders,events,yours,de,spots,crates,dungeons", "Invest's sections: " .. table.concat(keys, ","))
   -- (Update 75) Raid & PvP is one tab; Holdings last
   -- (Update 136, Jay: "make reputation its own tab") Reputation after Craft
   -- (Update 151, Jay: "I want the Invest tab to be Wolf's premier tab") Invest first, as on the signed pictures

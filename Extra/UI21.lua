@@ -1829,11 +1829,12 @@ function I.Show(lane)
     I.lane = lane
     if not view:IsShown() then return end
     for k, pg in pairs(pages) do pg:SetShown(k == lane) end
-    -- (Update 151, Jay's I1) the home has no section bar: its tiles are the way in, and it starts at the top
+    -- (Update 172, Jay's Invest A) the section bar on Home too: Home is a tab like the rest (it had none, and its
+    -- tiles were the only way around - Jay: "you can't really get to the home page")
     local home = lane == "home"
-    if T.viewSeg then T.viewSeg:SetShown(not home) end
+    if T.viewSeg then T.viewSeg:Show() end
     view:ClearAllPoints()
-    view:SetPoint("TOPLEFT", 8, home and -8 or -40)
+    view:SetPoint("TOPLEFT", 8, -40)
     view:SetPoint("BOTTOMRIGHT", -8, 8)
     view.hint:SetShown(not home)
     if T.viewSeg and not home then

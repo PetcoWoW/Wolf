@@ -97,55 +97,7 @@ function K.Spread(parent, frames, gap, top, height)
     end
 end
 
--- DIG DEEPER: a label and a row of tiles, each "Name ›" with a line under it; defs { { name, line, onClick } }
-function K.Tiles(parent)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetHeight(72)
-    f.label = K.Label(f, L["Dig deeper"])
-    f.label:SetPoint("TOPLEFT", 2, 0)
-    f.row = CreateFrame("Frame", nil, f)
-    f.row:SetPoint("TOPLEFT", 0, -16)
-    f.row:SetPoint("BOTTOMRIGHT", 0, 0)
-    f.tiles = {}
-    function f:Set(defs)
-        self.defs = defs
-        for i, d in ipairs(defs) do
-            local t = self.tiles[i]
-            if not t then
-                t = CreateFrame("Button", nil, self.row)
-                t.bg = UI.RoundTex(t, "BACKGROUND", "bg2", 1)
-                t.bg:SetAllPoints()
-                UI.Border(t, "line", 0.9)
-                t.hl = UI.RoundTex(t, "HIGHLIGHT", "accent", 0.06)
-                t.hl:SetAllPoints()
-                t.name = UI.Text(t, 13, "text")
-                t.name:SetPoint("TOPLEFT", 12, -9)
-                t.name:SetPoint("RIGHT", -10, 0)
-                t.line = UI.Text(t, 10, "dim")
-                t.line:SetPoint("TOPLEFT", t.name, "BOTTOMLEFT", 0, -5)
-                t.line:SetPoint("RIGHT", -10, 0)
-                if t.name.SetWordWrap then t.name:SetWordWrap(false) end
-                UI.Wrap(t.line)
-                if t.line.SetMaxLines then t.line:SetMaxLines(2) end
-                t:SetScript("OnClick", function(me) if me.fn then me.fn() end end)
-                self.tiles[i] = t
-            end
-            t.name:SetText((L[d[1]] or d[1]) .. " " .. FT.C("accent", "›"))
-            t.line:SetText(d[2] or "")
-            t.fn = d[3]
-            t:Show()
-        end
-        UI.HideFrom(self.tiles, #defs + 1)
-        self:Layout()
-    end
-    function f:Layout()
-        local shown = {}
-        for i = 1, #(self.defs or {}) do shown[#shown + 1] = self.tiles[i] end
-        K.Spread(self.row, shown, 10, 0, self.row:GetHeight())
-    end
-    UI.OnSize(f.row, function() f:Layout() end)
-    return f
-end
+-- (Update 172) the DIG DEEPER tiles (K.Tiles) went with Invest home's More ways row: the section bar is the way in
 
 -- a panel with a gold label on the left and a quiet line on the right
 function K.Box(parent, title, note)
