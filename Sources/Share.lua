@@ -92,17 +92,19 @@ local Enc, Dec = FT.Hist.Enc, FT.Hist.Dec
 
 -- a line for /wolf debug
 local function Log(...) FT.Debug("share:", ...) end
--- (Update 175, Jay's debug: "Chunky Szn asks for another server or side: ?-Alliance (ours: Forever-Alliance)") a
--- Wolf that couldn't read its server's name yet says "?" for it. The hidden channel and whispers only reach this
--- server, so "?" and the same side is ours (either way round)
-local function Ours(house)
-    local mine = FT.houseKey
-    if type(house) ~= "string" or not mine then return false end
-    if house == mine then return true end
-    local a, sa = house:match("^(.-)%-(%a+)$")
-    local b, sb = mine:match("^(.-)%-(%a+)$")
-    return sa ~= nil and sa == sb and (a == "?" or b == "?")
-end
+-- (Update 175) a Wolf that couldn't read its server's name says "?" for it: heard all the same. (Update 176) by the
+-- auction house's number, not the server's name: FT.OurWire (Core.lua)
+local function Ours(house) return FT.OurWire(house) end
+-- (Update 176) once: prices that came from other realm types' houses were taken as the newest whole market (a
+-- "scan" received), and that held Blizzard's hourly prices back. Forgotten as whole markets: the next hourly file is
+-- taken whatever a share said, and your own and same-house scans count as before
+FT.On("FT_LOGIN", function()
+    if not FT.db or FT.db.peerReset176 then return end
+    for _, r in pairs(type(FT.db.realms) == "table" and FT.db.realms or {}) do
+        if type(r) == "table" and type(r.meta) == "table" then r.meta.lastPeer, r.meta.lastPeerWhole = nil, nil end
+    end
+    FT.db.peerReset176 = true
+end)
 X.Ours = Ours
 
 ---------------------------------------------------------------------------
@@ -362,7 +364,7 @@ function X.SendNames(to)
     if #names == 0 then return end
     if p then p.namesAt = time() end
     namesAt = GetTime()
-    SayOn(1, "W:" .. Short(to), "H", PROTO, FT.houseKey or "", table.concat(names, ","))
+    SayOn(1, "W:" .. Short(to), "H", PROTO, FT.WireKey(), table.concat(names, ","))
 end
 function X.OnNames(sender, house, text)
     if not X.On() or not Ours(house) or type(text) ~= "string" then return end
@@ -371,7 +373,7 @@ function X.OnNames(sender, house, text)
         local key = Short(name)
         if key ~= "" and not IsMe(key) and not peers[key] then
             -- heard of, not heard from: an old time, so the ones we've talked to come first
-            peers[key] = { n = key, t = time() - PEER_DAYS * 86400 / 2, house = house }
+            peers[key] = { n = key, t = time() - PEER_DAYS * 86400 / 2, house = FT.houseKey } -- (Update 176: ours, by number)
         end
     end
 end
@@ -509,7 +511,7 @@ end
 -- the question, the same every way
 local function AskOn(channel)
     local have = FT.Hist.MarketTime()
-    local ok, code = Say(channel, "Q", PROTO, FT.houseKey or "", Enc(have > 0 and ToWire(have) or 0),
+    local ok, code = Say(channel, "Q", PROTO, FT.WireKey(), Enc(have > 0 and ToWire(have) or 0),
         ask.manual and "m" or "-", tostring(LANES))
     if ok then ask.sentAny = true end
     return ok, code, have
@@ -594,7 +596,7 @@ X.Origin = Origin
 
 local function OnAsk(channel, sender, house, haveWire, flags)
     if not Ours(house) then
-        Log(Short(sender), "asks for another server or side:", house, "(ours:", tostring(FT.houseKey) .. ")")
+        Log(Short(sender), "asks for another auction house:", house, "(ours:", FT.WireKey() .. ")")
         return
     end
     local mine = FT.Hist.MarketTime()
@@ -602,7 +604,7 @@ local function OnAsk(channel, sender, house, haveWire, flags)
     local function No(why)
         Log(Short(sender), "asks on", channel, "- ours:", FT.Ago(mine), "- not offered:", why)
         if flags ~= "m" then return end
-        Soon(function() Say(channel, "N", PROTO, FT.houseKey, sender, why, mine > 0 and Enc(ToWire(mine)) or "0") end)
+        Soon(function() Say(channel, "N", PROTO, FT.WireKey(), sender, why, mine > 0 and Enc(ToWire(mine)) or "0") end)
     end
     if not X.On() then return No("off") end
     local sentLately = sentTo[channel] and time() - sentTo[channel] < STREAM_GAP
@@ -619,7 +621,7 @@ local function OnAsk(channel, sender, house, haveWire, flags)
         local o = offer
         offer = nil
         if not o or o.beaten or out then return end
-        local ok, code = Say(o.channel, "O", PROTO, FT.houseKey, Enc(ToWire(o.t)), Enc(o.count))
+        local ok, code = Say(o.channel, "O", PROTO, FT.WireKey(), Enc(ToWire(o.t)), Enc(o.count))
         if not ok then Log("offer not sent:", tostring(code)) end
     end)
 end
@@ -704,7 +706,7 @@ local function SendScan(channel, lanes, dense)
     table.sort(list, function(a, b) return Worth(a) > Worth(b) end)
     for i = #list, MAX_ITEMS + 1, -1 do list[i] = nil end
     sentTo[channel] = time()
-    local ok, code = Say(channel, dense and "C" or "B", PROTO, FT.houseKey, Enc(ToWire(mine)), Enc(#list), tostring(lanes), Origin())
+    local ok, code = Say(channel, dense and "C" or "B", PROTO, FT.WireKey(), Enc(ToWire(mine)), Enc(#list), tostring(lanes), Origin())
     Log("sending", #list, "prices on", channel, "-", lanes, "lanes", dense and "compact" or "",
         ok and "" or ("- not sent: " .. tostring(code)))
     if not ok then return end
@@ -924,7 +926,7 @@ function X.Announce(t, count)
     if not X.On() or FT.S.shareSend == false or not t or t <= 0 or t == told.t or not FT.houseKey then return false end
     if Fighting() then C_Timer.After(10, function() X.Announce(t, count) end) return false end
     told = { t = t, names = {}, guild = false }
-    local fields = { "A", PROTO, FT.houseKey, Enc(ToWire(t)), Enc(math.min(count or 0, MAX_ITEMS)) }
+    local fields = { "A", PROTO, FT.WireKey(), Enc(ToWire(t)), Enc(math.min(count or 0, MAX_ITEMS)) }
     local inGuild = {}
     for _, channel in ipairs(Broadcasts()) do
         if Say(channel, unpack(fields)) and channel == "GUILD" then told.guild = true end

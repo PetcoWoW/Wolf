@@ -549,7 +549,7 @@ step("price network", function()
   -- names: taken in, passed on
   local keepPeers = FT.Side().peers
   FT.Side().peers = {}
-  X.OnNames("Zed-Doomhowl", FT.houseKey, "Ann,Bea,Cid")
+  X.OnNames("Zed-Doomhowl", FT.WireKey(), "Ann,Bea,Cid")
   X.OnNames("Zed-Doomhowl", "another-house", "Dee")
   local names = X.Names()
   assert(#names == 3 and not FT.Side().peers.Dee, "three names heard of, none from another server")
@@ -594,7 +594,7 @@ step("price network", function()
   local gap = GetServerTime and (GetServerTime() - time()) or 0
   local realMT = FT.Hist.MarketTime
   FT.Hist.MarketTime = function() return time() - 7200 end -- (ours two hours old)
-  X.OnAnnounce("W:Dee", "Dee-Doomhowl", FT.houseKey, Enc(time() - 10 + gap), Enc(5000))
+  X.OnAnnounce("W:Dee", "Dee-Doomhowl", FT.WireKey(), Enc(time() - 10 + gap), Enc(5000))
   mock.run(6, 0.25)
   assert(asked[1] == "Dee", "asked the one who told: " .. tostring(asked[1]))
   X.Stop()
@@ -604,7 +604,7 @@ step("price network", function()
   mock.run(6, 0.25)
   assert(#asked == 0, "another house: not asked")
   FT.Hist.MarketTime = realMT
-  X.OnAnnounce("W:Eve", "Eve-Doomhowl", FT.houseKey, Enc(time() - 3 * 86400 + gap), Enc(5000))
+  X.OnAnnounce("W:Eve", "Eve-Doomhowl", FT.WireKey(), Enc(time() - 3 * 86400 + gap), Enc(5000))
   mock.run(6, 0.25)
   assert(#asked == 0, "older than ours: not asked")
   C_ChatInfo.SendAddonMessage = realSend
@@ -5543,7 +5543,7 @@ step("fresh read over the network", function()
     local sig = F.Fingerprint(payload)
     local keepKey = FT.houseKey
     FT.houseKey = FT.houseKey or "Test-Alliance"
-    local side = FT.houseKey
+    local side = FT.WireKey()
     local function Msg(from, ...) mock.fire("CHAT_MSG_ADDON", "WOLFNET1", table.concat({ "R", "1", side, ... }, "\t"), "CHANNEL", from .. "-Realm") end
     local function Pieces(from, pay)
       local n = math.ceil(#pay / 180)
@@ -8686,7 +8686,7 @@ step("price exchange: the wire", function()
   local N = FT.Net
   local netKeep = N and { here = N.SayHere, chan = N.chan }
   if N then N.SayHere = function() end; N.chan = { failed = true } end
-  local house = tostring(FT.houseKey)
+  local house = FT.WireKey()
   local TIME_AT = { Q = 4, O = 4, N = 6, P = 4, B = 4, C = 4 }
   local keep = {
     send = C_ChatInfo.SendAddonMessage, guild = IsInGuild, group = IsInGroup, random = math.random,
@@ -8901,7 +8901,7 @@ step("hourly prices on the channel", function()
   if mock.reloaded then return end
   local X, H = FT.Share, FT.Hist
   mock.now = math.ceil(mock.now)
-  local house, E = tostring(FT.houseKey), H.Enc
+  local house, E = FT.WireKey(), H.Enc
   local meta = FT.R().meta
   local keep = {
     send = C_ChatInfo.SendAddonMessage, guild = IsInGuild, group = IsInGroup, random = math.random,
@@ -11493,15 +11493,15 @@ step("network", function()
   local st = FT.An.Stats(id)
   local usual = st.fair or st.avg or FT.Price(id)
   local want = math.floor(usual * 1.1)
-  Msg("Friend-Realm", "L", "1", FT.houseKey, wire, enc(id) .. "," .. enc(want))
+  Msg("Friend-Realm", "L", "1", FT.WireKey(), wire, enc(id) .. "," .. enc(want))
   local after, _, src = FT.Price(id)
   assert(src == "peer" and math.abs(after - want) <= 2, "a live price is taken: " .. tostring(want) .. " -> " .. tostring(after) .. " " .. tostring(src))
   -- ten times what we know: held; a second user agrees: taken
   local known = FT.An.Stats(id).fair or FT.An.Stats(id).avg or after
-  Msg("Friend-Realm", "L", "1", FT.houseKey, wire, enc(id) .. "," .. enc(math.floor(known * 10)))
+  Msg("Friend-Realm", "L", "1", FT.WireKey(), wire, enc(id) .. "," .. enc(math.floor(known * 10)))
   local held = FT.Price(id)
   assert(math.abs(held - known * 10) > known, "an odd price waits")
-  Msg("Other-Realm", "L", "1", FT.houseKey, wire, enc(id) .. "," .. enc(math.floor(known * 10.3)))
+  Msg("Other-Realm", "L", "1", FT.WireKey(), wire, enc(id) .. "," .. enc(math.floor(known * 10.3)))
   -- (Update 69) two users agreeing on ten times the price: still held - they can be looking at the same one odd
   -- listing; the price guard (FT.Hist.Odd) wants real quantity, or the feed, before a price that far off counts
   local agreed = FT.Price(id)
@@ -11518,13 +11518,13 @@ step("network", function()
   assert(ft and ft:find("0.33") and ft:find("60"), "pooled farm rate: " .. tostring(ft))
   -- (a sale at its own price: one far off it is dropped by the guard, whatever item comes first in the list)
   local soldAt = math.max(1, math.floor(FT.An.Stats(id).fair or FT.An.Stats(id).avg or FT.Price(id) or 2000))
-  Msg("Friend-Realm", "S", "1", FT.houseKey, enc(id), enc(soldAt), enc(5), wire)
+  Msg("Friend-Realm", "S", "1", FT.WireKey(), enc(id), enc(soldAt), enc(5), wire)
   assert(N.SoldText(id) and N.SoldText(id):find("5"), "a sale heard")
   -- (the reload's pass has the first pass's addon still listening in this fake game: count what the second call adds)
   -- (Update 83) out of chat: Wolf's log keeps it
   mock.run(16, 4)
   local said, logN = #mock.prints, #FT.CHAT_LOG
-  Msg("Friend-Realm", "G", "1", FT.houseKey, enc(id), enc(900), enc(25))
+  Msg("Friend-Realm", "G", "1", FT.WireKey(), enc(id), enc(900), enc(25))
   -- (Update 168, Jay's sweep) other users' deals aren't shown anywhere now: heard and dropped
   local last = FT.CHAT_LOG[#FT.CHAT_LOG] or ""
   assert(#mock.prints == said and #FT.CHAT_LOG == logN and not last:find("25% under", 1, true), "a deal call: dropped, nothing said or logged")
@@ -13755,17 +13755,38 @@ end)
 -- (Update 173, Jay: "my scan says 2 hours ago, but the ticker reads 30 minutes") a small batch of prices from another
 -- Wolf must not make Wolf skip the newer Blizzard file: the batch's items keep their newer prices, every other item
 -- takes Blizzard's newer one instead of your old scan's
--- (Update 175, Jay's debug: Wolfs asking as "?-Alliance" were turned away as another server) "?" and the same side is
--- ours, either way round; another side or another named server isn't
-step("a share from a wolf without its server name", function()
-  local X, keep = FT.Share, FT.houseKey
+-- (Update 176, Jay: "wildly different prices for the Wolf scans from other players") a Wolf is heard by its auction
+-- house's number (PvP Alliance: 110), not its server's name: "?" for the server is fine, another realm type's house
+-- or a Wolf with no number (before Update 176) isn't
+step("a share from another realm type's house", function()
+  local X, keepK, keepRS = FT.Share, FT.houseKey, FT.S.realmType
+  FT.S.realmType = "pvp"; FT.Fire("FT_SETTINGS_CHANGED")
+  local n = FT.HouseNumber()
+  assert(n == (UnitFactionGroup("player") == "Horde" and 113 or 110), "our house's number: " .. tostring(n))
   FT.houseKey = "Forever-Alliance"
-  assert(X.Ours("Forever-Alliance") and X.Ours("?-Alliance"), "ours: the same, and ? on our side")
-  assert(not X.Ours("?-Horde") and not X.Ours("Doomhowl-Alliance") and not X.Ours("another-house") and not X.Ours(nil), "not ours: the other side, another server")
-  FT.houseKey = "?-Alliance"
-  assert(X.Ours("Forever-Alliance") and not X.Ours("Forever-Horde"), "ours while we don't know our server yet")
-  FT.houseKey = keep
-  print("share: ?-Alliance heard as ours on Forever-Alliance")
+  assert(FT.WireKey() == "Forever-Alliance@" .. n, "on the wire: " .. FT.WireKey())
+  assert(X.Ours("Forever-Alliance@" .. n) and X.Ours("?-Alliance@" .. n), "ours: our house's number, whatever the server's name")
+  assert(not X.Ours("Forever-Alliance@111") and not X.Ours("Forever-Alliance@119") and not X.Ours("Forever-Alliance@123"), "not ours: a PvE, RP or RP-PvP house")
+  assert(not X.Ours("Forever-Alliance") and not X.Ours("?-Alliance") and not X.Ours(nil), "not ours: no number (a Wolf before Update 176)")
+  -- a sane live price from a PvE house's Wolf: not taken; the same from one of ours: taken
+  local id
+  for _, r in ipairs(FT.Market.Rows() or {}) do if r.id and r.price and r.price > 1000 then id = r.id break end end
+  -- (the clock past the test's prices - one build's file is stamped ahead of its clock)
+  local _, pt = FT.Price(id)
+  if pt and pt + 60 > time() then mock.now = mock.now + (pt + 60 - time()) end
+  local before = FT.Price(id)
+  local enc = FT.Hist.Enc
+  local wire = enc(time() + ((GetServerTime and GetServerTime() or time()) - time()))
+  local want = math.floor(before * 1.08)
+  local function Live(key, who) mock.fire("CHAT_MSG_ADDON", "WOLFNET1", table.concat({ "L", "1", key, wire, enc(id) .. "," .. enc(want) }, "\t"), "GUILD", who) end
+  Live("Forever-Alliance@111", "Pve-Player")
+  Live("Forever-Alliance", "Old-Wolf")
+  assert(FT.Price(id) == before, "another house's live price, or one with no number: not taken (" .. tostring(FT.Price(id)) .. ")")
+  Live("?-Alliance@" .. n, "Same-House")
+  local after, _, src = FT.Price(id)
+  assert(src == "peer" and math.abs(after - want) <= 2, "our house's: taken (" .. tostring(after) .. " " .. tostring(src) .. ")")
+  FT.houseKey, FT.S.realmType = keepK, keepRS; FT.Fire("FT_SETTINGS_CHANGED")
+  print("share: heard by house number - " .. n .. " ours, 111/119/123 and no number not")
 end)
 
 step("a small share doesn't block the hourly file", function()

@@ -300,7 +300,7 @@ function N.SendLive(t)
     local list = N.Changed()
     if #list == 0 then return 0 end
     local sent = SentDB()
-    local head = { "L", PROTO, FT.houseKey or "?", Enc(Wire(t or time())) }
+    local head = { "L", PROTO, FT.WireKey(), Enc(Wire(t or time())) }
     local parts, len, n = {}, 0, 0
     local function Flush()
         if #parts == 0 then return end
@@ -322,7 +322,7 @@ function N.SendLive(t)
 end
 
 local function OnLive(sender, side, tWire, payload)
-    if side ~= FT.houseKey or type(payload) ~= "string" then return end
+    if not FT.OurWire(side) or type(payload) ~= "string" then return end
     local t = math.min(Local(Dec(tWire) or 0), time())
     if time() - t > 3 * 3600 then return end
     local took = 0
@@ -383,7 +383,7 @@ function N.SendSeen()
             if r.t > tNew then tNew = r.t end
             n = n + 1
         end
-        Push("L", PROTO, FT.houseKey or "?", Enc(Wire(tNew)), table.concat(parts, ";"))
+        Push("L", PROTO, FT.WireKey(), Enc(Wire(tNew)), table.concat(parts, ";"))
         if n >= LIVE_BATCH * 3 then break end -- (the rest waits for the next round)
     end
     return n
@@ -654,11 +654,11 @@ end
 ---------------------------------------------------------------------------
 function N.Sold(id, unit, qty, t)
     if not (id and unit and unit > 0) then return end
-    Push("S", PROTO, FT.houseKey or "?", Enc(id), Enc(unit), Enc(qty or 1), Enc(Wire(t or time())))
+    Push("S", PROTO, FT.WireKey(), Enc(id), Enc(unit), Enc(qty or 1), Enc(Wire(t or time())))
 end
 
 local function OnSold(sender, side, a, b, c, d)
-    if side ~= FT.houseKey then return end
+    if not FT.OurWire(side) then return end
     local id, unit, qty, w = Dec(a), Dec(b), Dec(c), Dec(d)
     if not (id and unit and unit > 0 and qty and qty > 0 and w) then return end
     if Guard(id, unit, sender, Local(w)) == "drop" then return end
@@ -695,7 +695,7 @@ end
 ---------------------------------------------------------------------------
 function N.Deal(id, price, under)
     if not (id and price) then return end
-    Push("G", PROTO, FT.houseKey or "?", Enc(id), Enc(price), Enc(math.floor(math.abs(under or 0) * 100)))
+    Push("G", PROTO, FT.WireKey(), Enc(id), Enc(price), Enc(math.floor(math.abs(under or 0) * 100)))
 end
 
 -- (Update 168) other users' deals in chat are gone, with their setting: heard and dropped (older Wolfs still send them)
@@ -707,7 +707,7 @@ local function OnDeal() end
 local function Clean(t) return (tostring(t or ""):gsub("[\t|]", " "):sub(1, 40)) end
 function N.RecipeVendor(id, npc, zone, price, limited)
     if not (id and npc) then return end
-    Push("V", PROTO, FT.houseKey or "?", Enc(id), Clean(npc), Clean(zone), Enc(price or 0), limited and "1" or "0")
+    Push("V", PROTO, FT.WireKey(), Enc(id), Clean(npc), Clean(zone), Enc(price or 0), limited and "1" or "0")
 end
 
 local function OnVendor(sender, side, a, npc, zone, b, lim)
@@ -764,7 +764,7 @@ local function SayRead(force)
     local key = RKey(t, sig)
     if not force and key == rSaidKey and time() - rSaidAt < R_SAY_EVERY then return end
     rSaidKey, rSaidAt = key, time()
-    Push("R", PROTO, FT.houseKey or "?", "H", Enc(t), sig)
+    Push("R", PROTO, FT.WireKey(), "H", Enc(t), sig)
 end
 N.SayRead = SayRead
 
@@ -777,7 +777,7 @@ local function SendRead(t, sig)
     local n = math.ceil(#payload / R_PIECE)
     if n > R_MAX_PIECES then return end
     for i = 1, n do
-        Push("R", PROTO, FT.houseKey or "?", "D", Enc(t), sig, Enc(i), Enc(n), payload:sub((i - 1) * R_PIECE + 1, i * R_PIECE))
+        Push("R", PROTO, FT.WireKey(), "D", Enc(t), sig, Enc(i), Enc(n), payload:sub((i - 1) * R_PIECE + 1, i * R_PIECE))
     end
 end
 N.SendRead = SendRead
@@ -813,7 +813,7 @@ local function TryFinish(key, from)
 end
 
 local function OnRead(sender, side, what, tw, sig, a, b, piece)
-    if side ~= FT.houseKey or type(sig) ~= "string" or #sig < 2 or #sig > 16 then return end
+    if not FT.OurWire(side) or type(sig) ~= "string" or #sig < 2 or #sig > 16 then return end
     local t = Dec(tw)
     if not t or t <= 0 or t > time() + 900 then return end
     local key = RKey(t, sig)
@@ -828,7 +828,7 @@ local function OnRead(sender, side, what, tw, sig, a, b, piece)
         -- newer than ours, said by two: ask (once in a while), unless it's on its way
         if t > readT and Agreed(key) and not rParts[key] and (not rAsked[key] or time() - rAsked[key] >= R_ASK_GAP) then
             rAsked[key] = time()
-            Push("R", PROTO, FT.houseKey or "?", "Q", Enc(t), sig)
+            Push("R", PROTO, FT.WireKey(), "Q", Enc(t), sig)
         end
         TryFinish(key, sender)
     elseif what == "Q" then

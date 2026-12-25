@@ -575,6 +575,27 @@ function FT.SideKey()
     return side
 end
 
+-- (Update 176, Jay: "wildly different prices for the Wolf scans from other players... the actual AH prices are
+-- completely different") the house on the wire: the side key and Blizzard's number for the auction house
+-- ("Forever-Alliance@110": PvP Alliance). The side key alone ("Forever-Alliance") doesn't tell a PvP realm's house
+-- from a PvE or RP one's, and Forever's hidden channel can reach players of other realm types: their prices came in as
+-- ours. A Wolf hears only its own house's number; one with none (before Update 176, or a realm type it can't tell)
+-- isn't heard, and isn't sent to as one of ours
+function FT.HouseNumber()
+    local F = FT.Feed
+    return F and F.HouseID and F.HouseID(FT.house) or nil
+end
+function FT.WireKey()
+    local n = FT.HouseNumber()
+    return n and ((FT.houseKey or "?") .. "@" .. n) or (FT.houseKey or "?")
+end
+function FT.OurWire(key)
+    if type(key) ~= "string" then return false end
+    local mine = FT.HouseNumber()
+    if not mine then return false end
+    return tonumber(key:match("@(%d+)$")) == mine
+end
+
 -- the data key of an auction house: your faction's is the server and side (as always); Blackwater, the neutral
 -- one, is shared by both factions
 function FT.HouseKey(house)
