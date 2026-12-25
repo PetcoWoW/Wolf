@@ -785,6 +785,12 @@ local function LinesFor(tt, itemID)
     else
         ok, lines = pcall(TipLines, itemID, detail)
     end
+    -- (Update 178, Jay: "Tooltip doesn't work for anything") with /wolf debug on, why an item got no lines
+    if FT.debug and ok and not (lines and #lines > 0) then
+        local st = FT.An and FT.An.Stats and FT.An.Stats(itemID)
+        FT.Debug("tooltip:", itemID, "nothing to add -", bound and "read as soulbound" or view and "the buyer view" or "no price or recipe",
+            "| price", tostring(st and st.price), "source", tostring(st and st.source))
+    end
     if not ok then
         -- (Update 178, Jay: "No wolf tooltips show up") an error here took Wolf's lines off quietly - said only in debug
         -- chat: now in /wolf errors too (once, its count after), and tried again in a few seconds, not kept
@@ -871,11 +877,12 @@ local GREEN = { 0.25, 0.85, 0.35 }
 -- (Update 139, V2) an auction price barely over a vendor's: gray (Update 177: "not worth listing" is its word)
 local WEAK = { 0.54, 0.55, 0.6 }
 local function AddLines(tt, itemID)
-    if not itemID or not FT.S or not FT.S.tooltip then return end
-    if tt.IsForbidden and tt:IsForbidden() then return end
+    if not itemID or not FT.S or not FT.S.tooltip then FT.Debug("tooltip: off in Settings") return end
+    if tt.IsForbidden and tt:IsForbidden() then FT.Debug("tooltip: the game holds this tooltip") return end
     local folded = tt.wolfSellPrice -- (Update 133) the game's Sell Price line, held back to sit in Wolf's block
     tt.wolfSellPrice = nil
     local lines = LinesFor(tt, itemID)
+    if lines == nil then FT.Debug("tooltip:", itemID, "in a fight: nothing worked out") end
     if (not lines or #lines == 0) and not folded then return end
     -- another addon's own Vendor line (Auctionator's) stays the one; the game's Sell Price, where the client wouldn't
     -- let Wolf hold it back, is said again in the block: the numbers side by side matter more
@@ -919,6 +926,11 @@ local function AddLines(tt, itemID)
         tt:AddDoubleLine(L["Vendor"], FT.Money(folded, "short"), 0.8, 0.82, 0.86, 1, 1, 1)
     end
     UnderAuctionator(tt, first, tt:NumLines())
+    if FT.debug and lines and #lines > 0 then
+        local kinds = {}
+        for _, l in ipairs(lines) do kinds[#kinds + 1] = (l.kind or "line") .. ((l.kind and atr[l.kind]) and "(over Auctionator's)" or "") end
+        FT.Debug("tooltip:", itemID, #lines, "lines -", table.concat(kinds, ", "))
+    end
 end
 FT.TooltipAdd = AddLines -- (for the tests)
 
@@ -946,6 +958,9 @@ local function HookTooltips()
             local id = data and data.id
             -- (Update 111: a secret id - Forever's client, in a fight or a tainted frame - can't be read: nothing added)
             if FT.Secret(id) then return end
+            if FT.debug and id and tt ~= GameTooltip and tt ~= ItemRefTooltip then
+                FT.Debug("tooltip:", id, "on another tooltip:", tostring(tt and tt.GetName and tt:GetName()))
+            end
             if id and (tt == GameTooltip or tt == ItemRefTooltip) then
                 -- (Update 178) an error drawing the lines goes to /wolf errors, never a pop-up over your tooltip
                 local ok, err = pcall(AddLines, tt, id)

@@ -2511,6 +2511,9 @@ end)
 -- (Update 177, Jay's pick D1, tooltips canvas) the Wolf line as the board draws it: gold "Wolf", the word beside it
 -- ("about normal", "SELL 14 of 20", "not worth listing"), the price, then where it came from and how old - grey,
 -- orange past 2 hours; Auctionator's "Vendor x20" keeps its words, with Wolf's sum for 20
+-- (Update 177, Jay's pick D1, tooltips canvas) the Wolf line as the board draws it: gold "Wolf", the word beside it
+-- ("about normal", "SELL 14 of 20", "not worth listing"), the price, then where it came from and how old - grey,
+-- orange past 2 hours; Auctionator's "Vendor x20" keeps its words, with Wolf's sum for 20
 step("probe sapper", function()
   local function P(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "") end
   for _, id in ipairs({ 10646, 13444, 12360 }) do

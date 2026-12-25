@@ -1,5 +1,16 @@
 # Wolf
 
+## Update 178 - Finding why tooltips went quiet (GitHub only)
+
+Jay: "No wolf tooltips show up" on Update 177, on any item, with the setting on. It doesn't happen in Wolf's test world,
+so this update is for finding out:
+
+- **A tooltip error goes to /wolf errors.** It was said only in debug chat, and the tooltip just went quiet.
+- **With /wolf debug on, each hover says what Wolf did:** the lines it added (and which went over Auctionator's), or
+  why it added none - read as soulbound, the buyer view, no price or recipe, in a fight, off in Settings, or another
+  tooltip than the game's own.
+- "To craft" and the other lines go under the Wolf line, not between it and Vendor.
+
 ## Update 177 - A tooltip that says it once (Jay's pick D1)
 
 - **One Wolf line.** Auctionator's Auction line becomes Wolf's: gold "Wolf", its word beside it ("about normal", "12%
