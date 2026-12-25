@@ -1876,32 +1876,16 @@ local hud
 local HUD_MIN, HUD_MAX, HUD_DEFAULT, ROW_H = 3, 14, 6, 18
 local JUST_LOOTED = 6 -- seconds the newest find stays lit
 local FULL_W = 270
-local SIZE_TIP = { strip = "Strip", full = "Full" }
 
 local function HudRows()
     local n = FT.db.ui and FT.db.ui.hudRows
     return math.max(HUD_MIN, math.min(HUD_MAX, tonumber(n) or HUD_DEFAULT))
 end
--- the size: Strip or Full (folded before Update 160, or Top 3 before 166: the strip)
-local function HudSize()
-    local ui = FT.db and FT.db.ui
-    local s = ui and ui.hudSize
-    if s == "strip" or s == "full" then return s end
-    if s == "top3" then return "strip" end
-    return (ui and ui.hudFolded) and "strip" or "full"
-end
+-- (Update 174, Jay: "remove the slim version too. It should just be a full version... then it goes back into the
+-- minimap icon") one size: Full. The Strip (and Top 3, folded before it) went; Put it away sends it to the minimap
+-- button. A size saved from before is let go
+local function HudSize() return "full" end
 FT.HudSize = HudSize
-function FT.SetHudSize(size)
-    FT.db.ui = FT.db.ui or {}
-    FT.db.ui.hudSize, FT.db.ui.hudFolded = size, nil
-    if hud then hud.offset = 0 end
-    -- (Update 168, Jay: "when you click full... strip, it doesn't do anything") the size is kept first; a redraw that
-    -- fails is logged (/wolf errors) and tried again by the next second's, never left stuck
-    local ok, err = pcall(FT.UpdateHUD)
-    if not ok then FT.Error("tracker: " .. tostring(err)) end
-end
-local function FlipSize() FT.SetHudSize(HudSize() == "full" and "strip" or "full") end
-FT.FlipHudSize = FlipSize
 
 local function HudRowTip(self)
     local it = self.item
@@ -1979,45 +1963,6 @@ local function Glyph(parent, glyph, tip, onClick, color)
     return b
 end
 
--- the size switch: one button (Update 170, Jay) that shows the size it switches to - (Update 172, Fix A) as a little
--- window: a slim one for Strip, one with a title bar for Full (it was a bar, the same "-" as Put it away beside it)
-local function SizeSwitch(parent)
-    local f = CreateFrame("Button", nil, parent)
-    CtrlBox(f)
-    -- (Update 168) above the tracker's other pieces, so nothing on it can take the click
-    f:SetFrameLevel(parent:GetFrameLevel() + 10)
-    f.win = CreateFrame("Frame", nil, f)
-    f.win:SetPoint("CENTER")
-    f.edges = {}
-    for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-        local t = UI.Tex(f.win, "ARTWORK", "accent", 1)
-        if i <= 2 then
-            t:SetHeight(1); t:SetPoint(side .. "LEFT", f.win, side .. "LEFT", 0, 0); t:SetPoint(side .. "RIGHT", f.win, side .. "RIGHT", 0, 0)
-        else
-            t:SetWidth(1); t:SetPoint("TOP" .. side, f.win, "TOP" .. side, 0, 0); t:SetPoint("BOTTOM" .. side, f.win, "BOTTOM" .. side, 0, 0)
-        end
-        f.edges[i] = t
-    end
-    f.titleBar = UI.Tex(f.win, "ARTWORK", "accent", 1)
-    f.titleBar:SetPoint("TOPLEFT", 0, 0)
-    f.titleBar:SetPoint("TOPRIGHT", 0, 0)
-    f.titleBar:SetHeight(3)
-    local function Ink(self, c) for _, t in ipairs(self.edges) do UI.SetTexColor(t, c, 1) end UI.SetTexColor(self.titleBar, c, 1) end
-    f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    f:SetScript("OnClick", function() FT.FlipHudSize() end)
-    f:SetScript("OnEnter", function(self)
-        Ink(self, "text")
-        UI.TipText(self, L[SIZE_TIP[self.to or "full"]], L["Switches between Strip and Full: a right-click on the tracker does too."])
-    end)
-    f:SetScript("OnLeave", function(self) Ink(self, "accent"); GameTooltip:Hide() end)
-    function f:Set(active)
-        self.to = active == "full" and "strip" or "full"
-        if self.to == "full" then self.win:SetSize(13, 11) else self.win:SetSize(13, 5) end
-        self.titleBar:SetShown(self.to == "full")
-    end
-    return f
-end
-
 local function BuildHUD()
     UI.ResolveFont()
     local h = CreateFrame("Frame", "WolfOfBootyBaySession", UIParent)
@@ -2045,7 +1990,6 @@ local function BuildHUD()
     if pos then h:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else h:SetPoint("RIGHT", UIParent, "RIGHT", -60, 80) end
     if not (pos and pos[1] == "TOPRIGHT" and pos[2] == "BOTTOMLEFT") then PinTopRight(h) end
     -- (Update 166, Jay: "if they want to right click and expand past that, they can") a right-click: the other size
-    h:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then FlipSize() end end)
     UI.Skin(h, "popup", "bg1", 0.92)
     h.dot = UI.Dot(h, 7, "up", 1, "OVERLAY")
     -- Full's top line: where and how long (the newest find for a moment instead)
@@ -2071,10 +2015,8 @@ local function BuildHUD()
         UI.TipText(self, L["Put it away"], L["The session keeps running. Right-click the minimap button to bring the tracker back."])
     end)
     h.hide:SetScript("OnLeave", function(self) HideInk(self, "muted"); GameTooltip:Hide() end)
-    h.size = SizeSwitch(h)
-    h.size:SetPoint("RIGHT", h.hide, "LEFT", -CTRL_GAP, 0)
     h.stop = Glyph(h, "stop", L["Stop the session"], function() FT.Session.Stop() end, "down")
-    h.stop:SetPoint("RIGHT", h.size, "LEFT", -CTRL_SPLIT, 0)
+    h.stop:SetPoint("RIGHT", h.hide, "LEFT", -CTRL_SPLIT, 0)
     h.pause = Glyph(h, "pause", L["Pause"], function() FT.Session.Pause() end, "accent")
     h.pause:SetPoint("RIGHT", h.stop, "LEFT", -CTRL_GAP, 0)
     -- the strip's time
@@ -2107,7 +2049,6 @@ local function BuildHUD()
         GameTooltip:Show()
     end)
     h.rateHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    h.rateHit:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then FlipSize() end end)
     -- (Update 170, KiraFarm) over MADE: market and vendor worth side by side, as totals and an hour (the floor and the
     -- hopeful number), and how many prices are from when it was found (the price went missing since)
     h.worthHit = CreateFrame("Frame", nil, h)
@@ -2129,7 +2070,6 @@ local function BuildHUD()
         GameTooltip:Show()
     end)
     h.worthHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    h.worthHit:SetScript("OnMouseUp", function(_, button) if button == "RightButton" then FlipSize() end end)
     -- Full: the kind of run in a line
     h.kind = UI.Text(h, 11, "muted")
     h.kindBg = UI.RoundTex(h, "BACKGROUND", "bg2", 0.9, nil, nil, 4)
@@ -2161,7 +2101,7 @@ local function BuildHUD()
         r:SetScript("OnLeave", function(self) self.hover:Hide(); GameTooltip:Hide() end)
         r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         r:SetScript("OnClick", function(self, button)
-            if button == "RightButton" then return FlipSize() end -- (Update 166: as anywhere on the tracker)
+            if button == "RightButton" then return end
             if self.item and not UI.ItemClick(self.item.id) then FT.OpenItem(self.item.id) end
         end)
         r:EnableMouseWheel(true)
@@ -2289,23 +2229,15 @@ function FT.UpdateHUD()
     h:Show()
     local sum = S.Summary(s)
     h.sum = sum
-    local size = HudSize()
-    local strip = size ~= "full"
-    local rowsShown = size == "full" and HudRows() or 0
-    h.size:Set(size)
+    local size = HudSize() -- (Update 174: always Full)
+    local rowsShown = HudRows()
     UI.SetTexColor(h.dot, s.paused and "accent" or "up", 1)
     h.pause:SetGlyph(s.paused and "play" or "pause", s.paused and L["Resume"] or L["Pause"])
     local secs = math.floor(sum.secs)
     local clock = secs >= 3600 and string.format("%d:%02d", math.floor(secs / 3600), math.floor(secs % 3600 / 60))
         or string.format("%d:%02d", math.floor(secs / 60), secs % 60)
     local rateIn = string.format(L["in %dm"], math.ceil((sum.rateIn or 0) / 60))
-    local rateText
-    if strip then
-        rateText = sum.perHour and (FT.Money(math.floor(sum.perHour), "short") .. FT.C("dim", " " .. L["/hr"]))
-            or FT.C("dim", L["/hr"] .. " " .. rateIn)
-    else
-        rateText = sum.perHour and FT.Money(math.floor(sum.perHour), "short") or FT.C("dim", rateIn)
-    end
+    local rateText = sum.perHour and FT.Money(math.floor(sum.perHour), "short") or FT.C("dim", rateIn)
     h.worth:SetText(FT.Money(math.floor(sum.worth), "short"))
     h.rate:SetText(rateText)
     -- the newest find, lit for a moment
@@ -2314,26 +2246,7 @@ function FT.UpdateHUD()
     for _, x in ipairs({ h.dot, h.title, h.time, h.worth, h.rate, h.kind, h.kindBg, h.rule, h.more, h.grip, h.track, h.thumb,
         h.madeLbl, h.hourLbl, h.sep, h.tileA, h.tileB }) do x:ClearAllPoints() end
     local y
-    if strip then
-        -- S1: 12:40  made 48g 20s · 31g /hr
-        HudFont(h.worth, 15)
-        HudFont(h.rate, 13)
-        h.dot:SetPoint("LEFT", h, "TOPLEFT", 11, -16)
-        h.time:SetPoint("LEFT", h.dot, "RIGHT", 7, 0)
-        h.time:SetText(s.paused and FT.C("accent", L["paused"]) or clock)
-        h.madeLbl:SetText(L["made"])
-        h.madeLbl:SetPoint("LEFT", h.time, "RIGHT", 9, 0)
-        h.worth:SetPoint("LEFT", h.madeLbl, "RIGHT", 4, 0)
-        h.sep:SetPoint("LEFT", h.worth, "RIGHT", 6, 0)
-        h.rate:SetPoint("LEFT", h.sep, "RIGHT", 6, 0)
-        h.madeLbl:Show(); h.sep:Show(); h.hourLbl:Hide(); h.tileA:Hide(); h.tileB:Hide()
-        h.title:Hide(); h.time:Show()
-        h.kind:Hide(); h.kindBg:Hide(); h.rule:SetShown(rowsShown > 0)
-        if rowsShown > 0 then
-            h.rule:SetPoint("TOPLEFT", 8, -30); h.rule:SetPoint("TOPRIGHT", -8, -30)
-        end
-        y = -34
-    else
+    do
         -- F2: the top line, then MADE and AN HOUR in two tiles the same size
         HudFont(h.worth, 18)
         HudFont(h.rate, 18)
@@ -2428,17 +2341,9 @@ function FT.UpdateHUD()
         h.thumb:SetHeight(thumbH)
         h.thumb:SetPoint("TOPRIGHT", -5, top - (railH - thumbH) * (h.offset / math.max(1, #lines - rowsShown)))
     end
-    -- the size of the panel: Full a fixed width; the strip as wide as what's in it
-    local height = math.floor(-y + (size == "full" and 0 or (rowsShown > 0 and 6 or -4)) + 0.5)
-    if not strip then height = math.max(height, 110) end
-    if strip then height = math.max(height, 30) end
+    -- the size of the panel: a fixed width, as tall as its rows
+    local height = math.max(math.floor(-y + 0.5), 110)
     local width = FULL_W
-    if strip and rowsShown == 0 then
-        local w = 11 + 7 + 7 + (h.time:GetStringWidth() or 30) + 9 + (h.madeLbl:GetStringWidth() or 26) + 4
-            + (h.worth:GetStringWidth() or 40) + 6 + (h.sep:GetStringWidth() or 4) + 6 + (h.rate:GetStringWidth() or 40) + 12
-            + 4 * CTRL_W + 2 * CTRL_GAP + CTRL_SPLIT + 10
-        width = math.floor(math.max(200, w) + 0.5)
-    end
     if math.abs((h:GetWidth() or 0) - width) > 1 then h:SetWidth(width) end
     if math.abs((h:GetHeight() or 0) - height) > 1 then h:SetHeight(height) end
 end

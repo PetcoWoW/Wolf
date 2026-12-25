@@ -1820,19 +1820,13 @@ step("session pockets and boxes", function()
     sum = FT.Session.Summary()
     assert(sum.boxesOpened == 1 and sum.boxesLeft == 3, "1 of 4 opened")
     assert(FT.HudKindLine(sum):find("1 of 4", 1, true), "the panel says so: " .. FT.HudKindLine(sum))
-    -- the panel in Full, for the picture
-    FT.SetHudSize("full")
+    -- the panel, for the picture
     local h = WolfOfBootyBaySession
     local paint = os.getenv("WOLF_PAINT")
     if paint and paint ~= "" and h then
       mock.layout.Settle(h)
       local fh = io.open(paint .. "/tracker_full_boxes.paint", "w")
       if fh then fh:write(table.concat(mock.layout.Paint(h), "\n")); fh:close() end
-      -- (Update 166) and the strip
-      FT.SetHudSize("strip"); mock.layout.Settle(h)
-      fh = io.open(paint .. "/tracker_strip.paint", "w")
-      if fh then fh:write(table.concat(mock.layout.Paint(h), "\n")); fh:close() end
-      FT.SetHudSize("full")
     end
     -- 3. the run ends; its boxes opened in town go back into it
     mock.run(400, 10)
@@ -11869,69 +11863,36 @@ step("v0.51", function()
     d:Hide()
   end
 
-  -- (Update 166, Jay: "the trackers just have two sizes") Strip and Full: one switch on each, a right-click flips them;
-  -- pinned by the top-right corner (the switch doesn't move when the size does); the wheel never changes the size
+  -- (Update 174, Jay: "remove the slim version too. It should just be a full version") one size: Full, whatever was
+  -- saved before (the strip, Top 3, folded); pause, stop, a gap, Put it away (a chevron) - no size switch; pinned by
+  -- its top-right corner; the wheel scrolls the finds; a right-click changes nothing
   FT.S.sessionPanel = true
   FT.Session.Start()
   FT.db.ui = FT.db.ui or {}
-  FT.db.ui.hudSize, FT.db.ui.hudFolded = nil, true
+  FT.db.ui.hudSize, FT.db.ui.hudFolded = "strip", true
   FT.UpdateHUD()
   local h = WolfOfBootyBaySession
   assert(h and h:IsShown(), "the tracker shows")
-  assert(FT.HudSize() == "strip", "folded before 160: the strip")
-  assert(h.pause:IsShown() and h.stop:IsShown() and h.size:IsShown(), "pause, stop and the size switch on the strip")
-  assert(h:GetWidth() <= 400 and h:GetHeight() <= 32, "the strip: one line " .. h:GetWidth() .. "x" .. h:GetHeight())
-  assert(not (h.title:IsShown()), "no top line on the strip")
+  assert(FT.HudSize() == "full" and not h.size, "one size, no size switch (a saved Strip let go)")
+  assert(h:GetWidth() == 270 and h.title:IsShown() and h.more:IsShown(), "the panel")
   h.pause:GetScript("OnClick")(h.pause)
-  assert(FT.Session.Current().paused, "pause from the strip")
+  assert(FT.Session.Current().paused, "pause")
   h.pause:GetScript("OnClick")(h.pause)
   for _, id in ipairs({ 10620, 12363, 12808, 7076 }) do
     mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. id .. "::::::::60:::::|h[x]|h|r.")
   end
-  assert(not h.size.b and h.size.to == "full", "(Update 170) one size button: on the strip it shows Full")
-  -- (Update 172, Jay's tracker Fix A) each control in its own box, told apart at a glance: pause and stop, a gap, the
-  -- size switch as a little window (a title bar when it goes to Full), Put it away as a chevron - no two alike
-  assert(h.size.titleBar:IsShown() and h.size.win:GetHeight() == 11, "the size switch on the strip: a window with a title bar")
   assert(h.hide.dots and #h.hide.dots == 5 and not h.hide.tex, "Put it away: a chevron, not a dash")
-  for _, b in ipairs({ h.pause, h.stop, h.size, h.hide }) do assert(b.box and b:GetWidth() == 22, "a box for each control") end
+  for _, b in ipairs({ h.pause, h.stop, h.hide }) do assert(b.box and b:GetWidth() == 22, "a box for each control") end
   local function L0(b) return mock.layout.Rect(b)[1] end
   mock.layout.Settle(h)
-  assert(L0(h.pause) < L0(h.stop) and L0(h.stop) < L0(h.size) and L0(h.size) < L0(h.hide), "pause, stop, size, put away")
-  assert(L0(h.size) - (L0(h.stop) + 22) >= 8, "a gap between stop and the window controls")
+  assert(L0(h.pause) < L0(h.stop) and L0(h.stop) < L0(h.hide), "pause, stop, put away")
+  assert(L0(h.hide) - (L0(h.stop) + 22) >= 8, "a gap between stop and Put it away")
   local a = h.__anch or {}
-  local p1 = a.TOPRIGHT
-  assert(p1 and not a.CENTER and not a.RIGHT and FT.db.ui.hud[1] == "TOPRIGHT", "pinned by the top-right corner")
-  p1 = { p1.x, p1.y }
-  local n0 = 0
-  for _, r in ipairs(h.rows) do if r:IsShown() then n0 = n0 + 1 end end
-  assert(n0 == 0, "the strip: no rows " .. n0)
-  assert(not h:GetScript("OnEnter") and not h:GetScript("OnMouseWheel"), "no hover drop-down, no wheel over the strip")
-  h.size:GetScript("OnClick")(h.size)
-  assert(h.size.to == "strip", "on Full it shows Strip")
-  assert(not h.size.titleBar:IsShown() and h.size.win:GetHeight() == 5, "on Full: the slim window")
-  assert(FT.HudSize() == "full" and h:GetWidth() == 270 and h.title:IsShown() and h.more:IsShown(), "Full: the panel")
-  local p2 = (h.__anch or {}).TOPRIGHT
-  assert(p2 and p2.x == p1[1] and p2.y == p1[2], "the corner stayed where it was")
+  assert(a.TOPRIGHT and not a.CENTER and not a.RIGHT and FT.db.ui.hud[1] == "TOPRIGHT", "pinned by the top-right corner")
   h.rows[1]:GetScript("OnMouseWheel")(h.rows[1], 1)
-  assert(FT.HudSize() == "full", "the wheel over the finds: scrolls, the size stays")
-  h:GetScript("OnMouseUp")(h, "RightButton")
-  assert(FT.HudSize() == "strip", "a right-click: the strip")
-  h:GetScript("OnMouseUp")(h, "LeftButton")
-  assert(FT.HudSize() == "strip", "a left click doesn't")
-  h:GetScript("OnMouseUp")(h, "RightButton")
-  assert(FT.HudSize() == "full", "a right-click again: Full")
-  FT.db.ui.hudSize = "top3"
-  assert(FT.HudSize() == "strip", "Top 3 from before 166: the strip")
-  FT.SetHudSize("full")
-  -- (Update 168, Jay's S1 + F2) each number says what it is; Full's two tiles; the put-away button
+  assert(FT.HudSize() == "full" and h:GetWidth() == 270, "the wheel over the finds: scrolls, the size stays")
   assert(h.tileA:IsShown() and h.tileB:IsShown() and h.madeLbl:GetText() == FT.L["MADE"] and h.hourLbl:GetText() == FT.L["AN HOUR"],
-    "Full: MADE and AN HOUR, two tiles")
-  FT.SetHudSize("strip")
-  assert(not h.tileA:IsShown() and h.madeLbl:IsShown() and h.madeLbl:GetText() == FT.L["made"] and h.rate:GetText():find(FT.L["/hr"], 1, true),
-    "the strip: made ... /hr (" .. tostring(h.rate:GetText()) .. ")")
-  assert(h:GetWidth() <= 400, "the strip stays one short line: " .. h:GetWidth())
-  print("tracker strip: " .. h:GetWidth() .. " x " .. h:GetHeight())
-  FT.SetHudSize("full")
+    "MADE and AN HOUR, two tiles")
   local mbtn = _G["WolfOfBootyBayMinimapButton"]
   h.hide:GetScript("OnClick")(h.hide)
   assert(not h:IsShown() and FT.Session.Current(), "put away: off the screen, the session runs on")
