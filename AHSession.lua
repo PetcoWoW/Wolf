@@ -207,3 +207,48 @@ function V.LiveWatch(max)
     table.sort(out)
     return out
 end
+
+---------------------------------------------------------------------------
+-- (Update 177, Jay: "Wolf is hitting 140 - 170 when in AH, then maintains that even once AH terminal is closed") what
+-- the game's memory list shows is what Wolf holds (~39 MB after a visit, measured) plus the garbage a scan leaves
+-- (~40 MB a visit: reading 40,000 listings, then the market, craft profits and movers worked out again), which the
+-- game sweeps up only slowly - so the number sat high long after the visit. Once you've left the auction house and
+-- Wolf's work after it is done, the game's own clean-up is run in small slices (about a millisecond a frame, never in
+-- combat), through two full rounds: the number falls back to what Wolf holds. It sweeps every addon's garbage, not
+-- just Wolf's.
+---------------------------------------------------------------------------
+V.SWEEP_MS, V.SWEEP_ROUNDS, V.SWEEP_MAX, V.SWEEP_WAIT = 1.0, 2, 60, 5
+local sweep
+local function Busy()
+    if FT.ahOpen or (InCombatLockdown and InCombatLockdown()) then return true end
+    for _ in pairs(FT.jobsNow or {}) do return true end
+    return false
+end
+local function SweepFrame()
+    local s = sweep
+    if not s then return end
+    if Busy() then return end
+    local clock = debugprofilestop or function() return GetTime() * 1000 end
+    local t0 = clock()
+    s.began = s.began or GetTime()
+    repeat
+        local ok, done = pcall(collectgarbage, "step", 64)
+        if not ok then s.rounds = V.SWEEP_ROUNDS break end -- (another addon blocked it: leave it be)
+        if done then s.rounds = s.rounds + 1 end
+    until s.rounds >= V.SWEEP_ROUNDS or clock() - t0 >= V.SWEEP_MS
+    s.ms = (s.ms or 0) + (clock() - t0)
+    if s.rounds >= V.SWEEP_ROUNDS or GetTime() - s.began > V.SWEEP_MAX then
+        s.ticker:Cancel()
+        V.lastSweep = { at = time(), rounds = s.rounds, ms = s.ms, frames = s.frames }
+        sweep = nil
+        return
+    end
+    s.frames = (s.frames or 0) + 1
+end
+function V.Sweep()
+    if sweep then return end
+    sweep = { rounds = 0 }
+    sweep.ticker = C_Timer.NewTicker(0, SweepFrame)
+end
+FT.On("AUCTION_HOUSE_CLOSED", function() C_Timer.After(V.SWEEP_WAIT, V.Sweep) end)
+

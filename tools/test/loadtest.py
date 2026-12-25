@@ -2571,6 +2571,33 @@ step("tooltip d1", function()
   tt:Hide()
 end)
 
+-- (Update 177, Jay: "Wolf is hitting 140 - 170 when in AH, then maintains that even once AH terminal is closed") after
+-- the auction house closes and Wolf's work after it is done, the game's clean-up runs in small slices - never while
+-- the auction house is open or in combat - and stops after two full rounds
+step("a sweep after the auction house", function()
+  local V = FT.AHVisit
+  local keepCombat, keepOpen = InCombatLockdown, FT.ahOpen
+  V.lastSweep = nil
+  local ok, err = pcall(function()
+    InCombatLockdown = function() return true end
+    mock.fire("AUCTION_HOUSE_CLOSED")
+    mock.run(V.SWEEP_WAIT + 3, 0.05)
+    assert(V.lastSweep == nil, "in combat: no sweep yet")
+    InCombatLockdown = keepCombat
+    FT.ahOpen = true
+    mock.run(1, 0.05)
+    assert(V.lastSweep == nil, "back at the auction house: no sweep")
+    FT.ahOpen = false
+    mock.run(60, 0.05)
+    local s = V.lastSweep
+    assert(s and s.rounds == V.SWEEP_ROUNDS, "out of combat, the auction house closed: two full rounds (" .. tostring(s and s.rounds) .. ")")
+    assert((s.ms or 0) <= ((s.frames or 0) + 1) * (V.SWEEP_MS + 2), "about a millisecond a frame: " .. tostring(s.ms) .. " ms over " .. tostring(s.frames))
+    print(("sweep: %d rounds, %.1f ms over %d frames"):format(s.rounds, s.ms or 0, s.frames or 0))
+  end)
+  InCombatLockdown, FT.ahOpen = keepCombat, keepOpen
+  assert(ok, err)
+end)
+
 step("tooltip under auctionator", function()
   -- (Update 135: Wolf's own hook, called straight - the test world keeps only the last tooltip hook registered, the
   -- recipe-materials one, so mock.tdp never reached Wolf's lines) an item with an auction price and a vendor price

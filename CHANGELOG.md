@@ -9,6 +9,11 @@
 - **Auctionator's Vendor line keeps its words** ("Vendor x20"), with Wolf's sum for the stack and no empty silver or
   copper.
 - Green now only marks a vendor or disenchant that pays more than the auction house; the word says the rest.
+- **Memory after the auction house** (Jay: "hitting 140 - 170 when in AH, then maintains that even once AH terminal is
+  closed"). What the game's memory list showed was what Wolf holds (~39 MB) plus the garbage a scan leaves (~40 MB a
+  visit), which the game sweeps up only slowly. Once you've left the auction house and Wolf's work after it is done,
+  the game's clean-up runs in small slices (about a millisecond a frame, never in combat) until it's done twice, so the
+  number falls back to what Wolf holds.
 
 ## Update 176 - The price network hears only your own auction house, and three ideas from Umbral Market
 
