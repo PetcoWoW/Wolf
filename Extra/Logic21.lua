@@ -783,10 +783,10 @@ local function WarmLows()
     end
     if #ids == 0 then return end
     FT.Job("chartLows", #ids, function(i) UsualLow(ids[i]) end, function()
-        -- (Update 176) the stock of what you hold is known now: the sell alerts look again
+        -- (Update 176) the stock of what you hold is known now: the sell alerts' next look reads it (they look at
+        -- every new price and each minute)
         local SA = FT.SellAlerts
         if SA and SA.Fresh then SA.Fresh() end
-        if SA and SA.Check then FT.Debounce("sellAlerts", 10, SA.Check) end
     end, 1)
 end
 FT.On("FT_PRICES_CHANGED", function() FT.Debounce("chartLows", 8, WarmLows) end)

@@ -170,7 +170,7 @@ if a.transfer:
           sent[#sent + 1] = { prefix, text }
           return true
         end
-        Hear("WOLFBBD", "Cass-Realm", "Q", "1", FT.houseKey, H.Enc(time() - 86400), "-", "3")
+        Hear("WOLFBBD", "Cass-Realm", "Q", "1", FT.WireKey and FT.WireKey() or FT.houseKey, H.Enc(time() - 86400), "-", "3")
         C_Timer.After(3, function()
           Hear("WOLFBBD", "Cass-Realm", "P", "1", UnitName("player"), H.Enc(meta.lastFeed or 0), "3", "2")
         end)

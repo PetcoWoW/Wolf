@@ -1,5 +1,29 @@
 # Wolf
 
+## Update 176 - The price network hears only your own auction house, and three ideas from Umbral Market
+
+**The price network** (Jay: "wildly different prices for the Wolf scans from other players... the actual AH prices are
+completely different")
+
+- **Only your auction house's prices.** Wolf told auction houses apart by server and side ("Forever-Alliance"), not
+  by realm type - and Forever's hidden channel can reach players on the other realm types. A PvE or RP player's scan
+  came in as yours, as the newest price. Every message now carries Blizzard's number for the auction house (PvP
+  Alliance is 110) and Wolf takes only its own. A Wolf before Update 176 sends no number and isn't heard until it
+  updates (and doesn't take yours).
+- **Cleared once.** Whole markets received before are forgotten, so Blizzard's next hourly prices always come in;
+  wrong prices are gone within the hour (a chart's past days can keep an odd low for up to a week).
+
+**From Umbral Market**
+
+- **Selling out.** Something you hold with under 12 hours of its sales left on the auction house and under half of
+  what's usually listed: a SELL alert (and its SELL call in Holdings) - list now, while there's little to undercut.
+  Only a real market (5+ sold a day).
+- **A cheap listing's gold, as it resells.** A snipe is bought to put back up: its gold is worked out at one copper
+  under the next listing above it (when the listings are 3 hours old or newer), never over its usual. A dip still
+  waits for its usual.
+- **Honest buy gold.** The deposits a buy will likely lose before it sells come off, and a buy that brings under 50
+  silver, or under 10% on what it costs, isn't listed.
+
 ## Update 175 - Hotfix: Sessions opens again, sessions keep their time, and the network hears everyone
 
 - **Sessions opens again.** Update 174's page broke as soon as it showed a session ("Part of this page broke ·
