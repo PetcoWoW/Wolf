@@ -690,7 +690,7 @@ FT.TooltipBound = BoundLines -- (89.8, for the tests)
 -- Our lines go right under Auctionator's (Vendor / Auction / Disenchant), not after every other addon's (bag counts,
 -- drop sources): the lines between move down. Only when it's safe: Auctionator's lines are found, and no line in
 -- that stretch carries an icon (an icon belongs to its line and wouldn't move with the text).
-local ATR_LABELS = { "^Auction", "^Vendor", "^Disenchant" }
+local ATR_LABELS = { "^Auction", "^Vendor", "^Disenchant", "^Wolf" } -- (Update 178: "Wolf" is the Auction line now)
 local function Plain(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
 local function UnderAuctionator(tt, first, last)
     local name = tt.GetName and tt:GetName()
@@ -786,8 +786,12 @@ local function LinesFor(tt, itemID)
         ok, lines = pcall(TipLines, itemID, detail)
     end
     if not ok then
+        -- (Update 178, Jay: "No wolf tooltips show up") an error here took Wolf's lines off quietly - said only in debug
+        -- chat: now in /wolf errors too (once, its count after), and tried again in a few seconds, not kept
         FT.Debug(lines)
-        lines = false
+        FT.Error("tooltip: " .. tostring(lines), true)
+        tipCache[key] = { t = now - TIP_FRESH + 5, lines = false }
+        return false
     end
     tipCache[key] = { t = now, lines = lines }
     return lines
@@ -942,14 +946,21 @@ local function HookTooltips()
             local id = data and data.id
             -- (Update 111: a secret id - Forever's client, in a fight or a tainted frame - can't be read: nothing added)
             if FT.Secret(id) then return end
-            if id and (tt == GameTooltip or tt == ItemRefTooltip) then AddLines(tt, id) end
+            if id and (tt == GameTooltip or tt == ItemRefTooltip) then
+                -- (Update 178) an error drawing the lines goes to /wolf errors, never a pop-up over your tooltip
+                local ok, err = pcall(AddLines, tt, id)
+                if not ok then FT.Error("tooltip: " .. tostring(err), true) end
+            end
         end)
         return
     end
     -- older clients: when a tooltip is set to an item
     local function OnSet(tt)
         local id = FT.ItemIDFromLink(select(2, tt:GetItem()))
-        if id then AddLines(tt, id) end
+        if id then
+            local ok, err = pcall(AddLines, tt, id)
+            if not ok then FT.Error("tooltip: " .. tostring(err), true) end
+        end
     end
     for _, tt in ipairs({ GameTooltip, ItemRefTooltip }) do tt:HookScript("OnTooltipSetItem", OnSet) end
 end
