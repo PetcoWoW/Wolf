@@ -1,5 +1,11 @@
 # Wolf
 
+## Update 171 - Levelers opens instantly
+
+- **Invest > Levelers** worked out every leveling material's read the first time you opened it after each hourly price
+  file: a 100-150 ms stutter. Once you've opened Invest, Wolf reads them ahead in the background a little each frame,
+  so the page opens in a few milliseconds. Nothing changes at login if you never open Invest.
+
 ## Update 170 - Calls with a record, a quieter alert bar, simpler tabs, and an audit of every update
 
 **Calls you can check**

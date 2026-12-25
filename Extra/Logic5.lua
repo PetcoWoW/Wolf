@@ -677,9 +677,29 @@ end
 -- The call
 ---------------------------------------------------------------------------
 local callCache = {}
+-- (Update 171, Jay: hotfix) each new price file forgot every candidate's read, and the first opening of Invest >
+-- Levelers worked out all of them in its one frame (100-150 ms, a stutter every hour). Now, once you've opened Invest,
+-- they're read in the background a little each frame (and again after each price file), so the page finds them
+-- ready. Never at login: someone who doesn't open Invest keeps 170's memory
+local warmJob, warmWanted
+local function WarmImportance()
+    if warmJob then warmJob:Cancel(); warmJob = nil end
+    if not warmWanted then return end
+    if not (FT.Job and B.Candidates) then return end
+    local ok, ids = pcall(B.Candidates)
+    if not ok or type(ids) ~= "table" or #ids == 0 then return end
+    warmJob = FT.Job("levelers:warm", #ids, function(i) B.Importance(ids[i], nil) end, function() warmJob = nil end, 1)
+end
+-- (Invest's view, the first time it shows: worth reading ahead from now on)
+function B.WantWarm()
+    if warmWanted then return end
+    warmWanted = true
+    if FT.Debounce then FT.Debounce("levelersWarm", 1, WarmImportance) end
+end
 local function Invalidate()
     wipe(callCache); wipe(hourCache); wipe(lowCache); wipe(econCache); wipe(webCache)
     B.ForgetImportance()
+    if warmWanted and FT.Debounce then FT.Debounce("levelersWarm", 5, WarmImportance) end
 end
 B.Invalidate = Invalidate
 

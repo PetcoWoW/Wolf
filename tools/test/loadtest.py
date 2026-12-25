@@ -6896,6 +6896,24 @@ step("group charts read a week", function()
   assert(ok, err)
 end)
 
+-- (Update 171, Jay: hotfix) a new price file forgets the leveling reads; they're read again in the background, so
+-- opening Levelers after it is quick (it took 100-150 ms in the one frame)
+step("levelers read ahead", function()
+  local B = FT.Brain
+  FT.ShowSub("make", "home"); mock.run(1, 0.02) -- (Invest opened once: read ahead from then on)
+  FT.Show("today"); mock.run(1, 0.02)
+  B.Invalidate()
+  local t0 = os.clock()
+  mock.run(40, 0.05) -- (the background read: a little each frame)
+  local bg = (os.clock() - t0) * 1000
+  local a = os.clock()
+  FT.ShowSub("make", "levelmats")
+  local ms = (os.clock() - a) * 1000
+  print(string.format("levelers after a new price file: read ahead in the background, then opened in %.1f ms", ms))
+  assert(ms <= 50 * MS_SLACK, "Levelers opened in " .. string.format("%.1f", ms) .. " ms after the background read")
+  FT.Show("today")
+end)
+
 step("ms test", function()
   local function T(f) local t0 = os.clock(); f(); return (os.clock() - t0) * 1000 end
   -- the usual cost: the middle of five (one run can catch the computer busy, or the garbage collector)

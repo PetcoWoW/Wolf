@@ -1809,7 +1809,10 @@ function I.Build(p)
         pages.events = FT.InvestHome.Build(body, true)
     end
     for _, pg in pairs(pages) do pg:Hide() end
-    view:HookScript("OnShow", function() if I.lane then I.Show(I.lane) end end)
+    view:HookScript("OnShow", function()
+        if FT.Brain and FT.Brain.WantWarm then FT.Brain.WantWarm() end -- (Update 171: Levelers read ahead from here on)
+        if I.lane then I.Show(I.lane) end
+    end)
     view:HookScript("OnHide", function() view.hint:Hide() end)
     FT.On("FT_INVEST_READY", function() if view:IsVisible() and (I.lane == "dips" or I.lane == "home") then FILL[I.lane]() end end)
     FT.On("FT_PRICES_CHANGED", function() if view:IsVisible() and (I.lane == "home" or I.lane == "events") then FT.Debounce("investHome", 1, FILL[I.lane]) end end)
