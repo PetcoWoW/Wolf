@@ -1367,11 +1367,30 @@ local function Block(cal, i)
     b.label:SetJustifyH("LEFT")
     if b.label.SetWordWrap then b.label:SetWordWrap(false) end
     b:SetScript("OnClick", function(self, button)
+        -- (Update 172) "+N more": the next of them each click
+        if self.more then
+            local at = 0
+            for k, s in ipairs(self.more) do if s == picked then at = k end end
+            ST.Pick(self.more[at % #self.more + 1])
+            return
+        end
         if not self.s then return end
         if button == "RightButton" and self.s ~= FT.Session.Current() then ST.Menu(self.s) return end
         ST.Toggle(self.s)
     end)
     b:SetScript("OnEnter", function(self)
+        if self.more then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine(string.format(L["%d more sessions this day"], #self.more), 1, 1, 1)
+            for k, s in ipairs(self.more) do
+                if k > 12 then GameTooltip:AddLine("...", 0.6, 0.64, 0.7) break end
+                local r = Rate(s)
+                GameTooltip:AddDoubleLine(Clock(s.start) .. "  " .. PlaceOf(s), r and (FT.Money(math.floor(r), "short") .. L["/hr"]) or FT.Duration(Secs(s)), 0.85, 0.85, 0.85, 0.85, 0.85, 0.85)
+            end
+            GameTooltip:AddLine(L["Click: the next one's loot"], 0.6, 0.64, 0.7)
+            GameTooltip:Show()
+            return
+        end
         local s = self.s
         if not s then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1468,71 +1487,90 @@ local function DrawWeek(f, sessions, ws)
         local r = s ~= FT.Session.Current() and Rate(s)
         if r and (s.secs or 0) >= 1200 and (not bestRate or r > bestRate) then bestRate, best = r, s end
     end
-    -- (Update 170, the layout audit) each block's place first: sessions whose blocks meet on one day share its column
-    -- side by side (lanes), so no block or its words lie over another's
-    local place = {}
+    -- (Update 172, Jay's screenshot: "it looks a lot neater in the mockup") the C1 picture's way: a block the column's
+    -- width, every block with its words. Each day's sessions go down its column in time order; one that would lie over
+    -- the one before starts just under it (a 2 px gap), and what no longer fits in the column becomes one "+N more"
+    -- block (hover: them all; click: the next one)
+    local MIN_H, GAP, MORE_H = 20, 2, 18
+    local bottom = H - 4
+    local byDay = {}
     for i, s in ipairs(sessions) do
         local day = math.floor((s.start - ws) / DAY)
-        local day0 = ws + day * DAY
-        local a = (s.start - day0) / 3600
-        local len = math.max(Secs(s), ((s.stop or time()) - s.start)) / 3600
-        local top = headH + 4 + (a - lo) * pxh
-        local h = math.max(16, math.min(len * pxh, H - 4 - top))
-        if top + h > H - 2 then top = math.max(headH + 4, H - 2 - h) end -- (a short last block stays inside)
-        place[i] = { day = day, top = top, h = h }
+        byDay[day] = byDay[day] or {}
+        table.insert(byDay[day], i)
     end
-    local byDay = {}
-    for i, x in ipairs(place) do byDay[x.day] = byDay[x.day] or {}; table.insert(byDay[x.day], i) end
-    for _, list in pairs(byDay) do
-        table.sort(list, function(a, b) return place[a].top < place[b].top end)
-        -- clusters of blocks that meet, each block in the first lane free at its top
-        local cluster, ends, clusterEnd = {}, {}, -1
-        local function Close()
-            for _, i in ipairs(cluster) do place[i].lanes = #ends end
-            cluster, ends = {}, {}
+    local place, more = {}, {}
+    for day, list in pairs(byDay) do
+        table.sort(list, function(x, y) return sessions[x].start < sessions[y].start end)
+        local floorY = headH + 4
+        for k, i in ipairs(list) do
+            local s = sessions[i]
+            local day0 = ws + day * DAY
+            local a = (s.start - day0) / 3600
+            local len = math.max(Secs(s), ((s.stop or time()) - s.start)) / 3600
+            local top = math.max(headH + 4 + (a - lo) * pxh, floorY)
+            local h = math.max(MIN_H, len * pxh)
+            local left = #list - k -- (still to place after this one)
+            local room = bottom - top - (left > 0 and (GAP + MORE_H) or 0)
+            if room < MIN_H then
+                -- the rest of the day in one block
+                local rest = {}
+                for j = k, #list do rest[#rest + 1] = sessions[list[j]] end
+                local mt = math.min(top, bottom - MORE_H)
+                more[#more + 1] = { day = day, top = mt, h = math.max(14, bottom - mt), list = rest }
+                break
+            end
+            h = math.min(h, room)
+            place[i] = { day = day, top = top, h = h }
+            floorY = top + h + GAP
         end
-        for _, i in ipairs(list) do
-            local x = place[i]
-            if x.top >= clusterEnd then Close(); clusterEnd = -1 end
-            local lane
-            for k, e in ipairs(ends) do if e <= x.top then lane = k; break end end
-            lane = lane or (#ends + 1)
-            ends[lane] = x.top + x.h + 1
-            x.lane = lane
-            cluster[#cluster + 1] = i
-            clusterEnd = math.max(clusterEnd, x.top + x.h + 1)
-        end
-        Close()
     end
+    local n = 0
     for i, s in ipairs(sessions) do
-        local b = Block(cal, i)
-        b.s = s
         local x = place[i]
-        local laneW = math.max(10, colW - 8) / (x.lanes or 1)
-        local h = x.h
-        b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", cal, "TOPLEFT", LABEL_W + x.day * colW + 4 + (x.lane - 1) * laneW, -x.top)
-        b:SetSize(math.max(6, laneW - ((x.lanes or 1) > 1 and 2 or 0)), h)
-        local color, alpha, ink = Shade(s, usual)
-        if s == FT.Session.Current() then color, alpha, ink = "blue", 0.85, "black" end
-        UI.SetTexColor(b.bg, color, alpha)
-        local r = Rate(s)
-        local where = (s == FT.Session.Current() and (L["Now"] .. " · ") or "") .. PlaceOf(s)
-        local rate = r and (FT.Money(math.floor(r), "gold") .. L["/hr"]) or FT.Duration(Secs(s))
-        local ic = UI.C[ink] or UI.C.text
-        b.label:SetTextColor(ic[1], ic[2], ic[3])
-        -- (the words fit the block or don't show: whole bits off the end - the rate, then "best" - and a block too
-        -- narrow even for its place says it all on hover)
-        b.label:SetShown(laneW >= 36 and h >= 14)
-        if b.label:IsShown() then
+        if x then
+            n = n + 1
+            local b = Block(cal, n)
+            b.s, b.more = s, nil
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", cal, "TOPLEFT", LABEL_W + x.day * colW + 4, -x.top)
+            b:SetSize(math.max(10, colW - 8), x.h)
+            local color, alpha, ink = Shade(s, usual)
+            if s == FT.Session.Current() then color, alpha, ink = "blue", 0.85, "black" end
+            UI.SetTexColor(b.bg, color, alpha)
+            local r = Rate(s)
+            local where = (s == FT.Session.Current() and (L["Now"] .. " · ") or "") .. PlaceOf(s)
+            local rate = r and (FT.Money(math.floor(r), "gold") .. L["/hr"]) or FT.Duration(Secs(s))
+            local ic = UI.C[ink] or UI.C.text
+            b.label:SetTextColor(ic[1], ic[2], ic[3])
+            -- (whole bits off the end - "best", then the rate - and the place shortened with "..." last: never past
+            -- the block's edge)
+            b.label:Show()
             UI.FitBits(b.label, where .. "  ·  " .. rate .. (s == best and ("  ·  " .. L["best"]) or ""))
-            local fits = (b.label:GetStringWidth() or 0) <= (b.label:GetWidth() or 0) + 0.5 and not (b.label:GetText() or ""):find("%.%.%.$")
-            b.label:SetShown(fits)
+            b.sel:SetShown(s == picked)
+            b:Show()
         end
-        b.sel:SetShown(s == picked)
+    end
+    for _, m in ipairs(more) do
+        n = n + 1
+        local b = Block(cal, n)
+        b.s, b.more = nil, m.list
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", cal, "TOPLEFT", LABEL_W + m.day * colW + 4, -m.top)
+        b:SetSize(math.max(10, colW - 8), m.h)
+        UI.SetTexColor(b.bg, "line", 1)
+        local ic = UI.C.text
+        b.label:SetTextColor(ic[1], ic[2], ic[3])
+        b.label:Show()
+        local tot = 0
+        for _, s in ipairs(m.list) do tot = tot + Worth(s) end
+        UI.FitBits(b.label, string.format(L["+%d more"], #m.list) .. "  ·  " .. FT.Money(math.floor(tot), "gold"))
+        local sel = false
+        for _, s in ipairs(m.list) do if s == picked then sel = true end end
+        b.sel:SetShown(sel)
         b:Show()
     end
-    for i = #sessions + 1, #cal.blocks do cal.blocks[i]:Hide() end
+    for i = n + 1, #cal.blocks do cal.blocks[i]:Hide() end
     cal.empty:SetShown(#sessions == 0)
     cal.empty:SetText(week == 0 and L["No sessions this week yet: go farm something, it tracks itself"] or L["No sessions this week"])
 end
@@ -1604,9 +1642,10 @@ function ST.Refresh()
     local cur = FT.Session.Current()
     f.toggle:SetLabel(cur and L["Stop the session"] or L["Start a session"])
     f.toggle:FitText(24)
-    -- the calendar takes about two fifths of the page
+    -- the calendar takes about half the page (Update 172: room for a busy day's blocks; the loot list below rarely
+    -- needs more than a handful of rows)
     local H = f:GetHeight() or 0
-    if H > 0 then f.cal:SetHeight(math.max(170, math.min(340, math.floor(H * 0.42)))) end
+    if H > 0 then f.cal:SetHeight(math.max(200, math.min(440, math.floor(H * 0.52)))) end
     local ws = WeekStart(week)
     local sessions = InWeek(ws)
     f.range:SetText(string.format("%s – %s", (date("%b %d", ws):gsub(" 0", " ")), (date("%b %d", ws + 6 * DAY):gsub(" 0", " "))))

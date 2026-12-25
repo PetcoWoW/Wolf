@@ -1312,6 +1312,38 @@ step("sessions calendar", function()
     local cut = 0
     for _, t in ipairs(texts) do if t.out then cut = cut + 1; print("cut: " .. Plain(t.text)) end end
     print("sessions calendar: overlaps " .. tostring(#(found or {})) .. ", cut " .. cut)
+    assert(#(found or {}) == 0 and cut == 0, "the week's blocks and their words fit")
+    -- (Update 172, Jay's screenshot) a busy week like his: a run of dungeons after midnight, an afternoon of short
+    -- sessions back to back, one across the evening - at every window size, nothing over anything, nothing past an edge
+    local busy = {}
+    local yday = math.max(0, today - 1)
+    for k = 0, 2 do busy[#busy + 1] = S(yday, 0.6 + k * 0.45, 24, "Stratholme", 60 + k * 20, { [14047] = 10 }) end
+    for k = 0, 11 do busy[#busy + 1] = S(yday, 12 + k * 0.6, 20 + (k % 3) * 8, k % 2 == 0 and "Blackrock Depths" or "The Barrow Deeps", 20 + k * 9, { [11370] = 2 }) end
+    busy[#busy + 1] = S(today, 14, 150, "Alterac Valley", 42, { [17306] = 3 })
+    busy[#busy + 1] = S(math.max(0, today - 2), 1.5, 50, "Stratholme", 103, { [14047] = 12 })
+    FT.db.sessions = busy
+    for _, size in ipairs({ "min", "std", "max" }) do
+      FT.SetWindowSize(size)
+      FT.ShowSub("you", "sessions")
+      mock.run(0.2, 0.1)
+      mock.layout.Settle(WolfOfBootyBayFrame)
+      ST.Refresh()
+      mock.layout.Settle(WolfOfBootyBayFrame)
+      local f2, t2 = mock.layout.Overlaps(WolfOfBootyBayFrame)
+      local cut2, more = 0, 0
+      for _, t in ipairs(t2) do
+        if t.out or t.cut or t.spill then cut2 = cut2 + 1; print("busy cut @" .. size .. ": " .. Plain(t.text)) end
+        if Plain(t.text):find("^%+%d+ more") then more = more + 1 end
+      end
+      for _, o in ipairs(f2 or {}) do print("busy overlap @" .. size .. ": " .. Plain(o[1].text) .. " x " .. Plain(o[2].text)) end
+      print(string.format("sessions calendar, a busy week @%s: overlaps %d, cut %d, '+N more' blocks %d", size, #(f2 or {}), cut2, more))
+      if paint and paint ~= "" then
+        local fh = io.open(paint .. "/sessions_busy_" .. size .. ".paint", "w")
+        if fh then fh:write(table.concat(mock.layout.Paint(WolfOfBootyBayFrame), "\n")); fh:close() end
+      end
+      assert(#(f2 or {}) == 0 and cut2 == 0, "a busy week fits @" .. size)
+    end
+    FT.SetWindowSize("std")
   end)
   FT.db.sessions = keep
   assert(ok, err)
