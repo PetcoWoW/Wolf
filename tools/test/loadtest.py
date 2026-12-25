@@ -2511,32 +2511,6 @@ end)
 -- (Update 177, Jay's pick D1, tooltips canvas) the Wolf line as the board draws it: gold "Wolf", the word beside it
 -- ("about normal", "SELL 14 of 20", "not worth listing"), the price, then where it came from and how old - grey,
 -- orange past 2 hours; Auctionator's "Vendor x20" keeps its words, with Wolf's sum for 20
--- (Update 177, Jay's pick D1, tooltips canvas) the Wolf line as the board draws it: gold "Wolf", the word beside it
--- ("about normal", "SELL 14 of 20", "not worth listing"), the price, then where it came from and how old - grey,
--- orange past 2 hours; Auctionator's "Vendor x20" keeps its words, with Wolf's sum for 20
-step("probe sapper", function()
-  local function P(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "") end
-  for _, id in ipairs({ 10646, 13444, 12360 }) do
-    local tt = GameTooltip
-    tt:ClearLines(); tt:SetOwner(UIParent, "ANCHOR_RIGHT")
-    tt:AddLine("Goblin Sapper Charge")
-    tt:AddLine("Requires Engineering (205)")
-    tt:AddDoubleLine("Vendor x4", "20s 00c")
-    tt:AddDoubleLine("Auction x4", "2g 61s 60c")
-    tt:AddLine("Inventory")
-    local e0 = #mock.errors
-    local realInfo = C_Item.GetItemInfo
-    C_Item.GetItemInfo = function(x) local t = { realInfo(x) } t[14] = 0 return unpack(t, 1, 14) end
-    FT.TooltipCacheClear()
-    local ok, err = pcall(FT.TooltipAdd, tt, id)
-    C_Item.GetItemInfo = realInfo
-    local lines = FT.TooltipLines(id, false)
-    local out = {}
-    for i = 1, tt:NumLines() do out[#out + 1] = P(_G["GameTooltipTextLeft" .. i]:GetText()) .. " | " .. P(_G["GameTooltipTextRight" .. i]:GetText()) end
-    print("PROBE", id, ok, err, #mock.errors - e0, type(lines), table.concat(out, " // "))
-  end
-end)
-
 step("tooltip d1", function()
   local function P(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "") end
   local now = time()
