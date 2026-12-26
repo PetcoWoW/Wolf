@@ -1,0 +1,48 @@
+# A one-off check that the price robot's new secrets in this repo work (Dec 26, 2026). Prints no secret.
+name: robot check
+on:
+  push:
+    branches: [robot-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The secrets are there
+        env:
+          A: ${{ secrets.ROBOT_DATA_TOKEN }}
+          B: ${{ secrets.CF_API_TOKEN }}
+          C: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          D: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: |
+          bad=0
+          for n in A:ROBOT_DATA_TOKEN B:CF_API_TOKEN C:BLIZZARD_CLIENT_ID D:BLIZZARD_CLIENT_SECRET; do
+            v="${n%%:*}"; name="${n#*:}"
+            if [ -n "${!v}" ]; then echo "$name: set"; else echo "::error::$name is missing"; bad=1; fi
+          done
+          exit $bad
+      - name: ROBOT_DATA_TOKEN can read and write WolfRobot
+        env:
+          GH_TOKEN: ${{ secrets.ROBOT_DATA_TOKEN }}
+        run: |
+          perm=$(gh api repos/PetcoWoW/WolfRobot --jq '.permissions.push' 2>/dev/null || echo error)
+          echo "WolfRobot write access: $perm"
+          git ls-remote "https://x-access-token:${GH_TOKEN}@github.com/PetcoWoW/WolfRobot.git" refs/heads/feed-history | cut -c1-12 | sed 's/^/feed-history readable: /'
+          [ "$perm" = "true" ] || { echo "::error::ROBOT_DATA_TOKEN can't write to WolfRobot (needs Contents: Read and write on PetcoWoW/WolfRobot)"; exit 1; }
+      - name: CF_API_TOKEN is accepted by CurseForge
+        env:
+          T: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Api-Token: $T" https://wow.curseforge.com/api/game/versions)
+          echo "CurseForge answered $code"
+          [ "$code" = "200" ] || { echo "::error::CurseForge refused CF_API_TOKEN (HTTP $code)"; exit 1; }
+      - name: Blizzard key works
+        env:
+          ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' -u "$ID:$SECRET" -d grant_type=client_credentials https://oauth.battle.net/token)
+          echo "Blizzard answered $code"
+          [ "$code" = "200" ] || exit 1
