@@ -1,5 +1,18 @@
 # Wolf
 
+## Update 179 - Tooltips while you fight, and a Market web that doesn't pile up
+
+- **Tooltips in a fight** (Jay's debug: every hover "in a fight"): Wolf works nothing out for a tooltip in a fight, to keep fights
+smooth - so while grinding there was nothing at all. Now in a fight the cheap part shows: Vendor and the Wolf line,
+its price, where it came from and how old (looked up, no history read). The word and the rest come after the fight.
+
+- **The Market's web** (Jay's screenshot: boxes on top of each other). In columns now, not an oval: made from | the
+  item (like it above and below) | goes into and crates; in a narrow box, the item with made from and like it on the
+  left and goes into on the right. Boxes as wide as their column, lines edge to edge, "+N more" for what doesn't fit.
+  A test draws 72 webs from 300 to 900 wide and measures every box.
+- **"Script ran too long" after login** (hot (done), History.lua:71): the mobs behind rising prices were all worked
+  out in one step; a job of their own now, a mob at a time.
+
 ## Update 178 - Finding why tooltips went quiet (GitHub only)
 
 Jay: "No wolf tooltips show up" on Update 177, on any item, with the setting on. It doesn't happen in Wolf's test world,
@@ -10,19 +23,6 @@ so this update is for finding out:
   why it added none - read as soulbound, the buyer view, no price or recipe, in a fight, off in Settings, or another
   tooltip than the game's own.
 - "To craft" and the other lines go under the Wolf line, not between it and Vendor.
-
-**Found** (Jay's debug: every hover "in a fight"): Wolf works nothing out for a tooltip in a fight, to keep fights
-smooth - so while grinding there was nothing at all. Now in a fight the cheap part shows: Vendor and the Wolf line,
-its price, where it came from and how old (looked up, no history read). The word and the rest come after the fight.
-
-**Also**
-
-- **The Market's web** (Jay's screenshot: boxes on top of each other). In columns now, not an oval: made from | the
-  item (like it above and below) | goes into and crates; in a narrow box, the item with made from and like it on the
-  left and goes into on the right. Boxes as wide as their column, lines edge to edge, "+N more" for what doesn't fit.
-  A test draws 72 webs from 300 to 900 wide and measures every box.
-- **"Script ran too long" after login** (hot (done), History.lua:71): the mobs behind rising prices were all worked
-  out in one step; a job of their own now, a mob at a time.
 
 ## Update 177 - A tooltip that says it once (Jay's pick D1)
 
