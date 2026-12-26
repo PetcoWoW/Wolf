@@ -1,20 +1,5 @@
 # Wolf
 
-## Update 182 - Wolf's record, graded by the gold it makes; crafts get a record too
-
-Jay: "is the ledger even worth it" - no: the robot's hourly grader already grades the calls Wolf makes, so the paper
-ledger is off and the grader got what it was missing.
-
-- **Dip buys graded by the gold they make.** A dip buy used to count as right when the price was up 5% three days on -
-  but the auction house's 5% cut eats exactly that. Now it's right only when selling then, after the cut, beats what it
-  cost by 2% or more (and wrong when it's 2% or more under). On the last 28 days: right 63% -> 60%, wrong 23% -> 34%.
-  The "Calls like this" line on every dip call, and the strong and quiet words, follow the honest number. (The robot's
-  side: it reaches every Wolf with the next prices.)
-- **Crafts that pay have a record.** The robot replays Wolf's craft rule (10%+ of what it sells for after the cut, 20s
-  or more a craft, an item selling 5+ a day) on the last 28 days and grades each craft 3 days on: did what it made sell
-  for more than its materials cost? Hover the Craft line in Market: "Crafts that pay like this one: sold for more than
-  they cost 30 of 40 times these 4 weeks (7 at a loss)". On the US houses: right 76%, wrong 20%.
-
 ## Update 181 - A better Wolf network: friends, changes only, live prices by whisper
 
 Jay: "how can we make the network as good as possible?"

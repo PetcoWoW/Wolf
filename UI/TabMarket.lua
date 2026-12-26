@@ -1083,13 +1083,7 @@ local function CraftLine(id)
     end
     -- the words, then shorter ones for a narrow box: without "each" (or "buy it"), then in whole gold
     local fits = { Words("short", true), Words("short", false), Words("gold", false) }
-    -- (Update 182, Jay: "do crafts in the same update") the hover: how crafts that pay have done on this house - the
-    -- robot replays the craft rule on the last 28 days and grades each 3 days on, by the gold it made after the cut
-    -- (tools/feed/calls.mjs); nil under 10 graded or an older feed
-    local rec = up and FT.Engine and FT.Engine.Record and FT.Engine.Record("craft") or nil
-    local record = rec and string.format(L["Crafts that pay like this one: sold for more than they cost %d of %d times these 4 weeks (%d at a loss)"],
-        rec.right, rec.n, rec.wrong) or nil
-    return { left = fits[1][1], right = fits[1][2], fits = fits, kind = up and "up" or "down", record = record }
+    return { left = fits[1][1], right = fits[1][2], fits = fits, kind = up and "up" or "down" }
 end
 T.CraftLine = CraftLine
 
@@ -1335,18 +1329,6 @@ local function BuildSections(parent)
         f.craft.left = UI.Text(f.craft, 12, "text")
         f.craft.left:SetPoint("LEFT", 10, 0)
         f.craft.left:SetPoint("RIGHT", f.craft.right, "LEFT", -8, 0)
-        -- (Update 182) its hover: what one costs and brings, and how crafts like it have done (the robot's record)
-        f.craft:EnableMouse(true)
-        f.craft:SetScript("OnEnter", function(self)
-            local cl = self.line
-            if not cl then return end
-            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-            GameTooltip:AddLine(L["Craft"], 1, 0.82, 0)
-            GameTooltip:AddDoubleLine(cl.left or "", cl.right or "")
-            if cl.record then GameTooltip:AddLine(cl.record, 0.82, 0.84, 0.88, true) end
-            GameTooltip:Show()
-        end)
-        f.craft:SetScript("OnLeave", function() GameTooltip:Hide() end)
         f.craft:Hide()
         f.more = {}
         for k = 1, 7 do -- (Update 75: the price and a craft's whole breakdown want more lines)
@@ -1408,7 +1390,6 @@ local function BuildSections(parent)
                 -- Crafted from, gives way to the recipe
                 local cl = key == "price" and state.craftLine or nil
                 f.craft:SetShown(cl ~= nil)
-                f.craft.line = cl
                 if key == "make" and state.craftLine and more and #more > 0 then sum = table.remove(more, 1) end
                 local craftGap = cl and (UI.RowH(22) + 6) or 0
                 f.bar:ClearAllPoints()

@@ -14513,36 +14513,6 @@ step("network status line", function()
   print("status line: " .. line)
 end)
 
--- (Update 182, Jay: "do crafts in the same update") the Craft line's hover carries how crafts that pay did on this
--- house (the robot's record, graded by the gold made after the cut); none for a loss, too few graded or an older feed
-step("craft record on the craft line", function()
-  local CL, F = FT.Tabs.market.CraftLine, FT.Feed
-  local h = F.House()
-  assert(h, "a house in the feed")
-  local keepRec = h.rec
-  local id = 13510
-  local r = FT.Craft.Best(id) or (FT.Craft.ByOutput(id) or {})[1] or FT.UI.RecipeOf(id)
-  if r.recipe then r = r.recipe end
-  local e = FT.Craft.Eval(r)
-  local keep = { cost = e.cost, profit = e.profit }
-  local ok, err = pcall(function()
-    e.cost, e.profit = math.floor(e.revenue * 0.5), e.revenue - math.floor(e.revenue * 0.5)
-    h.rec = "dip=y,o,4,4;craft=" .. ("%s,%s,%s,%s;"):format("14", "u", "1", "7") -- craft: 40 graded, 30 paid, 1 even, 7 lost (base 36)
-    local line = CL(id)
-    assert(line.kind == "up" and line.record, "a craft that pays carries its record")
-    assert(line.record:find("30 of 40", 1, true) and line.record:find("7 at a loss", 1, true), "the record: " .. line.record)
-    e.cost, e.profit = e.revenue + 2500, -2500
-    assert(CL(id).record == nil, "a craft at a loss: no record")
-    e.cost, e.profit = math.floor(e.revenue * 0.5), e.revenue - math.floor(e.revenue * 0.5)
-    h.rec = "dip=y,o,4,4;craft=5,5,0,0;"
-    assert(CL(id).record == nil, "under 10 graded: no record")
-    h.rec = "dip=y,o,4,4;"
-    assert(CL(id).record == nil, "an older feed (no craft record): none")
-    print("craft record: " .. line.record)
-  end)
-  h.rec, e.cost, e.profit = keepRec, keep.cost, keep.profit
-  assert(ok, err)
-end)
 step("logout", function() mock.fire("PLAYER_LOGOUT") end)
 '''
 lua.execute('return function(...) ' + script + ' end')(FT)
