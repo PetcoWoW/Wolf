@@ -1432,3 +1432,68 @@ function C.LearnText(x)
     if #bits == 0 then return FT.C("dim", L["not in Wolf's sources yet"]) end
     return table.concat(bits, "  ·  ")
 end
+
+---------------------------------------------------------------------------
+-- (Update 182, Jay: "its profit is assuming you're buying the material when you have the material itself. It should
+-- give you the profit of selling something raw vs. crafting with the raw mats it detects you have") with the
+-- materials you carry: sell them raw, or craft them and sell what you made?
+--   raw      what the materials you'd use bring sold as they are: the auction house's price after the cut (or a
+--            vendor's, when it pays more); a vendor's goods (thread, vials) at what the vendor charges - selling those
+--            raw isn't a real choice, buying them again is
+--   crafted  what the crafts bring: the recipe's revenue (after the cut and the deposits it likely loses), as the
+--            Craft line has it
+--   gain     crafted - raw - what you'd have to buy
+-- n: how many you can make with what this character has (bags and bank: what Create All would make). None whole but
+-- some of the materials: one craft, the rest bought (buys = { { itemID, qty } }). Nothing held: nil.
+-- have: itemID -> count (default: this character's bags and bank)
+---------------------------------------------------------------------------
+local function RawEach(itemID)
+    if FT.VendorOnly and FT.VendorOnly(itemID) then
+        local b = FT.VendorBuy and FT.VendorBuy(itemID)
+        if b then return b end
+    end
+    local p = FT.Price and FT.Price(itemID)
+    local v = FT.VendorSell and FT.VendorSell(itemID) or 0
+    if not p then return v > 0 and v or nil end
+    return math.max(p * Cut(), v)
+end
+C.RawEach = RawEach
+
+function C.WithYours(r, have)
+    if not (r and r.reagents and r.reagents[1]) then return nil end
+    have = have or function(id) return FT.ItemCount(id, true) or 0 end
+    local n, any = math.huge, false
+    for _, part in ipairs(r.reagents) do
+        local h = have(part.itemID) or 0
+        if h > 0 then any = true end
+        n = math.min(n, math.floor(h / math.max(part.qty or 1, 1)))
+    end
+    if not any then return nil end
+    local e = C.Eval(r)
+    if not (e and e.revenue) then return nil end
+    local crafts = n >= 1 and n or 1
+    local out = { n = n >= 1 and n or 0, crafts = crafts, raw = 0, bought = 0, buys = {}, complete = true }
+    for _, part in ipairs(r.reagents) do
+        local need = (part.qty or 1) * crafts
+        local mine = math.min(need, have(part.itemID) or 0)
+        if mine > 0 then
+            local each = RawEach(part.itemID)
+            if each then out.raw = out.raw + each * mine else out.complete = false end
+        end
+        if need > mine then
+            local unit = C.UnitCost(part.itemID, need - mine)
+            out.buys[#out.buys + 1] = { part.itemID, need - mine }
+            if unit then out.bought = out.bought + unit * (need - mine) else out.complete = false end
+        end
+    end
+    out.crafted = e.revenue * crafts
+    out.gain = out.crafted - out.raw - out.bought
+    return out
+end
+
+-- the verdict in words: "craft +14g 20s" (green) or "sell raw +3g" (red)
+function C.YoursVerdict(y)
+    if not (y and y.gain) then return nil end
+    if y.gain >= 0 then return FT.C("up", L["craft"] .. " +" .. FT.Money(math.floor(y.gain), "short")) end
+    return FT.C("down", L["sell raw"] .. " +" .. FT.Money(math.floor(-y.gain), "short"))
+end

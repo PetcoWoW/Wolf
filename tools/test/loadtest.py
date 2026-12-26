@@ -14543,6 +14543,79 @@ step("craft record on the craft line", function()
   h.rec, e.cost, e.profit = keepRec, keep.cost, keep.profit
   assert(ok, err)
 end)
+-- (Update 182, Jay: "its profit is assuming you're buying the material when you have the material itself. It should
+-- give you the profit of selling something raw vs. crafting with the raw mats it detects you have") the profession
+-- window's line and the tooltip, with the materials you carry
+step("craft with yours: sell raw or craft", function()
+  local C, EM = FT.Craft, FT.EnchantMats
+  local function Plain(x) return (tostring(x or ""):gsub("|T.-|t", "@"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local id = 13510
+  local r = C.Best(id) or (C.ByOutput(id) or {})[1] or FT.UI.RecipeOf(id)
+  if r.recipe then r = r.recipe end
+  local e = C.Eval(r)
+  assert(e.revenue and e.complete, "the flask prices whole")
+  local held = {}
+  local saveGIC, saveCI = GetItemCount, C_Item and C_Item.GetItemCount
+  local function Count(item) return held[item] or 0 end
+  GetItemCount = Count
+  if C_Item then C_Item.GetItemCount = Count end
+  local ok, err = pcall(function()
+    -- nothing held: no comparison
+    assert(C.WithYours(r) == nil, "nothing held: nothing to compare")
+    -- enough for 3 (and a bit over)
+    for _, part in ipairs(r.reagents) do held[part.itemID] = (part.qty or 1) * 3 + 1 end
+    local y = C.WithYours(r)
+    assert(y and y.n == 3 and y.crafts == 3 and #y.buys == 0, "enough for 3: " .. tostring(y and y.n))
+    local raw = 0
+    for _, part in ipairs(r.reagents) do raw = raw + C.RawEach(part.itemID) * (part.qty or 1) * 3 end
+    assert(math.abs(y.raw - raw) < 1, "the materials sold raw, after the cut: " .. y.raw .. " vs " .. raw)
+    assert(math.abs(y.crafted - e.revenue * 3) < 1, "three crafts, after the cut")
+    assert(math.abs(y.gain - (y.crafted - y.raw)) < 1, "the gain: crafted less raw")
+    local v = Plain(C.YoursVerdict(y))
+    assert(v:find(y.gain >= 0 and "^craft %+" or "^sell raw %+"), "the verdict: " .. v)
+    -- raw is worth more than buying: selling raw beats crafting at a loss
+    assert(C.YoursVerdict({ gain = -2500 }):find("sell raw", 1, true), "a loss: sell raw")
+    -- only the first material: one craft with yours, the rest bought
+    for _, part in ipairs(r.reagents) do held[part.itemID] = 0 end
+    held[r.reagents[1].itemID] = 1
+    local one = C.WithYours(r)
+    if #r.reagents > 1 or (r.reagents[1].qty or 1) > 1 then
+      assert(one and one.n == 0 and one.crafts == 1 and #one.buys >= 1, "short: one craft, the rest bought")
+    end
+    -- the profession window: two lines by the Create button
+    for _, part in ipairs(r.reagents) do held[part.itemID] = (part.qty or 1) * 12 end
+    TradeSkillFrame = CreateFrame("Frame", "TradeSkillFrame", UIParent)
+    TradeSkillCreateButton = CreateFrame("Button", "TradeSkillCreateButton", TradeSkillFrame)
+    TradeSkillFrame:Show()
+    GetTradeSkillSelectionIndex = function() return 1 end
+    GetTradeSkillNumReagents = function() return #r.reagents end
+    GetTradeSkillReagentInfo = function(i, k) return "x", nil, r.reagents[k].qty or 1, 0 end
+    GetTradeSkillReagentItemLink = function(i, k) return "|Hitem:" .. r.reagents[k].itemID .. "::|h[x]|h" end
+    GetTradeSkillItemLink = function() return "|Hitem:" .. id .. "::|h[Flask]|h" end
+    GetTradeSkillNumMade = function() return r.outputQty or 1, r.outputQty or 1 end
+    local st = EM.Attach("trade")
+    EM.Refresh("trade")
+    local a, b = Plain(st.text:GetText()), Plain(st.text2:GetText())
+    assert(a:find("Materials", 1, true) and a:find("you have enough for 12", 1, true), "line one: " .. a)
+    assert(b:find("Sell raw", 1, true) and b:find("crafted", 1, true) and (b:find("craft +", 1, true) or b:find("sell raw +", 1, true)), "line two: " .. b)
+    -- nothing held: the materials' line alone
+    for _, part in ipairs(r.reagents) do held[part.itemID] = 0 end
+    EM.Refresh("trade")
+    assert(Plain(st.text2:GetText()) == "" and not Plain(st.text:GetText()):find("enough", 1, true), "nothing held: one line")
+    -- the tooltip: under To craft, with yours
+    for _, part in ipairs(r.reagents) do held[part.itemID] = (part.qty or 1) * 2 end
+    local found
+    for _, l in ipairs(FT.TooltipLines(id, false) or {}) do
+      if Plain(l[1]):find("With yours", 1, true) then found = Plain(l[2]) end
+    end
+    assert(found and found:find("vs selling them raw", 1, true), "the tooltip's With yours line: " .. tostring(found))
+    print("craft with yours: " .. a .. " | " .. b .. " | tooltip: " .. found)
+  end)
+  GetItemCount = saveGIC
+  if C_Item then C_Item.GetItemCount = saveCI end
+  if TradeSkillFrame then TradeSkillFrame:Hide() end
+  assert(ok, err)
+end)
 step("logout", function() mock.fire("PLAYER_LOGOUT") end)
 '''
 lua.execute('return function(...) ' + script + ' end')(FT)

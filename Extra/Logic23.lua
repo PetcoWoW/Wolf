@@ -69,14 +69,70 @@ local function AtTheHouse()
     return FT.ahOpen or (AuctionHouseFrame and AuctionHouseFrame:IsShown()) or false
 end
 
+-- (Update 182) what the picked recipe makes: { item, how many a craft } from the window's API; nil for an enchant
+local MADE = {
+    craft = { link = "GetCraftItemLink" },
+    trade = { link = "GetTradeSkillItemLink", num = "GetTradeSkillNumMade" },
+}
+function EM.Made(kind)
+    local a, sa = MADE[kind], API[kind]
+    local sel, link = sa and _G[sa.sel], a and _G[a.link]
+    if not (sel and link) then return nil end
+    local i = sel()
+    if not i or i <= 0 then return nil end
+    local id = FT.ItemIDFromLink(link(i))
+    if not id then return nil end
+    local lo, hi = 1, 1
+    if a.num and _G[a.num] then lo, hi = _G[a.num](i) end
+    local n = math.floor((((lo or 1) + (hi or lo or 1)) / 2) + 0.5)
+    return id, math.max(n, 1)
+end
+
+-- (Update 182, Jay: "it should give you the profit of selling something raw vs. crafting with the raw mats it detects
+-- you have") the picked recipe as Wolf's craft maths takes it: the window's own materials and what it makes
+function EM.Recipe(kind, mats)
+    local id, n = EM.Made(kind)
+    if not (id and mats) then return nil end
+    local reagents, key = {}, { "window", id, n }
+    for _, m in ipairs(mats) do
+        reagents[#reagents + 1] = { itemID = m[1], qty = m[2] }
+        key[#key + 1] = m[1] .. "x" .. m[2]
+    end
+    return { key = table.concat(key, ":"), output = id, outputQty = n, reagents = reagents, name = FT.Name(id) }
+end
+
+-- the two lines: "Materials 4g 20s · you have enough for 12", and with what you carry "Sell raw 47g · crafted 61g ·
+-- craft +14g" (green) or "... · sell raw +3g" (red); nothing held: the first line alone
+function EM.Lines(kind, mats)
+    local total, complete, search = EM.Cost(mats)
+    local first = FT.C("dim", L["Materials"] .. ": ") .. CostText(total, complete)
+    local r = EM.Recipe(kind, mats)
+    local y = r and FT.Craft and FT.Craft.WithYours and FT.Craft.WithYours(r) or nil
+    local second
+    if y and y.complete then
+        if y.n >= 1 then first = first .. FT.C("dim", "  ·  " .. string.format(L["you have enough for %s"], FT.Num(y.n))) end
+        second = (y.n >= 1 and "" or FT.C("dim", L["1 with yours"] .. ": "))
+            .. FT.C("dim", L["Sell raw"] .. " ") .. FT.Money(math.floor(y.raw), "short")
+            .. FT.C("dim", "  ·  " .. L["crafted"] .. " ") .. FT.Money(math.floor(y.crafted), "short")
+            .. FT.C("dim", "  ·  ") .. FT.Craft.YoursVerdict(y)
+        if #y.buys > 0 then
+            local b = y.buys[1]
+            second = second .. FT.C("dim", "  ·  " .. string.format(L["buys %s %s"], FT.Num(b[2]), FT.Name(b[1]) or "?")
+                .. (#y.buys > 1 and (" +" .. (#y.buys - 1)) or ""))
+        end
+    end
+    return first, second, search, y
+end
+
 local function Refresh(kind)
     local s = strips[kind]
     if not (s and s.parent:IsShown()) then return end
     local mats = EM.Selected(kind)
-    if not mats then s.text:SetText(""); s.go:Hide(); s.mats = nil return end
-    local total, complete, search = EM.Cost(mats)
+    if not mats then s.text:SetText(""); s.text2:SetText(""); s.go:Hide(); s.mats = nil return end
+    local first, second, search = EM.Lines(kind, mats)
     s.mats = search
-    s.text:SetText(FT.C("dim", L["Materials"] .. ": ") .. CostText(total, complete))
+    s.text:SetText(first)
+    s.text2:SetText(second or "")
     s.go:SetShown(AtTheHouse() and #search > 0)
 end
 EM.Refresh = Refresh
@@ -96,6 +152,9 @@ function EM.Attach(kind)
     s.go:Hide()
     s.text = FT.UI.Text(parent, 11, "text", "RIGHT")
     s.text:SetPoint("BOTTOMRIGHT", s.go, "TOPRIGHT", 0, 4)
+    -- (Update 182) with the materials you carry: sell them raw, or craft (over the materials' line)
+    s.text2 = FT.UI.Text(parent, 11, "text", "RIGHT")
+    s.text2:SetPoint("BOTTOMRIGHT", s.text, "TOPRIGHT", 0, 3)
     strips[kind] = s
     local setSel = kind == "craft" and "CraftFrame_SetSelection" or "TradeSkillFrame_SetSelection"
     if _G[setSel] then hooksecurefunc(setSel, function() Refresh(kind) end) end
@@ -112,6 +171,9 @@ FT.On("ADDON_LOADED", function(name) if name == "Blizzard_CraftUI" or name == "B
 FT.On("FT_READY", TryAttach)
 FT.On("FT_AH_CHANGED", function() Refresh("craft"); Refresh("trade") end)
 FT.On("FT_PRICES_CHANGED", function() Refresh("craft"); Refresh("trade") end)
+-- (Update 182) what you carry changed (a craft used the materials, the bank opened): "enough for" and the sums again
+-- (only while a window is open: Refresh returns at once otherwise)
+FT.On("BAG_UPDATE_DELAYED", function() Refresh("craft"); Refresh("trade") end)
 
 ---------------------------------------------------------------------------
 -- An enchant's tooltip: its materials' cost

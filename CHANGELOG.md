@@ -14,6 +14,12 @@ ledger is off and the grader got what it was missing.
   or more a craft, an item selling 5+ a day) on the last 28 days and grades each craft 3 days on: did what it made sell
   for more than its materials cost? Hover the Craft line in Market: "Crafts that pay like this one: sold for more than
   they cost 30 of 40 times these 4 weeks (7 at a loss)". On the US houses: right 76%, wrong 20%.
+- **Sell the mats raw, or craft them?** Jay: "its profit is assuming you're buying the material when you have the
+  material itself." In the profession window, by the Create button, once you carry any of the picked recipe's
+  materials: how many you can make with what this character has (bags and bank: what Create All makes), what those
+  materials bring sold raw (after the cut; a vendor's thread or vials at the vendor's price), what the crafts bring,
+  and the verdict - green "craft +14g" or red "sell raw +3g". Short of a material: one craft with yours, and what it
+  buys. The item tooltip says the same under "To craft": "With yours: craft +1g 18s vs selling them raw".
 
 ## Update 181 - A better Wolf network: friends, changes only, live prices by whisper
 

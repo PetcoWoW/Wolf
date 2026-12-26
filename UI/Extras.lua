@@ -641,6 +641,13 @@ local function TipLines(itemID, detail)
             local p = e.profit
             out[#out + 1] = { L["To craft"], FT.Money(math.floor(e.cost), "short")
                 .. (p and (FT.C("dim", "  ·  ") .. FT.C(p >= 0 and "up" or "down", (p >= 0 and "+" or "-") .. FT.Money(math.floor(math.abs(p)), "short"))) or "") }
+            -- (Update 182, Jay: "its profit is assuming you're buying the material when you have the material itself")
+            -- with the materials you carry: craft them, or sell them raw - what one craft gains over selling them
+            local y = FT.Craft.WithYours and FT.Craft.WithYours(recipe)
+            if y and y.complete and y.crafts and y.crafts > 0 then
+                local one = { gain = y.gain / y.crafts }
+                out[#out + 1] = { FT.C("dim", L["With yours"]), FT.Craft.YoursVerdict(one) .. FT.C("dim", " " .. L["vs selling them raw"]) }
+            end
         elseif e.profit then
             second = string.format(L["Craft it: profit %s"], FT.C(e.profit >= 0 and "up" or "down", FT.Money(e.profit, "short")))
                 .. FT.C("dim", " " .. L["after the cut"])
