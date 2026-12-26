@@ -2257,8 +2257,8 @@ step("session survives a layer hop", function()
   FT.Print = function(t) printed[#printed + 1] = t end
   SlashCmdList.WOLFOFBOOTYBAY("session why")
   FT.Print = realPrint
-  assert(#printed >= 3 and printed[2]:find("you", 1, true), "/wolf session why: the ends, newest first")
-  print("layer hop: " .. #FT.db.sessionEnds .. " ends kept; " .. printed[3])
+  assert(printed[1]:find("^Right now") and #printed >= 4 and printed[3]:find("you", 1, true), "/wolf session why: right now, then the ends, newest first")
+  print("layer hop: " .. #FT.db.sessionEnds .. " ends kept; " .. printed[4])
   GetRealZoneText, IsInGroup, IsInInstance = realZone, realGroup, realInst
   S.hopUntil = 0
   assert(n0 >= 0)
