@@ -7,8 +7,10 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace WolfPrices
 {
@@ -16,7 +18,10 @@ namespace WolfPrices
     {
         readonly NotifyIcon icon;
         readonly ToolStripMenuItem wolfLine, pricesLine, startup;
-        readonly System.Windows.Forms.Timer every, selfCheck, waitGame, seen;
+        readonly System.Windows.Forms.Timer every, selfCheck, waitGame, seen, retry;
+        // (1.6) checks that failed in a row: the next try comes sooner than the 15-minute clock (1, 2, 5, then 10 minutes)
+        int fails;
+        static readonly int[] RetryMinutes = { 1, 2, 5, 10 };
         readonly Control ui; // for coming back to the window thread
         readonly Settings settings = Settings.Load();
         Found found;
@@ -98,10 +103,36 @@ namespace WolfPrices
                 Show();
             };
 
+            // (1.6, Jay: "It was just red and it said I was offline" one morning, until Update now) a failed check tries
+            // again within a minute instead of waiting for the 15-minute clock; and the PC waking up or coming back online
+            // checks at once (once the network is up), so a morning's first check isn't the one that ran before the Wi-Fi
+            retry = new System.Windows.Forms.Timer();
+            retry.Tick += (s, e) => { retry.Stop(); Check(); };
+            SystemEvents.PowerModeChanged += OnPower;
+            NetworkChange.NetworkAvailabilityChanged += OnNetwork;
+
             // its own updates: a minute after starting, then every 6 hours
             selfCheck = new System.Windows.Forms.Timer { Interval = 60 * 1000 };
             selfCheck.Tick += (s, e) => { selfCheck.Interval = 6 * 3600 * 1000; SelfUpdate(); };
             selfCheck.Start();
+        }
+
+        void OnPower(object sender, PowerModeChangedEventArgs e)
+        {
+            if (e.Mode == PowerModes.Resume) Back(() => Soon(20));
+        }
+
+        void OnNetwork(object sender, NetworkAvailabilityEventArgs e)
+        {
+            if (e.IsAvailable) Back(() => Soon(5));
+        }
+
+        // a check in a few seconds (on the window thread)
+        void Soon(int seconds)
+        {
+            retry.Stop();
+            retry.Interval = Math.Max(1, seconds) * 1000;
+            retry.Start();
         }
 
         // prices and Wolf, together: by the clock, and on Update now
@@ -123,6 +154,12 @@ namespace WolfPrices
                     last = r;
                     lastAt = Fmt.Now();
                     Interlocked.Exchange(ref busy, 0);
+                    if (r != null && !r.Ok)
+                    {
+                        Soon(RetryMinutes[Math.Min(fails, RetryMinutes.Length - 1)] * 60);
+                        fails++;
+                    }
+                    else { fails = 0; retry.Stop(); }
                     Watch();
                     Show();
                 });
@@ -237,6 +274,9 @@ namespace WolfPrices
         {
             every.Stop();
             selfCheck.Stop();
+            retry.Stop();
+            SystemEvents.PowerModeChanged -= OnPower;
+            NetworkChange.NetworkAvailabilityChanged -= OnNetwork;
             waitGame.Stop();
             seen.Stop();
             if (watcher != null) watcher.Dispose();

@@ -11,16 +11,24 @@ namespace WolfPrices
 
     static class Status
     {
+        // (1.6) prices this old (Blizzard's time) while the check worked: no newer ones are out - Wolf's price robot is
+        // late, nothing on this PC is wrong (Jay, Dec 26: prices 5 hours behind and a red "offline")
+        const long LateAfter = 150 * 60;
+        public static bool Late(CheckResult r)
+        {
+            return r != null && r.Ok && r.Ready > 0 && Fmt.Now() - r.Ready > LateAfter;
+        }
+
         // the line (short: the tray's hover takes 63 letters)
         public static Level Of(Found f, CheckResult r, out string line)
         {
             if (f == null) { line = "can't find Wolf: click to fix"; return Level.Problem; }
             if (r == null) { line = "checking..."; return Level.Busy; }
-            if (!r.Ok) { line = "offline? tries again soon"; return Level.Problem; }
+            if (!r.Ok) { line = "couldn't check: tries again in a minute"; return Level.Problem; }
             if (r.Updated != null) { line = "new Wolf is in: /reload in game"; return Level.Reload; }
             if (r.InGame > 0 && r.InGame < r.Ready) { line = "new prices are in: /reload in game"; return Level.Reload; }
             if (r.Pending != null) { line = "all good (new Wolf when the game closes)"; return Level.Good; }
-            line = "all good: prices of " + Fmt.Time(r.Ready);
+            line = Late(r) ? "prices of " + Fmt.Time(r.Ready) + ": none newer out yet" : "all good: prices of " + Fmt.Time(r.Ready);
             return Level.Good;
         }
 
@@ -37,9 +45,17 @@ namespace WolfPrices
             else if (r.Updated != null) { wolf = "Wolf: " + name + " is in - /reload in game"; wl = Level.Reload; }
             else if (AddonUpdate.Last.Error != null) { wolf = "Wolf: " + name + " (couldn't update, tries again)"; wl = Level.Problem; }
             else { wolf = "Wolf: " + name + ", the newest"; wl = Level.Good; }
-            if (!r.Ok) { prices = "Prices: couldn't check (offline?)"; pl = Level.Problem; }
+            if (!r.Ok) { prices = "Prices: couldn't check - tries again in a minute"; pl = Level.Problem; }
             else if (r.InGame > 0 && r.InGame < r.Ready) { prices = "Prices: " + Fmt.Time(r.Ready) + " are in - /reload in game"; pl = Level.Reload; }
+            else if (Late(r)) { prices = "Prices: " + Fmt.Time(r.Ready) + ", in game - none newer out yet"; pl = Level.Good; }
             else { prices = "Prices: " + Fmt.Time(r.Ready) + ", in game"; pl = Level.Good; }
+        }
+
+        // an error's first line, short enough for the window
+        static string Short(string e)
+        {
+            var t = (e ?? "").Split('\n')[0].Trim();
+            return t.Length > 90 ? t.Substring(0, 87) + "..." : t;
         }
 
         public static Color ColorOf(Level l)
@@ -84,8 +100,9 @@ namespace WolfPrices
             var p = new Page { Title = App.Name, Subtitle = "version " + App.Version + " - it checks by itself every 15 minutes" };
             if (busy) p.Body = "Checking for new prices and a new Wolf...";
             else if (f == null) p.Body = "It can't find the Wolf addon. Pick your World of Warcraft folder (the one with _forever_ in it).";
-            else if (!r.Ok) p.Body = "It couldn't reach the prices just now (offline?). It tries again by itself.";
+            else if (!r.Ok) p.Body = "It couldn't check just now" + (string.IsNullOrEmpty(r.Error) ? "" : " (" + Short(r.Error) + ")") + ". It tries again in a minute, and as soon as your PC wakes up or comes back online.";
             else if (lvl == Level.Reload) p.Body = "Something new is in your addon. In game, type /reload to load it.";
+            else if (Late(r)) p.Body = "It's working, but no newer prices are out yet: Wolf's price robot is running late. They come in by themselves when it catches up.";
             else p.Body = "All good: it's working. Nothing to do.";
 
             if (f == null)
