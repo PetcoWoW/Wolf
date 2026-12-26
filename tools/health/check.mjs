@@ -82,6 +82,7 @@ export function evaluate(f, now = Date.now()) {
       continue;
     }
     const l = Date.parse(k.expires) - now;
+    if (l > 3650 * DAY) { add(k.name, "green", `never expires, GitHub says (${k.where})`); continue; }
     add(k.name, l < LIMITS.tokenRed ? "red" : l < LIMITS.tokenAmber ? "amber" : "green",
       `${left(l)} (${k.where})`);
   }
