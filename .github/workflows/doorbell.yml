@@ -1,10 +1,10 @@
-# The price feed's doorbell. Wolf's price robot lives in a private repository (PetcoWoW/WolfRobot, since Dec 8, 2026):
-# its builds count against GitHub's monthly minutes for private repositories, so this public check (free) wakes it
-# only when there's something to build - Blizzard refreshed a house, or Wolf itself changed (tools/doorbell/ring.mjs).
+# The price feed's doorbell: a quick check (tools/doorbell/ring.mjs) - has Blizzard refreshed a house, or Wolf itself
+# changed? - that starts the price robot (robot.yml, this repo, since Dec 26, 2026; its code and history stay in the
+# private PetcoWoW/WolfRobot) only when there's something to build.
 # The outside timer calls this workflow (doorbell.yml) every 15 minutes with inputs.only_new = "true"; GitHub's own
 # schedule below is a second, less reliable clock.
-# Needs: the secrets BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET, and ROBOT_DISPATCH_TOKEN (a fine-grained token:
-# PetcoWoW/WolfRobot only, Actions: Read and write).
+# Needs: the secrets BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET. (Dec 26, 2026) it wakes the robot in this repo
+# (robot.yml), free; the robot reads WolfRobot itself.
 name: Price feed
 
 on:
@@ -28,7 +28,7 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read
+  actions: write
 
 jobs:
   ring:
@@ -54,13 +54,14 @@ jobs:
           node tools/doorbell/ring.mjs
 
       - name: Wake the robot
+        # (Dec 26, 2026) the robot lives in this repo now (robot.yml): started with this repo's own token, no
+        # ROBOT_DISPATCH_TOKEN (WolfRobot keeps its code and history, read by the robot itself)
         if: steps.bell.outputs.ring == 'true'
         env:
-          GH_TOKEN: ${{ secrets.ROBOT_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then echo "::error::The secret ROBOT_DISPATCH_TOKEN is missing (a fine-grained token: PetcoWoW/WolfRobot, Actions read and write)"; exit 1; fi
           ONLY_NEW="${{ github.event_name == 'workflow_dispatch' && inputs.only_new != 'true' && 'false' || 'true' }}"
-          gh api -X POST repos/PetcoWoW/WolfRobot/actions/workflows/feed.yml/dispatches \
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/robot.yml/dispatches" \
             -f ref=main -f "inputs[only_new]=$ONLY_NEW" -f "inputs[curseforge]=${{ inputs.curseforge || 'false' }}"
           echo "::notice::The robot is woken (only_new=$ONLY_NEW)"
 
