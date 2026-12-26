@@ -9244,6 +9244,239 @@ end)
 -- scan: a friend whose newest prices are only the hourly file's offers and sends them, marked "h"; a Wolf within 20
 -- minutes of them gets nothing; a CurseForge Wolf takes them quietly and Today says "Blizzard prices ... from <name>";
 -- an older Wolf's scan (no mark) still reads as a scan; a newer hourly read heard asks at once
+step("network friends hello", function()
+  -- (Update 181) friends online on this server and side get a hidden hello (our names list), once in 6 hours each;
+  -- offline friends, other realms or factions and non-WoW Battle.net friends don't; a Wolf friend's answer makes them
+  -- a Wolf user we know
+  if mock.reloaded then return end
+  local X = FT.Share
+  local keep = { fl = C_FriendList, bn = C_BattleNet, bnum = BNGetNumFriends, realm = GetRealmName, faction = UnitFactionGroup,
+    send = C_ChatInfo.SendAddonMessage }
+  local myRealm = GetRealmName and GetRealmName() or "Forever"
+  C_FriendList = {
+    GetNumFriends = function() return 3 end,
+    GetFriendInfoByIndex = function(i)
+      return ({ { name = "Kev Crafter", connected = true }, { name = "Sleepy Guy", connected = false }, { name = "Sarge Tank-" .. myRealm, connected = true } })[i]
+    end,
+  }
+  BNGetNumFriends = function() return 4 end
+  C_BattleNet = { GetFriendAccountInfo = function(i)
+    local g = ({
+      { isOnline = true, clientProgram = "WoW", characterName = "Jelly Rogue", realmName = myRealm, factionName = UnitFactionGroup("player") },
+      { isOnline = true, clientProgram = "WoW", characterName = "Horde Friend", realmName = myRealm, factionName = UnitFactionGroup("player") == "Alliance" and "Horde" or "Alliance" },
+      { isOnline = true, clientProgram = "App", characterName = "In The App" },
+      { isOnline = true, clientProgram = "WoW", characterName = "Kev Crafter", realmName = myRealm },
+    })[i]
+    return { gameAccountInfo = g }
+  end }
+  local sent = {}
+  C_ChatInfo.SendAddonMessage = function(prefix, text, kind, target)
+    sent[#sent + 1] = { prefix = prefix, text = text, kind = kind, target = target }
+    return true
+  end
+  local side = FT.Side()
+  side.pinged = {}
+  local names = X.FriendNames()
+  local n = X.PingFriends()
+  mock.run(30, 0.5)
+  local to = {}
+  for _, m in ipairs(sent) do if m.kind == "WHISPER" and m.text:sub(1, 2) == "H\t" then to[m.target] = true end end
+  local ok = to["Kev Crafter"] and to["Sarge Tank"] and to["Jelly Rogue"] and not to["Sleepy Guy"] and not to["Horde Friend"] and not to["In The App"]
+  assert(ok and n == 3, "hello to the three online friends here, once each: " .. n .. " / " .. table.concat(names, ", "))
+  sent = {}
+  assert(X.PingFriends() == 0, "again within 6 hours: nobody")
+  mock.run(5, 0.5)
+  assert(#sent == 0, "nothing sent the second time")
+  -- a Wolf friend answers with its names: a Wolf user we know now
+  local peers = side.peers or {}
+  peers["Kev Crafter"] = nil
+  mock.fire("CHAT_MSG_ADDON", "WOLFBBD", "H\t1\t" .. FT.WireKey() .. "\tSomeone Else", "WHISPER", "Kev Crafter-" .. myRealm)
+  assert((side.peers or {})["Kev Crafter"], "a friend who answers is a Wolf user we know")
+  C_FriendList, C_BattleNet, BNGetNumFriends = keep.fl, keep.bn, keep.bnum
+  C_ChatInfo.SendAddonMessage = keep.send
+  side.pinged = {}
+  print("friends hello: " .. n .. " friends, " .. table.concat(names, ", "))
+end)
+
+step("network changes only", function()
+  -- (Update 181) a scan sent to someone whose newest prices are Blizzard's hourly file holds only what changed since: an
+  -- item within 3% of the file's price stays home; the begin still says how big the whole market is, and the one taking
+  -- it counts it as a whole market when all of it came
+  if mock.reloaded then return end
+  local X, H, F = FT.Share, FT.Hist, FT.Feed
+  local h = F.House()
+  local fileT = F.Time()
+  assert(h and fileT, "an hourly file")
+  local keepSend, keepTicker = C_ChatInfo.SendAddonMessage, FT.Ticker
+  local sent = {}
+  C_ChatInfo.SendAddonMessage = function(prefix, text, kind, target) sent[#sent + 1] = text return true end
+  FT.Ticker = function() return { Cancel = function() end } end
+  local now = math.floor(time())
+  local t1 = math.max(fileT + 1800, now - 600)
+  local ids = {}
+  for id in pairs(h.raw) do ids[#ids + 1] = id end
+  table.sort(ids)
+  local picked, moved = 0, 0
+  for i = 1, #ids do
+    local p, q = F.PriceOf(ids[i])
+    if p and q and q > 0 then
+      picked = picked + 1
+      if picked % 12 == 0 then p = math.floor(p * 1.10); moved = moved + 1 end
+      H.Observe(ids[i], p, q, nil, t1, "full")
+      if picked >= 600 then break end
+    end
+  end
+  H.MarkScan("full", t1)
+  X.Stop()
+  X.SendScan("GUILD", 1, true, nil)
+  local all = H.Dec(({ strsplit("\t", sent[1] or "") })[5] or "")
+  X.Stop()
+  sent = {}
+  X.SendScan("GUILD", 1, true, fileT)
+  local f = { strsplit("\t", sent[1] or "") }
+  local count, whole = H.Dec(f[5] or ""), H.Dec(f[8] or "")
+  X.Stop()
+  C_ChatInfo.SendAddonMessage, FT.Ticker = keepSend, keepTicker
+  assert(f[1] == "C" and whole and all and whole >= all, "the begin says the whole market: " .. tostring(whole) .. " / " .. tostring(all))
+  assert(count and all - count >= (picked - moved) * 0.9, "what didn't change since their file stays home: " .. tostring(count) .. " of " .. tostring(all) .. " (" .. picked .. " scanned, " .. moved .. " moved)")
+  -- taking a few items of a big whole market: a whole market when it all came
+  local meta = FT.R().meta
+  local keepWhole, keepPeer, keepFull, keepFeed = meta.lastPeerWhole, meta.lastPeer, meta.lastFull, meta.lastFeed
+  meta.lastPeerWhole, meta.lastPeer, meta.lastFull, meta.lastFeed = 0, now - 7200, now - 7200, now - 7200
+  local E = H.Enc
+  local tw = now + 1200 + (GetServerTime and GetServerTime() - time() or 0)
+  local from = "Changes Sender"
+  mock.fire("CHAT_MSG_ADDON", "WOLFBBD", table.concat({ "B", "1", FT.WireKey(), E(tw), E(2), "1", "s", E(7999) }, "\t"), "GUILD", from)
+  local pa, pb = F.PriceOf(ids[12]) or 10000, F.PriceOf(ids[24]) or 10000
+  mock.fire("CHAT_MSG_ADDON", "WOLFBBD", table.concat({ "D", E(1), E(ids[12]) .. "," .. E(pa) .. ",5;" .. E(ids[24]) .. "," .. E(pb) .. ",5" }, "\t"), "GUILD", from)
+  mock.fire("CHAT_MSG_ADDON", "WOLFBBD", table.concat({ "E", E(1), E(2) }, "\t"), "GUILD", from)
+  local wholeNow = meta.lastPeerWhole or 0
+  meta.lastPeerWhole, meta.lastPeer, meta.lastFull, meta.lastFeed = keepWhole, keepPeer, keepFull, keepFeed
+  assert(wholeNow > 0, "two changes of a whole market, all came: a whole market")
+  print("changes only: " .. count .. " of " .. all .. " sent (of " .. picked .. " scanned, " .. moved .. " moved 10%)")
+end)
+
+step("network reliability", function()
+  -- (Update 181) a Wolf user whose prices the guard held back a third of the time, over 200 or more: doubtful - not
+  -- followed when they tell of a scan; two weeks later a clean slate. A few held back: still fine
+  if mock.reloaded then return end
+  local X = FT.Share
+  local side = FT.Side()
+  local keep = side.trust
+  side.trust = {}
+  X.Judge("Bait Seller", 150, 80)
+  assert(not X.Doubtful("Bait Seller"), "150 prices: too few to judge")
+  X.Judge("Bait Seller-Realm", 100, 40)
+  assert(X.Doubtful("Bait Seller"), "250 prices, 120 held back: doubtful")
+  X.Judge("Honest Scanner", 3000, 60)
+  assert(not X.Doubtful("Honest Scanner"), "2% held back: fine")
+  side.trust["Bait Seller"].t = time() - 15 * 86400
+  assert(not X.Doubtful("Bait Seller"), "two weeks unheard: a clean slate")
+  side.trust["Bait Seller"].t = time()
+  local meta = FT.R().meta
+  local keepM = { meta.lastFull, meta.lastPeer, meta.lastFeed, meta.lastPeerWhole }
+  meta.lastFull, meta.lastPeer, meta.lastFeed, meta.lastPeerWhole = time() - 7200, 0, time() - 7200, 0
+  local keepSend = C_ChatInfo.SendAddonMessage
+  local asks = 0
+  C_ChatInfo.SendAddonMessage = function(prefix, text) if text:sub(1, 2) == "Q\t" then asks = asks + 1 end return true end
+  local E = FT.Hist.Enc
+  local tw = math.floor(time()) + (GetServerTime and GetServerTime() - time() or 0)
+  X.Stop()
+  mock.fire("CHAT_MSG_ADDON", "WOLFBBD", table.concat({ "A", "1", FT.WireKey(), E(tw), E(7000) }, "\t"), "GUILD", "Bait Seller")
+  mock.run(12, 0.5)
+  local afterBait = asks
+  X.Stop()
+  mock.fire("CHAT_MSG_ADDON", "WOLFBBD", table.concat({ "A", "1", FT.WireKey(), E(tw), E(7000) }, "\t"), "GUILD", "Honest Scanner")
+  mock.run(12, 0.5)
+  local afterHonest = asks
+  X.Stop()
+  C_ChatInfo.SendAddonMessage = keepSend
+  meta.lastFull, meta.lastPeer, meta.lastFeed, meta.lastPeerWhole = keepM[1], keepM[2], keepM[3], keepM[4]
+  side.trust = keep
+  assert(afterBait == 0, "a doubtful Wolf's scan news isn't followed: " .. afterBait .. " asks")
+  assert(afterHonest > 0, "an honest Wolf's is: " .. afterHonest .. " asks")
+  print("reliability: doubtful past a third held back over 200 prices; clean slate after two weeks")
+end)
+
+step("network live prices by whisper", function()
+  -- (Update 181) with no guild, group or server channel, a search's prices still reach the Wolf users heard from in the
+  -- last hour, by hidden whisper (5 at most, never a doubtful one); a whisper carries live prices only
+  if mock.reloaded then return end
+  local N, X = FT.Net, FT.Share
+  local keep = { guild = IsInGuild, group = IsInGroup, raid = IsInRaid, chan = N.ChanID, send = C_ChatInfo.SendAddonMessage }
+  IsInGuild = function() return false end
+  IsInGroup = function() return false end
+  IsInRaid = function() return false end
+  N.ChanID = function() return nil end
+  local side = FT.Side()
+  side.peers = side.peers or {}
+  local keepPeers, keepTrust = {}, side.trust
+  for k, v in pairs(side.peers) do keepPeers[k] = v end
+  wipe(side.peers)
+  side.trust = {}
+  local now = time()
+  for i = 1, 7 do side.peers["Wolf Friend" .. i] = { n = "Wolf Friend" .. i, t = now - i * 60, house = FT.houseKey } end
+  side.peers["Old Friend"] = { n = "Old Friend", t = now - 3 * 3600, house = FT.houseKey }
+  X.Judge("Wolf Friend1", 300, 200)
+  local sent = {}
+  C_ChatInfo.SendAddonMessage = function(prefix, text, kind, target)
+    if prefix == "WOLFNET1" then sent[#sent + 1] = { text = text, kind = kind, target = target } end
+    return true
+  end
+  local reach = N.Reach()
+  N.Seen(2589, 1234, now, "search")
+  N.SendSeen()
+  for _ = 1, 20 do N.Pump() end
+  local to = {}
+  for _, m in ipairs(sent) do if m.kind == "WHISPER" and m.text:sub(1, 2) == "L\t" then to[m.target] = true end end
+  local n = 0
+  for _ in pairs(to) do n = n + 1 end
+  assert(n == 5 and not to["Wolf Friend1"] and not to["Old Friend"] and to["Wolf Friend2"], "five recent, trusted Wolf users: " .. n .. " / " .. table.concat(reach, ", "))
+  -- heard by whisper: live prices taken, anything else not
+  local E, wire = FT.Hist.Enc, math.floor(now) + (GetServerTime and GetServerTime() - time() or 0)
+  local before = FT.Hist.Latest(990777)
+  mock.fire("CHAT_MSG_ADDON", "WOLFNET1", table.concat({ "L", "1", FT.WireKey(), E(wire), E(990777) .. "," .. E(4321) }, "\t"), "WHISPER", "Wolf Friend3")
+  local after = FT.Hist.Latest(990777)
+  mock.fire("CHAT_MSG_ADDON", "WOLFNET1", table.concat({ "L", "1", FT.WireKey(), E(wire), E(990778) .. "," .. E(4321) }, "\t"), "WHISPER", "Not Known")
+  assert(FT.Hist.Latest(990778), "anyone's whisper of live prices is heard (the guard judges the price)")
+  IsInGuild, IsInGroup, IsInRaid, N.ChanID, C_ChatInfo.SendAddonMessage = keep.guild, keep.group, keep.raid, keep.chan, keep.send
+  wipe(side.peers)
+  for k, v in pairs(keepPeers) do side.peers[k] = v end
+  side.trust = keepTrust
+  assert(after and after.source == "peer" and after ~= before, "live prices by whisper are taken")
+  print("live by whisper: " .. n .. " Wolf users told")
+end)
+
+step("network status line", function()
+  local function L_(x) return FT.L[x] end
+  -- (Update 181) Settings, under Share prices: how many Wolf users are known and whose prices came last; one line,
+  -- clear of everything else
+  if mock.reloaded then return end
+  local X = FT.Share
+  local meta = FT.R().meta
+  local keepFrom, keepPeer = meta.lastPeerFrom, meta.lastPeer
+  meta.lastPeerFrom, meta.lastPeer = "Bjorn Wolf", time() - 360
+  local line = X.StatusLine()
+  assert(line:find("Wolf user", 1, true) and line:find("Bjorn Wolf", 1, true) and line:find("6m ago", 1, true), "the line: " .. line)
+  FT.S.showAdvanced = true
+  FT.Show("settings")
+  FT.Tabs.settings.Layout()
+  mock.layout.Settle(WolfOfBootyBayFrame)
+  -- (the Exchange section is further down the page: its line and box straight from the setting)
+  local def = FT.Tabs.settings.SETTINGS.sharePrices
+  local shown, box = def.statusLine, def.statusCheck
+  local R = mock.layout.Rect
+  local a, b = shown and R(shown), box and R(box)
+  local okGap = a and b and a[3] <= b[4] + 1 -- (rects: left, right, top, bottom; up is more)
+  local near = { box }
+  FT.S.showAdvanced = false
+  FT.Tabs.settings.Layout()
+  meta.lastPeerFrom, meta.lastPeer = keepFrom, keepPeer
+  assert(shown and shown:GetText() == line, "the line is on the page: " .. tostring(shown and shown:GetText()) .. " rows " .. #near)
+  assert(okGap, "under the box, not on it")
+  print("status line: " .. line)
+end)
+
 step("hourly prices on the channel", function()
   if mock.reloaded then return end
   local X, H = FT.Share, FT.Hist

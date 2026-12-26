@@ -978,6 +978,18 @@ end
 ---------------------------------------------------------------------------
 local taking = false
 
+-- (Update 181) one item's price and how many were listed in this hourly file, and the file's time: nil when it doesn't
+-- have the item. No tables made (the network's "changed since yours" reads it for every item it might send)
+function F.PriceOf(itemID, house)
+    local h = F.House(house)
+    local at = h and h.raw and h.raw[itemID]
+    if not at then return nil end
+    local p, q = (Piece(h.text.data, at) or ""):match("^([^,]*),([^,]*),")
+    p = Dec(p)
+    if not (p and p > 0) then return nil end
+    return p, Dec(q), h.t
+end
+
 function F.Take()
     if taking or not F.On() then return end
     if FT.Scanner and FT.Scanner.mode then return end -- a scan of our own is running: it wins anyway

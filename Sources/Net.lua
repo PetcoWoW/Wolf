@@ -212,6 +212,27 @@ local function Push(...)
     while #queue > QUEUE_MAX do table.remove(queue, 1) end
 end
 
+-- (Update 181, Jay: "how can we make the network as good as possible?") live prices - your search, the prices that
+-- changed in your scan - reach the Wolf users heard from in the last hour by hidden whisper too, when there's no server
+-- channel (Forever often refuses addon messages there): 5 at most, each a copy of the guild's message
+local LIVE_WHISPER_MAX, LIVE_WHISPER_WITHIN = 5, 3600
+local function Reach()
+    if N.ChanID() or not (FT.Share and FT.Share.Recent) then return {} end
+    return FT.Share.Recent(LIVE_WHISPER_MAX, LIVE_WHISPER_WITHIN)
+end
+N.Reach = Reach
+local function PushLive(...)
+    Push(...)
+    if not On() then return end
+    local parts = { ... }
+    local tag = VerTag()
+    if tag then parts[#parts + 1] = tag end
+    local text = table.concat(parts, "\t")
+    if #text > 250 then return end
+    for _, name in ipairs(Reach()) do queue[#queue + 1] = { "WHISPER", text, name } end
+    while #queue > QUEUE_MAX do table.remove(queue, 1) end
+end
+
 -- (Update 132, Midas's lesson) every send is checked: one the game refused or throttled goes back to the front of the
 -- queue and the pump waits, 2 seconds, then 4, 8 and at most 16, until one goes through again - so a busy channel
 -- never shows the game's "messages limited" error and nothing is lost to it
@@ -231,6 +252,7 @@ local function Pump()
         if IsInGuild and IsInGuild() then m[1], m[3] = "GUILD", nil else return end
     end
     FT.NoteCall("msg")
+    if m[1] == "WHISPER" and FT.Share and FT.Share.NoteWhisper then FT.Share.NoteWhisper(m[3]) end
     if Sent(pcall(C_ChatInfo.SendAddonMessage, PREFIX, m[2], m[1], m[3])) then
         pause.wait = 0
         return
@@ -350,7 +372,7 @@ function N.Changed()
 end
 
 function N.SendLive(t)
-    if not On() or #Channels() == 0 then return 0 end
+    if not On() or (#Channels() == 0 and #Reach() == 0) then return 0 end
     local list = N.Changed()
     if #list == 0 then return 0 end
     local sent = SentDB()
@@ -359,7 +381,7 @@ function N.SendLive(t)
     local function Flush()
         if #parts == 0 then return end
         local h = table.concat(head, "\t")
-        Push(h, table.concat(parts, ";"))
+        PushLive(h, table.concat(parts, ";"))
         parts, len = {}, 0
     end
     local base = #table.concat(head, "\t") + 1
@@ -414,7 +436,7 @@ function N.Seen(id, p, t, source)
 end
 -- RULE R7: prices seen at the auction house go out every 5 minutes
 function N.SendSeen()
-    if seenN == 0 or not On() or #Channels() == 0 then return 0 end
+    if seenN == 0 or not On() or (#Channels() == 0 and #Reach() == 0) then return 0 end
     local sent = SentDB()
     local list = {}
     for id, x in pairs(seen) do
@@ -437,7 +459,7 @@ function N.SendSeen()
             if r.t > tNew then tNew = r.t end
             n = n + 1
         end
-        Push("L", PROTO, FT.WireKey(), Enc(Wire(tNew)), table.concat(parts, ";"))
+        PushLive("L", PROTO, FT.WireKey(), Enc(Wire(tNew)), table.concat(parts, ";"))
         if n >= LIVE_BATCH * 3 then break end -- (the rest waits for the next round)
     end
     return n
@@ -983,8 +1005,9 @@ N.OnKind = OnKind
 ---------------------------------------------------------------------------
 FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     if prefix ~= PREFIX or type(text) ~= "string" or not sender or IsMe(sender) or not On() then return end
-    if channel ~= "GUILD" and channel ~= "PARTY" and channel ~= "RAID" and channel ~= "CHANNEL" then return end
     local kind, proto, a, b, c, d, e = strsplit("\t", text)
+    -- (Update 181) a hidden whisper carries live prices only
+    if channel ~= "GUILD" and channel ~= "PARTY" and channel ~= "RAID" and channel ~= "CHANNEL" and not (channel == "WHISPER" and kind == "L") then return end
     if proto ~= PROTO then return end
     if FT.Share and FT.Share.Met then FT.Share.Met(sender) end
     N.Heard(sender)

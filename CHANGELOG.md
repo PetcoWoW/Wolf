@@ -1,5 +1,22 @@
 # Wolf
 
+## Update 181 - A better Wolf network: friends, changes only, live prices by whisper
+
+Jay: "how can we make the network as good as possible?"
+
+- **Friends first.** At login, and when a friend comes online, your character and Battle.net friends playing on your
+  server and side get a hidden hello. A friend with Wolf answers and becomes a Wolf user you know; anyone else sees
+  nothing. Once per friend every 6 hours.
+- **Only what changed.** A Wolf asked for prices sends only what changed since the asker's newest (usually the same
+  Blizzard hourly file) - an hour's changes instead of ~7,400 items, the most traded first. The asker still counts
+  it as the whole market. Older Wolfs taking one read what comes, as before.
+- **Live prices reach more Wolfs.** Your searches and your scan's changes went to your guild, group and the server's
+  hidden channel; where there's no channel (Forever often blocks it), they now also go by hidden whisper to up to 5
+  Wolf users heard from in the last hour.
+- **Who's reliable.** A Wolf user whose prices the bait guard held back a third of the time (over 200 or more) is
+  picked only when nobody else offers, and their scan news isn't followed. Two weeks later: a clean slate.
+- **How it's going, in Settings.** Under "Share prices": how many Wolf users you know and whose prices came last.
+
 ## Update 180 - The tracker can't get stuck after town
 
 - **Sessions stopped tracking after a town visit** (Jay: "Session tracker no longer tracks anything", after

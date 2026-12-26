@@ -378,6 +378,128 @@ function X.OnNames(sender, house, text)
     end
 end
 
+---------------------------------------------------------------------------
+-- (Update 181, Jay: "how can we make the network as good as possible?") friends first. People install Wolf by word of
+-- mouth, so a friend is the likeliest Wolf user: at login, and when a friend comes online, a hidden hello goes to
+-- the character friends and Battle.net friends playing on this server and side - our names list ("H"), which every
+-- Wolf since Update 109 answers with its own. One who isn't a Wolf sees nothing. Each friend at most every 6 hours,
+-- 20 at a time, a second apart.
+---------------------------------------------------------------------------
+local FRIENDS_MAX, FRIENDS_EVERY = 20, 6 * 3600
+function X.FriendNames()
+    local out, have = {}, {}
+    local function Add(name)
+        local key = Short(name)
+        if key == "" or have[key] or IsMe(key) then return end
+        have[key] = true
+        out[#out + 1] = key
+    end
+    local FL = C_FriendList
+    if FL and FL.GetNumFriends and FL.GetFriendInfoByIndex then
+        for i = 1, FL.GetNumFriends() or 0 do
+            local info = FL.GetFriendInfoByIndex(i)
+            if type(info) == "table" and info.connected and type(info.name) == "string" then Add(info.name) end
+        end
+    end
+    local BN = C_BattleNet
+    if BN and BN.GetFriendAccountInfo and BNGetNumFriends then
+        local myRealm = GetRealmName and GetRealmName()
+        local mySide = UnitFactionGroup and UnitFactionGroup("player")
+        for i = 1, (BNGetNumFriends()) or 0 do
+            local a = BN.GetFriendAccountInfo(i)
+            local g = type(a) == "table" and a.gameAccountInfo
+            if type(g) == "table" and g.isOnline and g.clientProgram == "WoW" and type(g.characterName) == "string"
+                and (not g.realmName or g.realmName == "" or g.realmName == myRealm)
+                and (not g.factionName or g.factionName == mySide) then
+                Add(g.characterName)
+            end
+        end
+    end
+    return out
+end
+function X.PingFriends()
+    if not X.On() or Fighting() or not FT.db then return 0 end
+    local side = FT.Side()
+    side.pinged = side.pinged or {}
+    local now, sent, peers = time(), 0, Peers()
+    local text = table.concat(X.Names(), ",")
+    for _, key in ipairs(X.FriendNames()) do
+        if sent >= FRIENDS_MAX then break end
+        local known = peers[key]
+        local heardLately = known and now - (known.t or 0) < FRIENDS_EVERY
+        if now - (side.pinged[key] or 0) >= FRIENDS_EVERY and not heardLately then
+            side.pinged[key] = now
+            sent = sent + 1
+            C_Timer.After(sent * WHISPER_GAP, function()
+                if X.On() and not Fighting() then SayOn(1, "W:" .. key, "H", PROTO, FT.WireKey(), text) end
+            end)
+        end
+    end
+    if sent > 0 then Log("hello to", sent, "friends") end
+    return sent
+end
+
+-- (Update 181) the Wolf users heard from lately (likely online), most recent first: for live prices by hidden whisper
+-- (Net.lua), where there's no server channel to reach them. Doubtful ones aren't told
+function X.Recent(n, within)
+    local list, since = {}, time() - (within or 3600)
+    for _, p in pairs(Peers()) do
+        if type(p) == "table" and p.n and (p.t or 0) >= since and (not p.house or p.house == FT.houseKey) and not X.Doubtful(p.n) then
+            list[#list + 1] = p
+        end
+    end
+    table.sort(list, function(a, b) return (a.t or 0) > (b.t or 0) end)
+    local out = {}
+    for i = 1, math.min(n or 5, #list) do out[i] = list[i].n end
+    return out
+end
+-- (Update 181) Settings' line under Share prices: "14 Wolf users known · prices from Bjorn 6m ago" - the Wolf users
+-- heard from in the last four weeks (on this auction house), and the newest prices another Wolf brought
+function X.StatusLine()
+    if not FT.db then return nil end
+    if not X.On() then return L["Off: nothing goes out or comes in"] end
+    local n, since = 0, time() - 28 * 86400
+    for _, p in pairs(Peers()) do
+        if type(p) == "table" and (p.t or 0) >= since and (not p.house or p.house == FT.houseKey) then n = n + 1 end
+    end
+    local meta = FT.R().meta
+    local from, t = meta.lastPeerFrom, meta.lastPeer
+    local live = FT.Net and FT.Net.lastLive
+    if live and live.t and live.from and (not t or live.t > t) then from, t = live.from, live.t end
+    local known = n == 1 and L["1 Wolf user known"] or string.format(L["%d Wolf users known"], n)
+    if from and t and t > 0 then return known .. "  ·  " .. string.format(L["prices from %s %s"], from, FT.Ago(t)) end
+    return known .. "  ·  " .. L["no prices from other Wolfs yet"]
+end
+
+-- a hidden whisper of another part of Wolf: the game's "no such player" for it is kept out of chat too
+function X.NoteWhisper(name) if type(name) == "string" then whisperedAt[name] = GetTime() end end
+
+---------------------------------------------------------------------------
+-- (Update 181) who's reliable: of each Wolf user's prices, how many the price guard took and how many it held back as
+-- far off (Net.lua's guard, Update 176). Held back a third of the time or more, over 200 prices or more: doubtful -
+-- picked only when nobody else offers, and their scan's news isn't followed. Two weeks unheard: a clean slate.
+---------------------------------------------------------------------------
+local TRUST_MIN, TRUST_HELD, TRUST_DAYS = 200, 1 / 3, 14
+local function Trust()
+    local side = FT.Side()
+    side.trust = side.trust or {}
+    return side.trust
+end
+function X.Judge(name, got, held)
+    local key = Short(name)
+    if key == "" or not got or got <= 0 or not FT.db then return end
+    local tr = Trust()[key]
+    if not tr or time() - (tr.t or 0) > TRUST_DAYS * 86400 then tr = { got = 0, held = 0 } end
+    tr.got, tr.held, tr.t = tr.got + got, tr.held + (held or 0), time()
+    Trust()[key] = tr
+end
+function X.Doubtful(name)
+    if not FT.db then return false end
+    local tr = Trust()[Short(name)]
+    if not tr or time() - (tr.t or 0) > TRUST_DAYS * 86400 then return false end
+    return (tr.got or 0) >= TRUST_MIN and (tr.held or 0) >= tr.got * TRUST_HELD
+end
+
 local function ReadRoster()
     if C_GuildInfo and C_GuildInfo.GuildRoster then
         pcall(C_GuildInfo.GuildRoster)
@@ -434,6 +556,10 @@ local round = 0       -- every way asked gets its own number: an old timer can't
 local lastAuto = 0
 local sentTo = {}     -- channel -> when our scan last went there
 local test            -- /wolf share test: { token, self, sent, heard, chars, notFound }
+local asked = {}      -- (Update 181) short name -> { t = the time of their newest prices, at = when they asked }
+
+-- (for the tests) an ask under way
+function X.Asking() return ask ~= nil end
 
 local function Receiving()
     local _, st = next(ins)
@@ -491,10 +617,16 @@ end
 
 local function PickBest(r)
     if not ask or ask.round ~= r or ask.picked then return end
-    local best
+    -- (Update 181) a sender whose prices the guard keeps holding back is asked only when nobody else offers
+    local best, doubt
     for _, o in pairs(ask.offers) do
-        if not best or Better(o, best) then best = o end
+        if X.Doubtful(o.name) then
+            if not doubt or Better(o, doubt) then doubt = o end
+        elseif not best or Better(o, best) then
+            best = o
+        end
     end
+    best = best or doubt
     Log("offers on", ask.way, "-", Size(ask.offers), best and ("picked " .. best.name) or "none")
     if not best then return TryNextWay() end
     ask.picked = best.name
@@ -607,6 +739,7 @@ local function OnAsk(channel, sender, house, haveWire, flags)
         Soon(function() Say(channel, "N", PROTO, FT.WireKey(), sender, why, mine > 0 and Enc(ToWire(mine)) or "0") end)
     end
     if not X.On() then return No("off") end
+    asked[Short(sender)] = { t = FromWire(Dec(haveWire) or 0), at = time() }
     local sentLately = sentTo[channel] and time() - sentTo[channel] < STREAM_GAP
     if out or offer or Fighting() or sentLately then return No("busy") end
     if not Fresh(mine) then return No("old") end
@@ -690,38 +823,64 @@ local function SendTick()
 end
 
 -- our last scan to a channel, on as many lanes as the asker takes, compact when it reads that
-local function SendScan(channel, lanes, dense)
+-- (Update 181, Jay: "how can we make the network as good as possible?") only what changed since theirs: their newest
+-- prices are of theirT (their ask said), so an item we last saw before that, or whose price then and now are within
+-- 3% of each other, is one they already have - left out. A whole market of ~7,400 items took minutes at the game's
+-- message limit; an hour's changes are a fraction of it. The begin says how many items the whole market has (its
+-- field 8), so the one taking it knows it's a whole market however few came (older Wolfs read what came, as ever).
+-- The most traded and worth most first: a transfer cut short still has what people look at.
+local SAME_WITHIN = 0.03
+local function SendScan(channel, lanes, dense, theirT)
     lanes = math.max(1, math.min(LANES, lanes or 1))
     local mine = FT.Hist.MarketTime()
     if not Fresh(mine) then return end
-    local list = {}
+    local list, whole, top = {}, 0, nil
+    local PriceAt, Rate = FT.Hist.PriceAt, FT.Feed and FT.Feed.Rate
+    -- what they have, item by item: Blizzard's hourly file when theirs is that file (the usual case: a Wolf with the
+    -- companion or the Den), else what we saw at their time
+    local fileT = FT.Feed and FT.Feed.Time and FT.Feed.Time()
+    local PriceOf = theirT and fileT and math.abs(fileT - theirT) <= 300 and FT.Feed.PriceOf or nil
     EachOfOurs(mine, function(id, p, q, t)
-        if p and p > 0 and p < MAX_PRICE then
-            list[#list + 1] = { id, math.floor(p + 0.5), math.floor(q or 0), math.max(0, math.floor((mine - t) / 60)) }
+        if not (p and p > 0 and p < MAX_PRICE) then return end
+        whole = whole + 1
+        local x = { id, math.floor(p + 0.5), math.floor(q or 0), math.max(0, math.floor((mine - t) / 60)) }
+        local r = Rate and Rate(id)
+        x[5] = x[2] * math.max(1, x[3] + 4 * (r and r.perDay or 0))
+        if not top or x[5] > top[5] then top = x end
+        if theirT and theirT > 0 then
+            if t <= theirT then return end
+            local was = PriceOf and PriceOf(id) or (PriceAt and PriceAt(id, theirT))
+            if was and was > 0 and math.abs(p - was) <= was * SAME_WITHIN then return end
         end
+        list[#list + 1] = x
     end)
-    if #list == 0 then return end
-    -- the listings worth most first: a transfer cut short still has what matters most
-    local function Worth(x) return x[2] * math.max(1, x[3]) end
-    table.sort(list, function(a, b) return Worth(a) > Worth(b) end)
+    if whole == 0 then return end
+    -- nothing changed: the most traded item alone, so the exchange still says "this is the whole market, as of now"
+    if #list == 0 and top then list[1] = top end
+    table.sort(list, function(a, b) return a[5] > b[5] end)
     for i = #list, MAX_ITEMS + 1, -1 do list[i] = nil end
     sentTo[channel] = time()
-    local ok, code = Say(channel, dense and "C" or "B", PROTO, FT.WireKey(), Enc(ToWire(mine)), Enc(#list), tostring(lanes), Origin())
-    Log("sending", #list, "prices on", channel, "-", lanes, "lanes", dense and "compact" or "",
-        ok and "" or ("- not sent: " .. tostring(code)))
+    local ok, code = Say(channel, dense and "C" or "B", PROTO, FT.WireKey(), Enc(ToWire(mine)), Enc(#list), tostring(lanes), Origin(),
+        Enc(math.min(whole, MAX_ITEMS)))
+    Log("sending", #list, "of", whole, "prices on", channel, "-", lanes, "lanes", dense and "compact" or "",
+        theirT and theirT > 0 and ("- changed since theirs (" .. FT.Ago(theirT) .. ")") or "", ok and "" or ("- not sent: " .. tostring(code)))
     if not ok then return end
     out = { channel = channel, t = mine, list = list, i = 1, seq = 0, fails = 0, lanes = lanes, dense = dense }
     out.ticker = FT.Ticker(SEND_EVERY, SendTick)
 end
+X.SendScan = SendScan
 
 -- picked: the lanes the asker takes (none said: 1.1.1, one), compact when it reads that (1.1.4 on)
-local function OnPick(channel, picked, lanesText, formatText)
+local function OnPick(channel, picked, lanesText, formatText, asker)
     if not IsMe(picked) or out or not X.On() then return end
     if sentTo[channel] and time() - sentTo[channel] < STREAM_GAP then
         Log("picked on", channel, "- sent there less than 5 minutes ago")
         return
     end
-    SendScan(channel, tonumber(lanesText) or 1, formatText == FORMAT)
+    -- (Update 181) what they have, from their ask (a few minutes old at most)
+    local a = asker and asked[Short(asker)]
+    local theirT = a and time() - a.at <= 600 and a.t or nil
+    SendScan(channel, tonumber(lanesText) or 1, formatText == FORMAT, theirT)
 end
 
 ---------------------------------------------------------------------------
@@ -751,7 +910,7 @@ local function OnNo(channel, sender, house, asker, why, tWire)
     ask.replies[Short(sender)] = { why = why, t = w > 0 and FromWire(w) or 0 }
 end
 
-local function OnBegin(channel, sender, house, tWire, countText, dense, origin)
+local function OnBegin(channel, sender, house, tWire, countText, dense, origin, wholeText)
     if not Ours(house) or ins[sender] then return end
     if Scanning() then
         Log(Short(sender), "begins - not taken: our own scan runs")
@@ -775,7 +934,7 @@ local function OnBegin(channel, sender, house, tWire, countText, dense, origin)
     local from = Short(sender)
     Log("receiving", count, "prices from", from, "-", FT.Ago(t))
     ins[sender] = { t = t, count = count, got = 0, taken = 0, value = 0, lastAt = GetTime(), shownAt = GetTime(),
-        from = from, dense = dense, hourly = origin == "h", manual = manual }
+        from = from, dense = dense, hourly = origin == "h", manual = manual, whole = Dec(wholeText or "") }
     if manual then FT.Tell(L["Receiving prices from %s (their scan: %s)..."]:format(from, FT.Ago(t))) end
 end
 
@@ -856,6 +1015,7 @@ local function Finish(sender, ended)
     local st = ins[sender]
     if not st then return end
     ins[sender] = nil
+    X.Judge(st.from, st.got, st.held or 0)
     if st.taken == 0 then return end
     if ended or st.got >= st.count * 0.9 then
         FT.Hist.MarkScan("peer", st.t)
@@ -866,7 +1026,11 @@ local function Finish(sender, ended)
         -- the rest. The newer prices of the items it brought are kept either way (newest wins, item by item)
         local h = FT.Feed and FT.Feed.House and FT.Feed.House()
         -- (Update 176) by what was taken: a transfer mostly held back (far off Blizzard's) isn't a whole market
-        if st.taken >= math.max(500, (h and h.count or 0) * 0.5) then
+        -- (Update 181) a whole market sent as its changes: whole by the sender's count, when all of it came and most of
+        -- what came was believable
+        local need = math.max(500, (h and h.count or 0) * 0.5)
+        local wholeByCount = ended and st.whole and st.whole >= need and st.taken >= st.got * 0.7
+        if st.taken >= need or wholeByCount then
             FT.R().meta.lastPeerWhole = math.max(FT.R().meta.lastPeerWhole or 0, st.t)
         end
         if not FT.Hist.HasScan(st.t) then
@@ -978,6 +1142,7 @@ function X.OnAnnounce(channel, sender, house, tWire, countText)
     local t = math.min(FromWire(w), time())
     Log(Short(sender), "tells of a scan of", FT.Ago(t), "on", channel, "-", Dec(countText) or 0, "items")
     if not Fresh(t) or t < FT.Hist.MarketTime() + NEWER_BY then return end
+    if X.Doubtful(sender) then Log(Short(sender), "- doubtful lately: not followed") return end
     C_Timer.After(0.5 + math.random() * ANNOUNCE_JITTER, function()
         if ask or out or Receiving() or Fighting() or Scanning() then return end
         if t < FT.Hist.MarketTime() + NEWER_BY then return end -- (someone else's came first)
@@ -997,9 +1162,9 @@ local ASKED = {
     A = function(channel, sender, f) X.OnAnnounce(channel, sender, f[3], f[4], f[5]) end,
     O = function(channel, sender, f) OnOffer(channel, sender, f[3], f[4], f[5]) end,
     N = function(channel, sender, f) OnNo(channel, sender, f[3], f[4], f[5], f[6]) end,
-    P = function(channel, _, f) OnPick(channel, f[3], f[5], f[6]) end,
-    B = function(channel, sender, f) OnBegin(channel, sender, f[3], f[4], f[5], false, f[7]) end,
-    C = function(channel, sender, f) OnBegin(channel, sender, f[3], f[4], f[5], true, f[7]) end,
+    P = function(channel, sender, f) OnPick(channel, f[3], f[5], f[6], sender) end,
+    B = function(channel, sender, f) OnBegin(channel, sender, f[3], f[4], f[5], false, f[7], f[8]) end,
+    C = function(channel, sender, f) OnBegin(channel, sender, f[3], f[4], f[5], true, f[7], f[8]) end,
 }
 -- the transfer's own: no proto
 local STREAM = {
@@ -1205,6 +1370,10 @@ FT.On("FT_LOGIN", function()
     for _, prefix in ipairs(LANE_PREFIX) do pcall(register, prefix) end
 end)
 
+for _, ev in ipairs({ "FRIENDLIST_UPDATE", "BN_FRIEND_ACCOUNT_ONLINE", "BN_FRIEND_INFO_CHANGED" }) do
+    FT.On(ev, function() FT.Debounce("shareFriends", 30, function() pcall(X.PingFriends) end) end)
+end
+
 -- the guild roster came: our own name as chat writes it, again
 FT.On("GUILD_ROSTER_UPDATE", function() FT.Debounce("shareMe", 2, LearnMyName) end)
 
@@ -1217,6 +1386,10 @@ FT.On("FT_READY", function()
     ReadRoster()
     local addFilter = ChatFrame_AddMessageEventFilter or (ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter)
     if addFilter then pcall(addFilter, "CHAT_MSG_SYSTEM", HideNotFound) end
+    -- (Update 181) old hellos forgotten after a week; friends greeted a minute in, and again as they come online
+    local pinged, week = FT.Side().pinged, time() - 7 * 86400
+    for key, at in pairs(type(pinged) == "table" and pinged or {}) do if at < week then pinged[key] = nil end end
+    C_Timer.After(60, function() pcall(X.PingFriends) end)
     C_Timer.After(40, function() AskByItself() end)
     FT.Ticker(60, function() AskByItself() end)
     FT.Ticker(5, EndSilent)

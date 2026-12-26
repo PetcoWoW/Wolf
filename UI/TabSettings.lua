@@ -214,6 +214,8 @@ local SETTINGS = {
 
     -- (Update 109) the one switch
     sharePrices = { "check", "Share prices",
+        -- (Update 181, Jay: "how can we make the network as good as possible?") how it's going, under the box
+        status = function() return FT.Share and FT.Share.StatusLine and FT.Share.StatusLine() end,
         tip = "Your auction house scans go to other Wolf users on your server, and theirs come to you: your guild, your group, and Wolf users you've met. Only what someone saw at the auction house travels, as hidden messages in the background, never in a fight. Off: nothing goes out or comes in." },
     -- (Update 132) the server's hidden Wolf channel: every Wolf user on the server and side, not only guild and group
     netRealm = { "check", "Share with every Wolf on the server",
@@ -304,7 +306,21 @@ local MAKE = {
         local c = UI.Check(s, text, function(on) Save(key, def, on) end)
         c:SetPoint("TOPLEFT", 14, s.y - 4)
         if tip then c:SetTip(text, tip) end
-        return function() c:SetChecked(FT.S[key]) end
+        -- (Update 181) a line under it that says how it's going (Share prices: the network's status)
+        local line
+        if def.status then
+            s.y = s.y - ROW + 6
+            line = UI.Text(s, 11, "dim")
+            line:SetPoint("TOPLEFT", 40, s.y - 6)
+            line:SetPoint("RIGHT", -14, 0)
+            line:SetJustifyH("LEFT")
+            line:SetWordWrap(false)
+            def.statusLine, def.statusCheck = line, c -- (for the tests)
+        end
+        return function()
+            c:SetChecked(FT.S[key])
+            if line then line:SetText(def.status() or "") end
+        end
     end,
     choice = function(s, key, def, text, tip)
         Label(s, text, tip)
@@ -477,6 +493,7 @@ end
 ---------------------------------------------------------------------------
 -- The sections, in their columns: each a list of settings and rows. basic: shown when not everything is.
 ---------------------------------------------------------------------------
+T.SETTINGS = SETTINGS -- (for the tests)
 local SECTIONS = {
     -- (Update 168, Jay's sweep) each setting once: Look, Window size, Text size, the ticker and the tooltip are Basics' (not
     -- General's too), the memes Alerts' (not Basics' too)

@@ -629,6 +629,16 @@ function H.Previous(id)
     return nil
 end
 
+-- (Update 181) the newest price at or before t, from what's held in memory (the newest look and the one before it):
+-- price, its time - nil when none is that old (the network's "changed since yours", Share.lua, then sends the item)
+function H.PriceAt(id, t)
+    local l = st.latest[id]
+    if l and l.p and not l.gone and l.t <= t then return l.p, l.t end
+    local b = st.before[id]
+    if b and b.p and b.t <= t then return b.p, b.t end
+    return nil
+end
+
 -- the newest price of each item seen since `since`: fn(id, price, listed, t)
 function H.EachSince(since, fn)
     local fromMinute = MinuteOf(since)
