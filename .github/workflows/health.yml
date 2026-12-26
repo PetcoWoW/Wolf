@@ -1,0 +1,70 @@
+# Wolf's health (Dec 26, 2026, Jay: the ledger was broken two weeks and nobody knew; an expired token left the
+# morning's prices 5 hours old). Every few hours: the price robot, the outside timer, the Den's uploads, the robot's
+# quiet warnings, Wolf's other workflows, WolfRobot's branches and the tokens' expiry, in one table (the run's
+# summary; tools/health/check.mjs). Something red fails the run - a failed run is an email to Jay - once when it turns
+# red and once a day while it stays red, not every run. The outside timer late: the fallback clock starts
+# (keepalive.yml). Free: this repo is public.
+# Needs: ROBOT_DATA_TOKEN (the robot's: Contents read on PetcoWoW/WolfRobot).
+name: Health
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: health
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: What the last check kept (which checks were red, when Jay was last told)
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: /tmp/health-state.json
+          key: health-state-${{ github.run_id }}
+          restore-keys: health-state-
+
+      - name: The tests
+        run: node tools/health/check.test.mjs
+
+      - name: Look at everything
+        id: health
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROBOT_DATA_TOKEN: ${{ secrets.ROBOT_DATA_TOKEN }}
+          DEN_UPLOAD: ${{ vars.DEN_UPLOAD || 'on' }}
+          HEALTH_STATE: /tmp/health-state.json
+        run: node tools/health/check.mjs
+
+      - name: Keep what this check saw
+        if: always()
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: /tmp/health-state.json
+          key: health-state-${{ github.run_id }}
+
+      - name: The outside timer is late - start the fallback clock
+        if: always() && steps.health.outputs.timer_late == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          busy=$(gh api "repos/${{ github.repository }}/actions/workflows/keepalive.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+          if [ "$busy" = "0" ]; then
+            gh api -X POST "repos/${{ github.repository }}/actions/workflows/keepalive.yml/dispatches" -f ref=main
+            echo "::notice::The fallback clock is started (keepalive.yml)"
+          else
+            echo "the fallback clock is already running"
+          fi

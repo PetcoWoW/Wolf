@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check out
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Anything new?
         id: bell
@@ -67,17 +67,23 @@ jobs:
 
       - name: Is the outside timer still ringing?
         # (Dec 26, 2026, Jay: the timer stopped at 7:30 pm and nobody knew until the morning's prices were 5 hours old)
-        # GitHub's own clock checks on the outside timer: no ring from it for over an hour fails this run on purpose,
-        # and a failed run is an email to Jay (Settings > Notifications > Actions). Rings by hand count too.
+        # GitHub's own clock checks on the outside timer: no ring from it for over an hour starts the fallback clock
+        # (keepalive.yml: it rings every 15 minutes until the timer is back) and fails this run on purpose - a failed
+        # run is an email to Jay. Rings by hand count; the fallback clock's own (github-actions[bot]'s) don't.
         if: github.event_name == 'schedule'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          last=$(gh api "repos/${{ github.repository }}/actions/workflows/doorbell.yml/runs?event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].created_at // ""')
-          if [ -z "$last" ]; then echo "::error::The outside timer has never rung the doorbell"; exit 1; fi
-          age=$(( ($(date -u +%s) - $(date -u -d "$last" +%s)) / 60 ))
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/doorbell.yml/runs?event=workflow_dispatch&per_page=50" \
+            --jq '[.workflow_runs[] | select((.triggering_actor.login // .actor.login) != "github-actions[bot]")][0].created_at // ""')
+          age=99999
+          [ -n "$last" ] && age=$(( ($(date -u +%s) - $(date -u -d "$last" +%s)) / 60 ))
           if [ "$age" -gt 60 ]; then
-            echo "::error::The outside timer last rang ${age} minutes ago ($last UTC): prices only come with GitHub's own, slower clock until it's fixed. Check the timer's job history (its GitHub token may have expired)."
+            busy=$(gh api "repos/${{ github.repository }}/actions/workflows/keepalive.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if [ "$busy" = "0" ]; then
+              gh api -X POST "repos/${{ github.repository }}/actions/workflows/keepalive.yml/dispatches" -f ref=main && echo "::notice::The fallback clock is started"
+            fi
+            echo "::error::The outside timer last rang ${age} minutes ago (${last:-never} UTC): the fallback clock rings every 15 minutes until it's back. Check the timer's job history (its GitHub token may have expired, or the job was turned off)."
             exit 1
           fi
           echo "the outside timer rang ${age} minutes ago"

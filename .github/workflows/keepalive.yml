@@ -1,0 +1,57 @@
+# The fallback clock (Dec 26, 2026, Jay: the outside timer stopped at 7:30 pm and the morning's prices were 5 hours
+# old). Only while the outside timer (cron-job.org, every 15 minutes) is late: started by the doorbell's own check or
+# the health check, it rings the doorbell every 15 minutes itself, and stops as soon as the outside timer rings again.
+# GitHub's own schedule is the clock behind it, but it has been coming every 4 to 7 hours lately, so it can't carry
+# the prices alone. A run lasts up to 5.5 hours, then starts the next one if the timer is still late. Free: this repo
+# is public. The doorbell only rings the robot when Blizzard has new prices (only_new), as the outside timer does.
+name: Fallback clock
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - name: Ring the doorbell every 15 minutes until the outside timer is back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # the outside timer's last ring: a doorbell run started by a person's token (cron-job.org uses Jay's), not
+          # by this repo's own token (the fallback clock's rings are github-actions[bot]'s)
+          timer_age() {
+            last=$(gh api "repos/$REPO/actions/workflows/doorbell.yml/runs?event=workflow_dispatch&per_page=50" \
+              --jq '[.workflow_runs[] | select((.triggering_actor.login // .actor.login) != "github-actions[bot]")][0].created_at // ""')
+            [ -z "$last" ] && { echo 99999; return; }
+            echo $(( ($(date -u +%s) - $(date -u -d "$last" +%s)) / 60 ))
+          }
+          end=$(( $(date -u +%s) + 330 * 60 ))
+          while [ "$(date -u +%s)" -lt "$end" ]; do
+            age=$(timer_age)
+            if [ "$age" -le 30 ]; then
+              echo "::notice::The outside timer is back (rang ${age} minutes ago): the fallback clock stops"
+              exit 0
+            fi
+            gh api -X POST "repos/$REPO/actions/workflows/doorbell.yml/dispatches" -f ref=main -f "inputs[only_new]=true" \
+              && echo "$(date -u +%H:%M) rang the doorbell (the outside timer last rang ${age} minutes ago)" \
+              || echo "::warning::couldn't ring the doorbell this time"
+            sleep 900
+          done
+          echo "five and a half hours: the next run takes over"
+          echo "again=1" >> "$GITHUB_ENV"
+
+      - name: Still late - hand over to the next run
+        if: env.again == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/keepalive.yml/dispatches" -f ref=main

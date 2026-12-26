@@ -65,14 +65,14 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=5632
     steps:
       - name: Check out Wolf (this repo)
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: main
           # (this repo is public: no token needed to fetch its branches, and a stored one would be sent to WolfRobot too)
           persist-credentials: false
 
       - name: Check out the robot (PetcoWoW/WolfRobot, private)
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: PetcoWoW/WolfRobot
           token: ${{ secrets.ROBOT_DATA_TOKEN }}
@@ -108,12 +108,12 @@ jobs:
           if [ -n "$LIVE" ] && [ "$COMMIT" != "$LIVE" ]; then echo "new=1" >> "$GITHUB_OUTPUT"; echo "::notice::A new Wolf ($COMMIT): built and published with the prices as they are"; fi
 
       - name: Set up Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
 
       - name: Restore the last download and the history
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: tools/feed/cache
           key: feed-cache-${{ github.run_id }}
@@ -256,7 +256,7 @@ jobs:
 
       - name: Save the download and the history
         if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: tools/feed/cache
           key: feed-cache-${{ github.run_id }}
@@ -577,7 +577,7 @@ jobs:
       # saved once more, so the next run - restoring the newest - knows it
       - name: Save the CurseForge mark
         if: steps.cf.outputs.mark == '1' && inputs.dry != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: tools/feed/cache
           key: feed-cache-${{ github.run_id }}-cf

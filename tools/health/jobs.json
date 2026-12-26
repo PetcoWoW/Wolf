@@ -1,0 +1,42 @@
+{
+  "robotRepo": "PetcoWoW/WolfRobot",
+  "workflows": [
+    {
+      "name": "companion build",
+      "file": "companion.yml"
+    },
+    {
+      "name": "news",
+      "file": "news.yml"
+    },
+    {
+      "name": "recipes",
+      "file": "recipes.yml"
+    },
+    {
+      "name": "sources",
+      "file": "sources.yml"
+    }
+  ],
+  "branches": [
+    {
+      "name": "history",
+      "branch": "feed-history",
+      "say": "the robot's price history (WolfRobot feed-history)",
+      "hours": 3
+    },
+    {
+      "name": "archive",
+      "branch": "feed-archive",
+      "say": "the hourly archive (WolfRobot feed-archive)",
+      "hours": 3
+    }
+  ],
+  "tokens": [
+    {
+      "name": "Wolf timer - doorbell",
+      "where": "cron-job.org's job; GitHub can't read its date",
+      "expires": null
+    }
+  ]
+}
