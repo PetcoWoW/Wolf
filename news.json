@@ -384,54 +384,6 @@
    "groups": [],
    "at": 1797039445,
    "read": true
-  },
-  {
-   "id": "wh-384200",
-   "kind": "rule",
-   "text": "Adjustments to WoW: Forever Consumables Now Live - Duration Increases and Reductions to Herb Costs",
-   "src": "wowhead",
-   "url": "https://www.wowhead.com/news=384200/adjustments-to-wow-forever-consumables-now-live-duration-increases-and",
-   "seen": "2026-12-11",
-   "strength": 3,
-   "scope": "all",
-   "groups": [
-    709,
-    1,
-    2,
-    3
-   ],
-   "at": 1797027394,
-   "read": true
-  },
-  {
-   "id": "wh-384199",
-   "kind": "rule",
-   "text": "Josh Greenfield Announces Significant Reduction to Consumable Cost Coming in WoW: Forever",
-   "src": "wowhead",
-   "url": "https://www.wowhead.com/news=384199/josh-greenfield-announces-significantly-reduction-to-consumable-cost-coming-in",
-   "seen": "2026-12-11",
-   "strength": 3,
-   "scope": "all",
-   "groups": [
-    1,
-    2,
-    3
-   ],
-   "at": 1797022852,
-   "read": true
-  },
-  {
-   "id": "wh-384192",
-   "kind": "rule",
-   "text": "Reset Cheese Fixed on Drakkisath in UBRS - WoW: Forever Hotfixes for December 10th",
-   "src": "wowhead",
-   "url": "https://www.wowhead.com/news=384192/reset-cheese-fixed-on-drakkisath-in-ubrs-wow-forever-hotfixes-for-december-10th",
-   "seen": "2026-12-11",
-   "strength": 2,
-   "scope": "all",
-   "groups": [],
-   "at": 1796955390,
-   "read": true
   }
  ]
 }
