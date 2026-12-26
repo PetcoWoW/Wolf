@@ -68,6 +68,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: main
+          # (this repo is public: no token needed to fetch its branches, and a stored one would be sent to WolfRobot too)
+          persist-credentials: false
 
       - name: Check out the robot (PetcoWoW/WolfRobot, private)
         uses: actions/checkout@v6
@@ -86,9 +88,8 @@ jobs:
           for d in feed web intel; do rm -rf "tools/$d" && cp -r "robot/tools/$d" "tools/$d"; done
           rm -rf robot
           git remote add robot "https://github.com/PetcoWoW/WolfRobot.git"
-          # (the first test run: the checkout above leaves this repo's own token as a header for all of github.com,
-          # which beats a token in the address - WolfRobot answered "not found" and the history came back empty) a
-          # header of its own for WolfRobot's address: git takes the longest matching one
+          # (the first test runs: the checkout's stored token for this repo went to WolfRobot too - "not found", and the
+          # history came back empty; the checkout above keeps none now) WolfRobot's token as its own header
           git config --local "http.https://github.com/PetcoWoW/WolfRobot.git/.extraheader" \
             "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           # no history, no build: an empty history or archive pushed back would wipe the real one
