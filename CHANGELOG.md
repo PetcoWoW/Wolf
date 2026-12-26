@@ -1,6 +1,12 @@
 # Wolf
 
-## Update 179 - Tooltips while you fight, and a Market web that doesn't pile up
+## Update 179 - Craft vs. cost at a glance, tooltips while you fight, a Market web that doesn't pile up
+
+- **Craft vs. cost in Market** (Jay's pick A: "Market should show very clearly the price of craft vs. cost"). Under
+  the price's first line, anything with a recipe gets a Craft line: what one costs to make, what it sells for after
+  the 5% cut, and what you keep - green, "+2g 84s each" - or red, "-25s · buy it" when it's cheaper to buy. A material
+  with no price says which, in grey. "Crafted from" no longer repeats it and opens with the recipe. In a narrow window
+  the words get shorter (no "each", then whole gold) before anything is cut.
 
 - **Tooltips in a fight** (Jay's debug: every hover "in a fight"): Wolf works nothing out for a tooltip in a fight, to keep fights
 smooth - so while grinding there was nothing at all. Now in a fight the cheap part shows: Vendor and the Wolf line,

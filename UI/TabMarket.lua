@@ -1047,10 +1047,50 @@ local function Signed(c)
     return c >= 0 and FT.C("up", "+" .. FT.Money(c, "short")) or FT.C("down", FT.Money(c, "short"))
 end
 
+-- the recipe Market shows for an item: the best of yours, else the game's
+local function CraftRecipe(id)
+    local rs = FT.Craft.ByOutput(id)
+    local r = FT.Craft.Best and FT.Craft.Best(id) or (rs and rs[1])
+    if r and r.recipe then r = r.recipe end
+    r = r or (rs and rs[1])
+    local known = r ~= nil
+    if not r and UI.RecipeOf then r = UI.RecipeOf(id); known = r ~= nil and next(r.knownBy or {}) ~= nil end
+    return r, known
+end
+
+-- (Update 179, Jay's pick A: "Market should show very clearly the price of craft vs. cost") the price section's Craft
+-- line: what one costs to make, what it sells for after the cut, and what you keep (green) or lose (red: buy it) -
+-- each, for a recipe that makes several. nil for anything with no recipe.
+local function CraftLine(id)
+    local r = CraftRecipe(id)
+    local e = r and FT.Craft.Eval(r)
+    if not e then return nil end
+    local head = FT.C("accent", L["Craft"]) .. " "
+    if not (e.complete and e.revenue and e.profit) then
+        local what = e.missing and FT.Item(e.missing)
+        return { left = head .. FT.C("dim", what and string.format(L["missing a price for %s"], what)
+            or (e.complete and L["no price to sell it at yet"]) or L["No price for its materials yet"]) }
+    end
+    local n = math.max(r.outputQty or 1, 1)
+    local cost, sell, keep = math.floor(e.cost / n), math.floor(e.revenue / n), math.floor(e.profit / n)
+    local up = keep >= 0
+    local function Words(mode, each)
+        local left = head .. FT.Money(cost, mode) .. FT.C("dim", " " .. L["» sells"] .. " ") .. FT.Money(sell, mode)
+        local kept = (up and "+" or "-") .. FT.Money(math.abs(keep), mode)
+        local right = up and FT.C("up", kept .. (each and (" " .. L["each"]) or ""))
+            or FT.C("down", kept .. (each and ("  ·  " .. L["buy it"]) or ""))
+        return { left, right }
+    end
+    -- the words, then shorter ones for a narrow box: without "each" (or "buy it"), then in whole gold
+    local fits = { Words("short", true), Words("short", false), Words("gold", false) }
+    return { left = fits[1][1], right = fits[1][2], fits = fits, kind = up and "up" or "down" }
+end
+T.CraftLine = CraftLine
+
 -- a section's answer, its extra lines, and a button { label, fn }
 local function SectionTexts(key, id, s)
     if key == "price" then
-        state.priceBar = nil
+        state.priceBar, state.craftLine = nil, nil
         -- (Update 75) How many? typed: what buying that many and selling that many come to
         local n = state.howMany
         if n then
@@ -1076,6 +1116,8 @@ local function SectionTexts(key, id, s)
             if #lines == 0 then return FT.C("dim", L["No price for it yet."]), {} end
             return table.remove(lines, 1), lines
         end
+        local okC, craft = pcall(CraftLine, id)
+        state.craftLine = okC and craft or nil
         local usual = s.avg or s.fair
         local lines = {}
         -- (Update 159) a price that moved: settled at a new normal, or still finding its price - its first line says
@@ -1179,12 +1221,7 @@ local function SectionTexts(key, id, s)
         if made > #out then out[#out + 1] = FT.C("dim", string.format(L["%d more: All"], made - #out)) end
         return head, out, { L["All"], function() FT.ShowBestUse(id) end }
     elseif key == "make" then
-        local rs = FT.Craft.ByOutput(id)
-        local r = FT.Craft.Best and FT.Craft.Best(id) or (rs and rs[1])
-        if r and r.recipe then r = r.recipe end
-        r = r or (rs and rs[1])
-        local known = r ~= nil
-        if not r and UI.RecipeOf then r = UI.RecipeOf(id); known = r ~= nil and next(r.knownBy or {}) ~= nil end
+        local r, known = CraftRecipe(id)
         local e = r and FT.Craft.Eval(r)
         if not e then return FT.C("dim", L["No price for its materials yet"]), {} end
         local sum
@@ -1276,6 +1313,23 @@ local function BuildSections(parent)
         f.bar.now = UI.Tex(f.bar, "OVERLAY", "accent", 1)
         f.bar.now:SetSize(5, 14)
         f.bar:Hide()
+        -- (Update 179, Jay's pick A) the price section's Craft line, on a band of green (worth crafting) or red
+        f.craft = CreateFrame("Frame", nil, f)
+        f.craft:SetHeight(UI.RowH(22))
+        f.craft.bg = UI.Tex(f.craft, "BACKGROUND", "up", 0.10)
+        f.craft.bg:SetAllPoints()
+        f.craft.top = UI.HLine(f.craft, "up", 0.35)
+        f.craft.top:SetPoint("TOPLEFT", 0, 0)
+        f.craft.top:SetPoint("TOPRIGHT", 0, 0)
+        f.craft.bottom = UI.HLine(f.craft, "up", 0.35)
+        f.craft.bottom:SetPoint("BOTTOMLEFT", 0, 0)
+        f.craft.bottom:SetPoint("BOTTOMRIGHT", 0, 0)
+        f.craft.right = UI.Text(f.craft, 14, "text")
+        f.craft.right:SetPoint("RIGHT", -10, 0)
+        f.craft.left = UI.Text(f.craft, 12, "text")
+        f.craft.left:SetPoint("LEFT", 10, 0)
+        f.craft.left:SetPoint("RIGHT", f.craft.right, "LEFT", -8, 0)
+        f.craft:Hide()
         f.more = {}
         for k = 1, 7 do -- (Update 75: the price and a craft's whole breakdown want more lines)
             local t = UI.Text(f, 11, "muted")
@@ -1332,6 +1386,45 @@ local function BuildSections(parent)
                 local pb = key == "price" and state.priceBar or nil
                 f.bar:SetShown(pb ~= nil)
                 local barGap = pb and 22 or 0
+                -- (Update 179) the Craft line, under the answer and over the bar; its old place, the first line of
+                -- Crafted from, gives way to the recipe
+                local cl = key == "price" and state.craftLine or nil
+                f.craft:SetShown(cl ~= nil)
+                if key == "make" and state.craftLine and more and #more > 0 then sum = table.remove(more, 1) end
+                local craftGap = cl and (UI.RowH(22) + 6) or 0
+                f.bar:ClearAllPoints()
+                if cl then f.bar:SetPoint("TOPLEFT", f.craft, "BOTTOMLEFT", 10, -6)
+                else f.bar:SetPoint("TOPLEFT", f.sum, "BOTTOMLEFT", 0, -7) end
+                f.bar:SetPoint("RIGHT", -12, 0)
+                if cl then
+                    f.craft:ClearAllPoints()
+                    f.craft:SetPoint("TOPLEFT", f.sum, "BOTTOMLEFT", -10, -6)
+                    f.craft:SetPoint("RIGHT", f, "RIGHT", -2, 0)
+                    local tint = cl.kind or "muted"
+                    UI.SetTexColor(f.craft.bg, tint, cl.kind and 0.10 or 0.06)
+                    UI.SetTexColor(f.craft.top, tint, 0.35)
+                    UI.SetTexColor(f.craft.bottom, tint, 0.35)
+                    f.craft.right:SetText(cl.right or "")
+                    f.craft.right:SetShown(cl.right ~= nil)
+                    f.craft.left:SetPoint("RIGHT", cl.right and f.craft.right or f.craft, cl.right and "LEFT" or "RIGHT", cl.right and -8 or -10, 0)
+                    -- too wide for the box: both sides a step or two smaller (as the section's lines do), then the
+                    -- shorter words (no "each", then whole gold), then the words cut
+                    local fit, tried
+                    for _, words in ipairs(cl.fits or { { cl.left, cl.right } }) do
+                        tried = words
+                        f.craft.left:SetText(words[1])
+                        if words[2] then f.craft.right:SetText(words[2]) end
+                        for k = 0, 2 do
+                            f.craft.left:SetFont(UI.FONT, UI.Size(12) - k, "")
+                            f.craft.right:SetFont(UI.FONT, UI.Size(14) - k, "")
+                            fit = (f.craft.left:GetStringWidth() or 0) <= (f.craft.left:GetWidth() or 0) + 0.5
+                            if fit then break end
+                        end
+                        if fit then break end
+                    end
+                    if not fit then UI.FitBits(f.craft.left, tried[1]) end
+                end
+                barGap = barGap + craftGap
                 for k, t in ipairs(f.more) do
                     t:ClearAllPoints()
                     t:SetPoint("TOPLEFT", f.sum, "BOTTOMLEFT", 0, -5 - barGap - (k - 1) * UI.RowH(16))

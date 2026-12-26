@@ -2514,6 +2514,61 @@ end)
 -- (Update 178, Jay's screenshot: "the web card in Market is broken, look at the overlaps") the Market's web drawn in
 -- boxes from narrow to wide, for the items tied to the most: no box on another, none outside the box, "+N more" for
 -- what doesn't fit. (Opaque boxes hide the text under them, so the text check couldn't see this: boxes are measured.)
+step("craft line in market", function()
+  -- (Update 179, Jay's pick A) the price section's Craft line: cost, sells after the cut, what you keep - green, or red
+  -- and "buy it"; missing a price in grey; nothing for an item with no recipe. Crafted from opens with the recipe.
+  local CL = FT.Tabs.market.CraftLine
+  local function Plain(x) return (tostring(x or ""):gsub("|T.-|t", "@"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+  local id = 13510
+  local r = FT.Craft.Best(id) or (FT.Craft.ByOutput(id) or {})[1] or FT.UI.RecipeOf(id)
+  assert(r, "the flask has a recipe")
+  if r.recipe then r = r.recipe end
+  local e = FT.Craft.Eval(r)
+  assert(e.complete and e.profit, "the flask's materials have prices")
+  local line = CL(id)
+  assert(line and line.right, "a Craft line: " .. Plain(line and line.left))
+  local L, R = Plain(line.left), Plain(line.right)
+  assert(L:find("^Craft") and L:find("sells", 1, true), "cost and sells: " .. L)
+  local n = math.max(r.outputQty or 1, 1)
+  assert(line.kind == (e.profit >= 0 and "up" or "down"), "green when you keep gold")
+  assert(R:find(e.profit >= 0 and "^%+" or "^%-") and (e.profit < 0 or R:find("each", 1, true)), "what you keep: " .. R)
+  assert(FT.Money(math.floor(e.revenue / n), "short") and line.left:find(FT.Money(math.floor(e.revenue / n), "short"), 1, true), "sells after the cut")
+  -- a loss: red, "buy it"
+  local keep = { cost = e.cost, profit = e.profit }
+  e.cost, e.profit = e.revenue + 2500, -2500
+  local lost = CL(id)
+  assert(lost.kind == "down" and Plain(lost.right):find("buy it", 1, true) and Plain(lost.right):find("^%-"), "a loss: " .. Plain(lost.right))
+  -- a material with no price: grey, names it
+  local whole, miss = e.complete, e.missing
+  e.complete, e.profit, e.missing = false, nil, 13468
+  local gap = CL(id)
+  assert(not gap.right and Plain(gap.left):find("missing a price for", 1, true), "missing a price: " .. Plain(gap.left))
+  e.complete, e.missing, e.cost, e.profit = whole, miss, keep.cost, keep.profit
+  -- no recipe: no line
+  local raw
+  for _, row in ipairs(FT.Market.Rows() or {}) do
+    if not FT.Craft.ByOutput(row.id) and not FT.UI.RecipeOf(row.id) then raw = row.id break end
+  end
+  assert(raw and CL(raw) == nil, "nothing for an item with no recipe: " .. tostring(raw))
+  -- drawn: the band under the answer, over the bar, Crafted from opens with its recipe, nothing overlapping
+  FT.S.showCraft = true
+  FT.OpenItem(id)
+  mock.layout.Settle(WolfOfBootyBayFrame)
+  local found, texts = mock.layout.Overlaps(WolfOfBootyBayFrame)
+  local craftY, costsLine, recipeY, firstY
+  for _, t in ipairs(texts) do
+    local tx = Plain(t.text)
+    if tx:find("^Craft ") then craftY = t.ink[3]; assert(not tx:find("...", 1, true), "the Craft line fits: " .. tx) end
+    if tx:find("^Costs ") then costsLine = tx end
+    if tx:find("^Recipe:") then recipeY = t.ink[3] end
+  end
+  assert(craftY, "the Craft line is drawn")
+  assert(not costsLine, "Crafted from no longer says it again: " .. tostring(costsLine))
+  assert(recipeY, "Crafted from opens with the recipe")
+  assert(#found == 0, "nothing overlaps: " .. (found[1] and (Plain(found[1][1].text) .. " / " .. Plain(found[1][2].text)) or ""))
+  print("craft line: " .. L .. " | " .. R .. " // loss " .. Plain(lost.right) .. " // " .. Plain(gap.left))
+end)
+
 step("web boxes never overlap", function()
   local R = mock.layout.Rect
   local function Over(a, b) local ra, rb = R(a), R(b); local w = math.min(ra[2], rb[2]) - math.max(ra[1], rb[1]); local h = math.min(ra[3], rb[3]) - math.max(ra[4], rb[4]); return w > 1 and h > 1 end
