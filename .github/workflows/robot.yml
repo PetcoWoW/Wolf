@@ -85,7 +85,16 @@ jobs:
           mkdir -p tools
           for d in feed web intel; do rm -rf "tools/$d" && cp -r "robot/tools/$d" "tools/$d"; done
           rm -rf robot
-          git remote add robot "https://x-access-token:${GH_TOKEN}@github.com/PetcoWoW/WolfRobot.git"
+          git remote add robot "https://github.com/PetcoWoW/WolfRobot.git"
+          # (the first test run: the checkout above leaves this repo's own token as a header for all of github.com,
+          # which beats a token in the address - WolfRobot answered "not found" and the history came back empty) a
+          # header of its own for WolfRobot's address: git takes the longest matching one
+          git config --local "http.https://github.com/PetcoWoW/WolfRobot.git/.extraheader" \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          # no history, no build: an empty history or archive pushed back would wipe the real one
+          if ! git ls-remote --exit-code --heads robot feed-history feed-archive >/dev/null; then
+            echo "::error::Can't read WolfRobot's feed-history and feed-archive branches with ROBOT_DATA_TOKEN (Contents: Read and write on PetcoWoW/WolfRobot)"; exit 1
+          fi
 
       - name: A new Wolf to publish (a commit to its main since the last release)
         # (the addon's own files: the same fingerprint the release step writes into the TOC) - a scheduled check then
