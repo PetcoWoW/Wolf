@@ -2511,6 +2511,56 @@ end)
 -- (Update 177, Jay's pick D1, tooltips canvas) the Wolf line as the board draws it: gold "Wolf", the word beside it
 -- ("about normal", "SELL 14 of 20", "not worth listing"), the price, then where it came from and how old - grey,
 -- orange past 2 hours; Auctionator's "Vendor x20" keeps its words, with Wolf's sum for 20
+-- (Update 178, Jay's screenshot: "the web card in Market is broken, look at the overlaps") the Market's web drawn in
+-- boxes from narrow to wide, for the items tied to the most: no box on another, none outside the box, "+N more" for
+-- what doesn't fit. (Opaque boxes hide the text under them, so the text check couldn't see this: boxes are measured.)
+step("web boxes never overlap", function()
+  local R = mock.layout.Rect
+  local function Over(a, b) local ra, rb = R(a), R(b); local w = math.min(ra[2], rb[2]) - math.max(ra[1], rb[1]); local h = math.min(ra[3], rb[3]) - math.max(ra[4], rb[4]); return w > 1 and h > 1 end
+  local ids = {}
+  for _, r in ipairs(FT.Market.Rows()) do local n = #(FT.Compare.Web(r.id) or {}); if n >= 4 then ids[#ids + 1] = { r.id, n } end end
+  table.sort(ids, function(a, b) return a[2] > b[2] end)
+  table.insert(ids, 1, { 20725, #(FT.Compare.Web(20725) or {}) }) -- Nexus Crystal, Jay's
+  assert(#ids >= 6, "items with a web: " .. #ids)
+  local w = FT.UI.Web(UIParent)
+  w:ClearAllPoints(); w:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 100, -100)
+  local checked, worst = 0, 0
+  for _, sz in ipairs({ { 300, 260 }, { 370, 340 }, { 430, 300 }, { 520, 360 }, { 680, 420 }, { 900, 480 } }) do
+    w:SetSize(sz[1], sz[2])
+    for k = 1, math.min(12, #ids) do
+      w:Set(ids[k][1]); mock.layout.Settle(UIParent)
+      local boxes = { w.center }
+      for _, n in ipairs(w.nodes) do if n:IsShown() then boxes[#boxes + 1] = n end end
+      for _, t in ipairs(w.more or {}) do if t:IsShown() then boxes[#boxes + 1] = t end end
+      local wr = R(w)
+      for i = 1, #boxes do
+        local r = R(boxes[i])
+        assert(r[1] >= wr[1] - 1 and r[2] <= wr[2] + 1 and r[3] <= wr[3] + 1 and r[4] >= wr[4] - 1,
+          string.format("%s @%dx%d: a box outside the web", FT.Name(ids[k][1]) or ids[k][1], sz[1], sz[2]))
+        for j = i + 1, #boxes do
+          assert(not Over(boxes[i], boxes[j]), string.format("%s @%dx%d: boxes %d and %d overlap", FT.Name(ids[k][1]) or ids[k][1], sz[1], sz[2], i, j))
+        end
+      end
+      local shown = #boxes - 1
+      local more = 0
+      for _, t in ipairs(w.more or {}) do if t:IsShown() then more = more + (tonumber((t:GetText() or ""):match("(%d+)")) or 0); shown = shown - 1 end end
+      assert(shown + more == ids[k][2], string.format("%s @%dx%d: every tie shown or counted (%d + %d of %d)", FT.Name(ids[k][1]) or ids[k][1], sz[1], sz[2], shown, more, ids[k][2]))
+      checked = checked + 1
+      worst = math.max(worst, ids[k][2])
+    end
+  end
+  local shots = os.getenv("WOLF_PAINT")
+  if shots then
+    for _, sz in ipairs({ { 370, 340, "narrow" }, { 680, 420, "wide" } }) do
+      w:SetSize(sz[1], sz[2]); w:Set(20725); mock.layout.Settle(UIParent)
+      local fh = io.open(shots .. "/web_" .. sz[3] .. ".paint", "w")
+      if fh then fh:write(table.concat(mock.layout.Paint(w), "\n")); fh:close() end
+    end
+  end
+  w:Hide()
+  print("web: " .. checked .. " webs drawn, up to " .. worst .. " ties, none overlapping")
+end)
+
 step("tooltip d1", function()
   local function P(t) return (t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T[^|]*|t", "") end
   local now = time()
@@ -2568,6 +2618,28 @@ step("tooltip d1", function()
   assert(l2 == "Vendor x20" and r2 == P(FT.Money(FT.VendorSell(id) * 20, "short")), "Auctionator's Vendor x20, Wolf's sum: " .. l2 .. " | " .. r2)
   assert(l3:find("^Wolf") and r3:find(P(FT.Money(FT.Price(id), "short")), 1, true), "the Wolf line in Auctionator's place: " .. l3 .. " | " .. r3)
   print("tooltip d1: " .. l2 .. " | " .. r2 .. " // " .. l3 .. " | " .. r3)
+  -- (Update 178, Jay's debug: every hover "in a fight") in a fight: Vendor and the Wolf line still show, from what's
+  -- looked up (no word); out of it, the whole tooltip
+  local keepFight = InCombatLockdown
+  InCombatLockdown = function() return true end
+  FT.TooltipCacheClear()
+  C_Item.GetItemInfo = function(x) local t = { realInfo(x) } t[14] = 0 return unpack(t, 1, 14) end
+  tt:ClearLines(); tt:AddLine("Item " .. id)
+  local okF, errF = pcall(FT.TooltipAdd, tt, id)
+  InCombatLockdown = keepFight
+  local fightText = {}
+  for i = 1, tt:NumLines() do fightText[#fightText + 1] = P(_G["GameTooltipTextLeft" .. i]:GetText()) .. " | " .. P(_G["GameTooltipTextRight" .. i]:GetText()) end
+  local ft = table.concat(fightText, " // ")
+  assert(okF, tostring(errF))
+  assert(ft:find("Wolf", 1, true) and ft:find("Blizzard", 1, true) and not ft:find("normal", 1, true), "in a fight: the Wolf line, where from, no word: " .. ft)
+  FT.TooltipCacheClear()
+  tt:ClearLines(); tt:AddLine("Item " .. id)
+  FT.TooltipAdd(tt, id)
+  C_Item.GetItemInfo = realInfo
+  local after = {}
+  for i = 1, tt:NumLines() do after[#after + 1] = P(_G["GameTooltipTextLeft" .. i]:GetText()) end
+  assert(table.concat(after, "/"):find("normal", 1, true), "out of the fight: the word back: " .. table.concat(after, "/"))
+  print("tooltip in a fight: " .. ft)
   tt:Hide()
 end)
 

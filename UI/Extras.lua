@@ -769,6 +769,25 @@ local function Bound(tt, itemID)
 end
 
 -- the lines for this item on this tooltip, worked out once and kept (see above); nil or false: none
+-- (Update 178) the tooltip in a fight: Vendor, and the Wolf line - its price, where from, how old - with no word (the
+-- call reads the item's history: after the fight). Kept a few seconds, like the rest
+local fightCache = {}
+local function FightLines(itemID)
+    local kept = fightCache[itemID]
+    if kept and GetTime() - kept.t < TIP_FRESH then return kept.lines end
+    local price, t, source = FT.Price(itemID)
+    local vendor = FT.VendorSell and FT.VendorSell(itemID) or 0
+    local out = {}
+    if vendor > 0 then out[#out + 1] = { L["Vendor"], FT.Money(math.floor(vendor), "short"), kind = "vendor", unit = vendor } end
+    if price and price > 0 then
+        out[#out + 1] = { "Wolf", FT.Money(price, "short") .. FT.C("dim", "  ·  ") .. FT.TipSource(source, t), kind = "auction", price = true }
+    end
+    if #out == 0 then out = false end
+    fightCache[itemID] = { t = GetTime(), lines = out }
+    return out
+end
+FT.TooltipFight = FightLines -- (for the tests)
+
 local function LinesFor(tt, itemID)
     local bound = Bound(tt, itemID)
     local detail = IsShiftKeyDown and IsShiftKeyDown() or false
@@ -776,7 +795,13 @@ local function LinesFor(tt, itemID)
     local key = itemID .. (bound and "!" or "") .. (detail and "+" or "") .. (view and ("b" .. math.floor(view.unit or 0)) or "")
     local kept, now, fight = tipCache[key], GetTime(), InCombatLockdown()
     if kept and (fight or now - kept.t < TIP_FRESH) then return kept.lines end
-    if fight then return nil end -- nothing is worked out in a fight
+    -- (Update 178, Jay's debug: every hover "in a fight", grinding) nothing heavy is worked out in a fight, but the
+    -- cheap part still shows - Vendor and Wolf's price with where it came from and how old, looked up, no history read
+    if fight then
+        if bound or view then return nil end
+        local ok, lines = pcall(FightLines, itemID)
+        return ok and lines or nil
+    end
     local ok, lines
     if bound then
         ok, lines = pcall(BoundLines, itemID)
@@ -882,7 +907,7 @@ local function AddLines(tt, itemID)
     local folded = tt.wolfSellPrice -- (Update 133) the game's Sell Price line, held back to sit in Wolf's block
     tt.wolfSellPrice = nil
     local lines = LinesFor(tt, itemID)
-    if lines == nil then FT.Debug("tooltip:", itemID, "in a fight: nothing worked out") end
+    if lines == nil then FT.Debug("tooltip:", itemID, "in a fight, nothing to look up") end
     if (not lines or #lines == 0) and not folded then return end
     -- another addon's own Vendor line (Auctionator's) stays the one; the game's Sell Price, where the client wouldn't
     -- let Wolf hold it back, is said again in the block: the numbers side by side matter more

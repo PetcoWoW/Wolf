@@ -208,43 +208,90 @@ function UI.Web(parent)
         c.price:SetText(PriceText(id))
         c:ClearAllPoints()
         c:SetPoint("CENTER", self, "BOTTOMLEFT", cx, cy)
-        -- each kind on its side: into right, from left, like above and below
+        -- (Update 178, Jay's screenshot: "the web card in Market is broken, look at the overlaps") columns, not an
+        -- oval: in a narrow box the oval was narrower than the boxes, and a box pushed off the item in the middle was
+        -- pulled back onto it by the edge. Wide: made from | the item (like it above and below) | goes into and crates.
+        -- Narrow: the item with made from above and like it below | goes into and crates. Each column stacks its boxes
+        -- top to bottom, as wide as the column; what doesn't fit is "+N more" under it
         local groups = { into = {}, from = {}, like = {}, crate = {} }
         for _, x in ipairs(list) do table.insert(groups[x.rel], x) end
-        local placed = {}
-        local rx, ry = W / 2 - 80, H / 2 - 36
-        local function Arc(xs, a0, a1)
-            local n = #xs
-            for i, x in ipairs(xs) do
-                local a = n == 1 and (a0 + a1) / 2 or a0 + (a1 - a0) * (i - 1) / (n - 1)
-                local rad = math.rad(a)
-                placed[#placed + 1] = { x = x, px = cx + math.cos(rad) * rx, py = cy + math.sin(rad) * ry }
-            end
-        end
-        -- (Update 80) the crates it fills join what it goes into, on the right (in orange)
         local right = {}
         for _, x in ipairs(groups.into) do right[#right + 1] = x end
         for _, x in ipairs(groups.crate) do right[#right + 1] = x end
-        Arc(right, #right > 4 and 60 or 50, #right > 4 and -60 or -50)
-        Arc(groups.from, 130, 230)
-        local likeTop, likeBottom = {}, {}
-        for i, x in ipairs(groups.like) do table.insert(i % 2 == 1 and likeTop or likeBottom, x) end
-        Arc(likeTop, 75, 105)
-        Arc(likeBottom, 255, 285)
-        -- (Update 161) a node never sits on the item in the middle (a narrow box put Nexus Crystal's first use right
-        -- against it), and stays inside the box, above its legend
-        local NODE_W, NODE_H, MID_W, MID_H = 130, 40, 150, 44
-        for _, p in ipairs(placed) do
-            if math.abs(p.px - cx) < (MID_W + NODE_W) / 2 + 8 and math.abs(p.py - cy) < (MID_H + NODE_H) / 2 + 4 then
-                p.px = cx + (p.px >= cx and 1 or -1) * ((MID_W + NODE_W) / 2 + 8)
+        local GAP, ROW, TOP, BOTTOM, M = 26, 5, 6, 24, 6
+        local NH, CH = 40, 44
+        local wide = W >= 3 * 120 + 2 * GAP + 2 * M
+        local cols = wide and 3 or 2
+        local colW = math.floor((W - 2 * M - (cols - 1) * GAP) / cols)
+        local NW = math.min(190, colW)
+        local function ColX(k) return M + (k - 1) * (colW + GAP) + colW / 2 end
+        local top, bottom = H - TOP, BOTTOM
+        local rows = math.max(1, math.floor((top - bottom + ROW) / (NH + ROW)))
+        local placed, more = {}, {}
+        -- a column of boxes, centred top to bottom in [lo, hi] (y from the bottom); what doesn't fit: counted
+        local function Stack(xs, x, lo, hi, key)
+            local fit = math.max(0, math.floor((hi - lo + ROW) / (NH + ROW)))
+            local n = math.min(#xs, fit)
+            if #xs > fit and n > 0 then n = n - 1 end -- (room for "+N more")
+            local used = n * NH + math.max(0, n - 1) * ROW
+            local y = (lo + hi) / 2 + used / 2 - NH / 2
+            for i = 1, n do
+                placed[#placed + 1] = { x = xs[i], px = x, py = y }
+                y = y - NH - ROW
             end
-            p.px = math.max(NODE_W / 2 + 4, math.min(W - NODE_W / 2 - 4, p.px))
-            p.py = math.max(NODE_H / 2 + 22, math.min(H - NODE_H / 2 - 4, p.py))
+            if #xs > n then more[#more + 1] = { key = key, n = #xs - n, x = x, y = y + NH / 2 - 6 } end
         end
+        local midX = wide and ColX(2) or ColX(1)
+        cx = midX
+        cy = math.floor((top + bottom) / 2)
+        -- the middle column: the item, with like it (wide) or made from (narrow) above and like it below
+        local above, below = {}, {}
+        if wide then
+            for i, x in ipairs(groups.like) do table.insert(i % 2 == 1 and above or below, x) end
+            Stack(groups.from, ColX(1), bottom, top, "from")
+            Stack(right, ColX(3), bottom, top, "into")
+        else
+            for _, x in ipairs(groups.from) do above[#above + 1] = x end
+            for _, x in ipairs(groups.like) do below[#below + 1] = x end
+            if #right == 0 then
+                -- nothing on the right: like it goes there, the middle keeps made from
+                Stack(below, ColX(2), bottom, top, "like")
+                below = {}
+            else
+                Stack(right, ColX(2), bottom, top, "into")
+            end
+        end
+        -- the item in the middle: centred, or nudged so what's above and below both get room
+        local slotsAbove = math.floor((top - cy - CH / 2 - ROW + ROW) / (NH + ROW))
+        local slotsBelow = math.floor((cy - CH / 2 - ROW - bottom + ROW) / (NH + ROW))
+        if #above > slotsAbove and #below < slotsBelow then
+            local give = math.min(#above - slotsAbove, slotsBelow - #below)
+            cy = cy - give * (NH + ROW)
+        elseif #below > slotsBelow and #above < slotsAbove then
+            local give = math.min(#below - slotsBelow, slotsAbove - #above)
+            cy = cy + give * (NH + ROW)
+        end
+        Stack(above, midX, cy + CH / 2 + ROW, top, "from")
+        Stack(below, midX, bottom, cy - CH / 2 - ROW, "like")
+        c:SetWidth(math.min(NW + 10, colW))
+        c:ClearAllPoints()
+        c:SetPoint("CENTER", self, "BOTTOMLEFT", cx, cy)
+        self.more = self.more or {}
+        for i, m in ipairs(more) do
+            local t = self.more[i] or UI.Text(self, 10, "dim", "CENTER")
+            self.more[i] = t
+            t:ClearAllPoints()
+            t:SetPoint("CENTER", self, "BOTTOMLEFT", m.x, m.y)
+            t:SetWidth(NW)
+            t:SetText(string.format(FT.L["+%d more"], m.n))
+            t:Show()
+        end
+        for i = #more + 1, #self.more do self.more[i]:Hide() end
         for i, p in ipairs(placed) do
             local n = self.nodes[i] or Node(self)
             self.nodes[i] = n
             n.id, n.x = p.x.id, p.x
+            n:SetWidth(NW)
             n.icon:SetItem(p.x.id)
             UI.FitBits(n.name, FT.ItemText(p.x.id, 20))
             n.price:SetText(PriceText(p.x.id))
@@ -253,7 +300,17 @@ function UI.Web(parent)
             n:Show()
             local l = self.lines[i] or UI.NewLine(self, "BACKGROUND")
             self.lines[i] = l
-            UI.PlaceLine(l, cx, cy, p.px, p.py, 1.5, REL_COLOR[p.x.rel], 0.55)
+            -- edge to edge: from the side of the item facing it to the near side of its box
+            local cw = c:GetWidth() or NW
+            local x0, y0, x1, y1 = cx, cy, p.px, p.py
+            if math.abs(p.px - cx) > 1 then
+                local d = p.px > cx and 1 or -1
+                x0, x1 = cx + d * cw / 2, p.px - d * NW / 2
+            else
+                local d = p.py > cy and 1 or -1
+                y0, y1 = cy + d * CH / 2, p.py - d * NH / 2
+            end
+            UI.PlaceLine(l, x0, y0, x1, y1, 1.5, REL_COLOR[p.x.rel], 0.55)
         end
         for i = #placed + 1, #self.nodes do self.nodes[i]:Hide() end
         for i = #placed + 1, #self.lines do UI.HideLine(self.lines[i]) end

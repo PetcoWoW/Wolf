@@ -519,8 +519,13 @@ function Hot.Build()
         for id in pairs(risers) do
             for _, n in ipairs(ids[id]) do mobs[n] = true end
         end
-        for n in pairs(mobs) do
-            local who = FT.Where.Npc(n)
+        -- (Update 178, Jay's error: "hot (done): History.lua:71: script ran too long") every mob's hour - its loot's
+        -- prices read for each - was worked out in this one step: with many risers, too long for a frame. A job of
+        -- its own now, a mob at a time
+        local mobList = {}
+        for n in pairs(mobs) do mobList[#mobList + 1] = n end
+        hotJob = FT.Job("hot:mobs", #mobList, function(k)
+            local who = FT.Where.Npc(mobList[k])
             local lo = who and LowLevel(who.lv)
             if who and Killable(who) and not Rare(who) and not FewKills(who) and lo and lo <= me + 3 then
                 local nowH, usualH, what, kills = MobLift(who, risers)
@@ -530,17 +535,19 @@ function Hot.Build()
                         dungeon = DungeonOf(who.zones), group = Elite(who) }
                 end
             end
-        end
-        table.sort(out, function(a, b) return a.now - a.usual > b.now - b.usual end)
-        -- one row a riser: the best mob for it
-        local seenItem, kept = {}, {}
-        for _, x in ipairs(out) do
-            local key = x.what[1] and x.what[1].id
-            if key and not seenItem[key] then seenItem[key] = true; kept[#kept + 1] = x end
-            if #kept >= HOT_MAX then break end
-        end
-        hotList, hotFor = kept, rows
-        FT.Fire("FT_HOT_READY")
+        end, function()
+            hotJob = nil
+            table.sort(out, function(a, b) return a.now - a.usual > b.now - b.usual end)
+            -- one row a riser: the best mob for it
+            local seenItem, kept = {}, {}
+            for _, x in ipairs(out) do
+                local key = x.what[1] and x.what[1].id
+                if key and not seenItem[key] then seenItem[key] = true; kept[#kept + 1] = x end
+                if #kept >= HOT_MAX then break end
+            end
+            hotList, hotFor = kept, rows
+            FT.Fire("FT_HOT_READY")
+        end, 3)
     end, 3)
 end
 
