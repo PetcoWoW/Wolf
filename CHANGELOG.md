@@ -1,5 +1,15 @@
 # Wolf
 
+## Update 180 - The tracker can't get stuck after town
+
+- **Sessions stopped tracking after a town visit** (Jay: "Session tracker no longer tracks anything", after
+  Stormwind). Since Update 170 no loot counts while the mailbox, a vendor or a trade is open - and Wolf waited for the
+  game to say it closed. One close never heard and nothing counted again until a reload. Now a window counts as open
+  only while it's on screen.
+- **`/wolf session why` starts with "Right now:"** - what's holding loot back at the moment (a window open, resting, a
+  battleground, farming sessions off, a session paused, or nothing), the last loot line and what became of it, and a
+  window that was stuck open and cleared.
+
 ## Update 179 - Craft vs. cost at a glance, tooltips while you fight, a Market web that doesn't pile up
 
 - **Craft vs. cost in Market** (Jay's pick A: "Market should show very clearly the price of craft vs. cost"). Under

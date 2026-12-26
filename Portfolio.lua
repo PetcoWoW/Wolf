@@ -1407,7 +1407,29 @@ local function NoteEnd(s, why, kept)
 end
 Ses.NoteEnd = NoteEnd
 -- /wolf session why: the last sessions' ends, newest first
+-- (Update 180) what holds loot back right now, in a line: a window open, resting, a battleground, farming sessions off,
+-- a session paused - or nothing
+function Ses.NowWords()
+    local s, bits = FT.db.session, {}
+    local open = Ses.BusyWords()
+    if open then bits[#bits + 1] = string.format(L["%s open: loot isn't counted"], open) end
+    if s then
+        bits[#bits + 1] = string.format(s.paused and L["a session is paused (%s)"] or L["a session is running (%s)"], s.zone or "?")
+    else
+        if FT.S.autoSession == false then bits[#bits + 1] = L["farming sessions are off in Settings"] end
+        if IsResting and IsResting() then bits[#bits + 1] = L["resting (a city or an inn): a farming session won't start here"] end
+        if Ses.InPvP() then bits[#bits + 1] = L["in a battleground"] end
+        if #bits == 0 then bits[#bits + 1] = L["nothing holding it back: your next loot starts a farming session"] end
+    end
+    local seen = Ses.lastSeen
+    if seen then bits[#bits + 1] = string.format(L["last loot %s: %s"], FT.Ago(seen.t), seen.why or "?") end
+    local c = Ses.busyCleared
+    if c then bits[#bits + 1] = string.format(L["%s was stuck open at %s - cleared"], c.what, date("%H:%M", c.t)) end
+    return table.concat(bits, " · ")
+end
+
 function Ses.EndsReport()
+    FT.Print(L["Right now:"] .. " " .. Ses.NowWords())
     local ends = type(FT.db.sessionEnds) == "table" and FT.db.sessionEnds or {}
     if #ends == 0 then return FT.Print(L["No session has ended since Update 166."]) end
     FT.Print(L["Why the last sessions ended (newest first):"])
@@ -2055,8 +2077,33 @@ for open, close in pairs({ MAIL_SHOW = "MAIL_CLOSED", MERCHANT_SHOW = "MERCHANT_
     FT.On(open, function() busy[open] = true end)
     FT.On(close, function() busy[open] = nil; busyUntil = GetTime() + BUSY_AFTER end)
 end
+-- (Update 180, Jay: "Session tracker no longer tracks anything" after a Stormwind visit) a window counts as open only
+-- while it's on screen: a close the game never said (or Wolf never heard) held every loot line after it, until a
+-- reload. The game's own frame for each; one that doesn't exist (an addon's own) keeps the events' word.
+local BUSY_FRAMES = { MAIL_SHOW = "MailFrame", MERCHANT_SHOW = "MerchantFrame", TRADE_SHOW = "TradeFrame" }
+local BUSY_WORDS = { MAIL_SHOW = "the mailbox", MERCHANT_SHOW = "a vendor", TRADE_SHOW = "a trade" }
+Ses.busyCleared = nil
+local function StaleBusy()
+    for open in pairs(busy) do
+        local f = _G[BUSY_FRAMES[open]]
+        if type(f) == "table" and f.IsShown and not f:IsShown() then
+            busy[open] = nil
+            Ses.busyCleared = { what = BUSY_WORDS[open], t = time() }
+            FT.Debug("session: " .. BUSY_WORDS[open] .. " was still marked open - closed now")
+        end
+    end
+end
 function Ses.Busy()
+    if next(busy) ~= nil then StaleBusy() end
     return next(busy) ~= nil or GetTime() < busyUntil
+end
+-- what's open, in words ("the mailbox, a vendor"), nil when nothing is
+function Ses.BusyWords()
+    if next(busy) ~= nil then StaleBusy() end
+    local out = {}
+    for open in pairs(busy) do out[#out + 1] = BUSY_WORDS[open] end
+    table.sort(out)
+    return #out > 0 and table.concat(out, ", ") or nil
 end
 
 -- (Update 174, Jay: "it's not counting the different zones I'm going") a farming session is one zone: a second loot
@@ -2090,7 +2137,10 @@ end
 Ses.WakeOwn = WakeOwn
 
 FT.On("CHAT_MSG_LOOT", function(msg)
-    if Ses.Busy() then return end
+    -- (Update 180) the last loot line and what became of it, for /wolf session why
+    local seen = { t = time() }
+    Ses.lastSeen = seen
+    if Ses.Busy() then seen.why = string.format(L["not counted: %s open"], Ses.BusyWords() or L["a window just closed"]) return end
     if type(msg) == "string" then Ses.ZoneCheck(msg) end
     if not FT.db.session and type(msg) == "string" then Ses.AutoMaybe(msg) end
     local s = FT.db.session
@@ -2112,7 +2162,11 @@ FT.On("CHAT_MSG_LOOT", function(msg)
             s = FT.db.session
         end
     end
-    if not s or s.paused then return end
+    if not s or s.paused then
+        seen.why = not s and ((type(msg) == "string" and OwnLoot(msg)) and L["no session started"] or L["not your own loot"]) or L["not counted: the session is paused"]
+        return
+    end
+    seen.why = id and L["counted"] or L["not an item Wolf could read"]
     if id then
         local now = time()
         if s.auto then NoteGap(s, now) end

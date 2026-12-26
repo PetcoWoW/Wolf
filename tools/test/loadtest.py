@@ -1286,6 +1286,35 @@ step("tracker: dungeons and what counts", function()
     assert(not S.Busy(), "a second after the vendor closed: not busy")
     loot(2589)
     assert((farm.items[2589] or 0) == before + 1, "after: loot counts again (" .. tostring(farm.items[2589]) .. " vs " .. before .. ", current " .. tostring(S.Current() == farm) .. ", paused " .. tostring(farm.paused) .. ")")
+    -- (Update 180, Jay: "Session tracker no longer tracks anything" after Stormwind) the mailbox's close never heard: it
+    -- counts as open only while it's on screen - and /wolf session why says what holds loot back right now
+    local keepMail = _G.MailFrame
+    _G.MailFrame = CreateFrame("Frame", "MailFrame", UIParent)
+    MailFrame:Show()
+    mock.fire("MAIL_SHOW")
+    local held = farm.items[2589] or 0
+    loot(2589)
+    assert((farm.items[2589] or 0) == held, "the mailbox open: not loot")
+    assert(S.NowWords():find("the mailbox open", 1, true) and S.NowWords():find("not counted: the mailbox open", 1, true), "right now says so: " .. S.NowWords())
+    MailFrame:Hide() -- (no MAIL_CLOSED)
+    loot(2589)
+    assert((farm.items[2589] or 0) == held + 1, "off the screen: loot counts, no close needed (" .. tostring(farm.items[2589]) .. ")")
+    local now = S.NowWords()
+    assert(now:find("stuck open", 1, true) and now:find("counted", 1, true) and not now:find("the mailbox open", 1, true), "right now: cleared, counted: " .. now)
+    -- a mailbox Wolf can't see (an addon's own): the events' word, as before
+    _G.MailFrame = nil
+    mock.fire("MAIL_SHOW")
+    assert(S.Busy(), "no frame to look at: open until the game says closed")
+    mock.fire("MAIL_CLOSED"); mock.run(1, 0.7)
+    assert(not S.Busy(), "closed")
+    _G.MailFrame = keepMail
+    S.busyCleared = nil
+    local printed, keepP = {}, FT.Print
+    FT.Print = function(t) printed[#printed + 1] = t end
+    S.EndsReport()
+    FT.Print = keepP
+    assert(printed[1] and printed[1]:find("^Right now: a session is running"), "why opens with right now: " .. tostring(printed[1]))
+    print("session right now: " .. now)
     -- a price gone missing: worth what it was when found, marked stale; the vendor's worth beside it
     local keepUV = S.UnitValue
     S.UnitValue = function(id) if id == 2589 then return nil end return keepUV(id) end
