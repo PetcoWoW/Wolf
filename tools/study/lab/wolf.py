@@ -16,6 +16,8 @@ local out = { deals = {}, cands = {} }
 -- (95.5) what the auction house showed at the visit, as the sniper's round reads it: the cheapest of every item, a
 -- row each (F.Row), then the round's end
 local F = FT.Flip
+-- (Dec 26, 2026) Flip left Wolf in Update 123: no deals to write down, the other rules' picks still go in the ledger
+if not F then return out end
 F.MAX_HITS = flipMax
 F.hits, F.round = {}, (F.round or 0) + 1
 for id, e in pairs(browse) do
