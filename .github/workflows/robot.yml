@@ -1,0 +1,573 @@
+# Wolf's price robot, in the public repo since Dec 26, 2026 (Jay: "free and open" - GitHub's minutes are free for
+# public repositories; the private PetcoWoW/WolfRobot had 2,000 a month and the robot needed about 3,000). Its code
+# and its price history stay private, in PetcoWoW/WolfRobot: each run checks out that repo's tools with the secret
+# ROBOT_DATA_TOKEN (a fine-grained token, Contents read and write on PetcoWoW/WolfRobot only), builds here and keeps
+# the history and the archive in WolfRobot's branches. Nothing of WolfRobot is committed here.
+#
+# Started by the doorbell (doorbell.yml, inputs.only_new "true") when Blizzard has new prices or Wolf changed, or by
+# hand (Run workflow: publishes whatever the prices are; "dry" builds and publishes nothing). Secrets:
+# BLIZZARD_CLIENT_ID, BLIZZARD_CLIENT_SECRET, ROBOT_DATA_TOKEN, CF_API_TOKEN. This repository never runs workflows on
+# outside pull requests (the secrets and the history in the cache stay ours): keep it so. Below is the WolfRobot
+# feed.yml it replaced, with only the repositories and tokens changed; its notes follow.
+#
+# Wolf's price robot (private: this repo, PetcoWoW/WolfRobot). It checks out the public addon repo (PetcoWoW/Wolf),
+# lays this repo's tools over it (tools/feed, tools/web, tools/intel) and publishes the addon with the prices as a
+# release of PetcoWoW/Wolf (with the secret WOLF_PUBLISH_TOKEN: a fine-grained token, Contents read and write on
+# PetcoWoW/Wolf only). The price history, the archive and Intel live in this repo's branches.
+#
+# The price feed: every 15 minutes, look at every WoW Forever auction house in Blizzard's Game Data API; when
+# Blizzard has refreshed one (about hourly), build Data/Feed.lua (tools/feed/build.mjs) and publish the addon with
+# it as a new release, which addon managers (WowUp) pick up. Checking often means a late or skipped GitHub run
+# costs minutes, not hours; a check with nothing new publishes nothing. Needs the repository secrets
+# BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET (https://develop.battle.net/access/clients). Optional repository variables FEED_REGIONS (default: us,eu - the Den), FEED_SHIP_REGIONS (default: us - the hourly file) and
+# FEED_HOUSES (default: 110,114 - PvP Alliance and Normal Horde; Blackwater, the neutral house, isn't followed since v0.28).
+name: Price robot
+
+on:
+  # (no schedule of its own: the doorbell - its outside timer every 15 minutes, GitHub's clock behind it - starts it)
+  workflow_dispatch:
+    inputs:
+      only_new:
+        description: "Publish only when Blizzard has new prices"
+        required: false
+        default: "false"
+      curseforge:
+        description: "Release this version on CurseForge (goes now)"
+        required: false
+        default: "false"
+      curseforge_now:
+        description: "Kept for older dispatches: every CurseForge release goes now since Update 122"
+        required: false
+        default: "false"
+      den:
+        description: "Build and upload Wolf's Den now (it goes every hour by itself when the DEN_UPLOAD variable is on)"
+        required: false
+        default: "false"
+      dry:
+        description: "A test: build everything, publish nothing (no release, no CurseForge, no history written)"
+        required: false
+        default: "false"
+
+concurrency:
+  group: price-robot
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # (Update 157) Europe back in (Update 154) doubles the houses the robot holds: Node's default 2 GB heap ran out a
+      # day later ("JavaScript heap out of memory"); the runner has 7 GB, both regions' 28 days need about 4
+      NODE_OPTIONS: --max-old-space-size=5632
+    steps:
+      - name: Check out Wolf (this repo)
+        uses: actions/checkout@v6
+        with:
+          ref: main
+
+      - name: Check out the robot (PetcoWoW/WolfRobot, private)
+        uses: actions/checkout@v6
+        with:
+          repository: PetcoWoW/WolfRobot
+          token: ${{ secrets.ROBOT_DATA_TOKEN }}
+          path: robot
+          persist-credentials: false
+
+      - name: The robot's tools over Wolf's, and WolfRobot's branches as "robot"
+        env:
+          GH_TOKEN: ${{ secrets.ROBOT_DATA_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::The secret ROBOT_DATA_TOKEN is missing (a fine-grained token: Contents read and write on PetcoWoW/WolfRobot)"; exit 1; fi
+          mkdir -p tools
+          for d in feed web intel; do rm -rf "tools/$d" && cp -r "robot/tools/$d" "tools/$d"; done
+          rm -rf robot
+          git remote add robot "https://x-access-token:${GH_TOKEN}@github.com/PetcoWoW/WolfRobot.git"
+
+      - name: A new Wolf to publish (a commit to its main since the last release)
+        # (the addon's own files: the same fingerprint the release step writes into the TOC) - a scheduled check then
+        # builds even when Blizzard has nothing new, as a merge did when the robot lived in the addon's repo
+        id: wolf
+        run: |
+          COMMIT=$(git ls-tree -r HEAD | grep -vP '\t(tools/|companion/|WolfDen/|\.github/|Data/Feed\.lua$|\.git|\.pkgmeta$|.*\.md$)' | sha256sum | cut -c1-12)
+          LIVE=$(curl -sSfL https://github.com/PetcoWoW/Wolf/releases/latest/download/latest.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).addonCommit||"")}catch(e){console.log("")}})' || echo "")
+          echo "Wolf $COMMIT, live $LIVE"
+          if [ -n "$LIVE" ] && [ "$COMMIT" != "$LIVE" ]; then echo "new=1" >> "$GITHUB_OUTPUT"; echo "::notice::A new Wolf ($COMMIT): built and published with the prices as they are"; fi
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Restore the last download and the history
+        uses: actions/cache/restore@v5
+        with:
+          path: tools/feed/cache
+          key: feed-cache-${{ github.run_id }}
+          restore-keys: feed-cache-
+
+      - name: Check the Blizzard key
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: |
+          missing=0
+          for name in BLIZZARD_CLIENT_ID BLIZZARD_CLIENT_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository secret $name is missing or empty. Add it under Settings > Secrets and variables > Actions > Secrets tab > New repository secret (not Variables, not an Environment, not Codespaces or Dependabot), named exactly $name."
+              missing=1
+            else
+              echo "$name is set (value hidden)"
+            fi
+          done
+          exit $missing
+
+      - name: Bring back the history if the cache lost it
+        env:
+          FEED_REGIONS: ${{ vars.FEED_REGIONS || 'us,eu' }}
+        run: |
+          mkdir -p tools/feed/cache
+          for region in ${FEED_REGIONS//,/ }; do
+            file="tools/feed/cache/history-$region.json"
+            if [ ! -f "$file" ] && git fetch -q --depth=1 robot feed-history 2>/dev/null; then
+              if git show "robot/feed-history:history-$region.json.gz" 2>/dev/null | gunzip > "$file.tmp" && [ -s "$file.tmp" ]; then
+                mv "$file.tmp" "$file" && echo "history for $region restored from the feed-history branch"
+              fi
+            fi
+          done
+          # (Update 153) the event record beside it (what each event moved: it outlives the 28 days it came from)
+          if [ ! -f tools/feed/cache/event-record.json ] && git fetch -q --depth=1 robot feed-history 2>/dev/null; then
+            git show "robot/feed-history:event-record.json" > tools/feed/cache/event-record.json 2>/dev/null && echo "event record restored" || rm -f tools/feed/cache/event-record.json
+          fi
+
+      - name: Bring back the archive if the cache lost it
+        # (Update 83) every month of daily prices ever recorded (tools/feed/build.mjs, writeArchive): the build adds to
+        # the months it still covers and never shrinks one; a branch that exists but can't be read is left alone
+        id: archive
+        run: |
+          mkdir -p tools/feed/cache/archive
+          if git ls-remote --exit-code --heads robot feed-archive >/dev/null 2>&1; then
+            if git fetch -q --depth=1 robot feed-archive 2>/dev/null; then
+              had=0
+              for f in $(git ls-tree --name-only FETCH_HEAD); do
+                case "$f" in
+                  *.json.gz)
+                    had=$((had + 1))
+                    [ -f "tools/feed/cache/archive/$f" ] || git show "FETCH_HEAD:$f" > "tools/feed/cache/archive/$f"
+                    ;;
+                esac
+              done
+              echo "had=$had" >> "$GITHUB_OUTPUT"
+            else
+              echo "skip=1" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "had=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Is Wolf's Den due?
+        # (Wolf's Den) the CurseForge Wolf's prices (its own CurseForge project). (Update 109, Jay) every 6 hours; (Update
+        # 122, Jay) every hour - the free hourly prices go out openly - when the repository variable DEN_UPLOAD is "on";
+        # or now, by hand (Run workflow, den: true). 50 minutes, not 60, so a run a few minutes early isn't skipped.
+        # (Dec 26, 2026: every 3 hours for a few hours on WolfRobot's private minutes; back to hourly here, where the
+        # minutes are free.)
+        id: den
+        run: |
+          due=0
+          if [ "${{ inputs.den }}" = "true" ]; then due=1
+          elif [ "${{ vars.DEN_UPLOAD || 'on' }}" = "on" ] && [ -z "$(find tools/feed/cache/.daily-den -mmin -50 2>/dev/null)" ]; then due=1
+          fi
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+          # (marked before the cache is saved, so the next runs know; a failed upload waits an hour, or a run by hand)
+          if [ "$due" = 1 ]; then touch tools/feed/cache/.daily-den; echo "::notice::Wolf's Den is built and uploaded this run"; fi
+
+      - name: Build the price feed
+        id: feed
+        env:
+          # the frequent checks publish only new prices; a merge or a manual run always builds
+          FEED_ONLY_NEW: ${{ (github.event_name == 'schedule' || inputs.only_new == 'true') && steps.wolf.outputs.new != '1' && '1' || '' }}
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+          # (Update 150, Jay: "make sure curseforge users get AH support from any realm"; then "Just keep it US only";
+          # Update 154, after an EU player asked on CurseForge: "Switch it on") the Americas and Europe, every realm type,
+          # for Wolf's Den (RULE R2). The hourly file (the companion's) ships FEED_HOUSES of them
+          FEED_REGIONS: ${{ vars.FEED_REGIONS || 'us,eu' }}
+          FEED_SHIP_REGIONS: ${{ vars.FEED_SHIP_REGIONS || 'us' }}
+          # (v0.68) PvP Alliance (110) and Normal Horde (114); more: set the repository variable FEED_HOUSES to
+          # their ids (tools/feed/build.mjs, HOUSES). Each character keeps only its own house in memory.
+          FEED_HOUSES: ${{ vars.FEED_HOUSES || '110,114' }}
+          # (Update 69) every house is downloaded and kept in the history (so one turned on later starts with weeks of
+          # data); only FEED_HOUSES is shipped. Set FEED_TRACK to a list to follow fewer.
+          FEED_TRACK: ${{ vars.FEED_TRACK || '' }}
+          # (Wolf's Den) every house of every region, the same days and detail as the hourly file (Update 150), written
+          # beside it when it's due: an index (Prices.lua) and a piece per region and realm type
+          FEED_DEN_OUT: ${{ steps.den.outputs.due == '1' && '/tmp/den/Prices.lua' || '' }}
+          # (a Den by hand builds even when Blizzard has nothing new)
+          FEED_ONLY_NEW_DEN: ${{ inputs.den }}
+        run: |
+          if [ "$FEED_ONLY_NEW_DEN" = "true" ]; then unset FEED_ONLY_NEW; fi
+          node tools/feed/build.mjs
+
+      - name: Learn what the traded items are
+        # (Update 84) names, kinds, slots and stats of every item that trades, from Blizzard (tools/web/items.mjs):
+        # only the ones not known yet, once a day; kept with the price archive
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+          FEED_REGIONS: ${{ vars.FEED_REGIONS || 'us,eu' }}
+        run: |
+          # (once a day: a check or a doorbell's ring; a run by hand always)
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.only_new }}" = "true" ]; then
+            [ -n "$(find tools/feed/cache/.daily-items -mmin -1200 2>/dev/null)" ] && exit 0
+          fi
+          node tools/web/items.mjs tools/feed/cache && touch tools/feed/cache/.daily-items || echo "::warning::the item names didn't load: tomorrow again"
+
+      - name: Teach the web
+        # (Update 83) which routes through the web called the next price move right, on every day kept (tools/web/
+        # learn.mjs): once a day (the 07:00 UTC check, or a run by hand or a merge); the weights ride in every feed
+        env:
+          FEED_REGIONS: ${{ vars.FEED_REGIONS || 'us,eu' }}
+        run: |
+          if { [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.only_new }}" = "true" ]; } && [ -f tools/feed/cache/web.lua ]; then
+            [ -n "$(find tools/feed/cache/.daily-web -mmin -1200 2>/dev/null)" ] && exit 0
+          fi
+          node tools/web/learn.mjs tools/feed/cache tools/feed/cache/web.lua && touch tools/feed/cache/.daily-web || echo "::warning::the web's learner failed: yesterday's weights stay"
+
+      - name: The event record
+        # (Update 153) what each event really moved, and what fell off a peak (tools/feed/events.mjs, the Dec 17 study):
+        # measured once an event's first two days are in the history, kept in event-record.json; the result rides in
+        # every feed (FT.FEED.ev: Invest's picks, their windows and why a fall happened)
+        if: steps.feed.outputs.changed != 'false'
+        run: |
+          node tools/feed/events.mjs tools/feed/cache WolfData/Sources.lua tools/feed/cache/events.lua || { echo "::warning::the event record failed: the last one stays"; true; }
+
+      - name: Save the download and the history
+        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: tools/feed/cache
+          key: feed-cache-${{ github.run_id }}
+
+      - name: Keep the history in the feed-history branch
+        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true'
+        # GitHub's cache is dropped after a week unused or when full; the branch keeps the last 28 days (Blizzard's
+        # API terms: 30 days at most). One commit, replaced every run, so no older copy stays in the branch.
+        env:
+          GH_TOKEN: ${{ secrets.ROBOT_DATA_TOKEN }}
+        run: |
+          rm -rf /tmp/history && mkdir -p /tmp/history
+          for f in tools/feed/cache/history-*.json; do gzip -c "$f" > "/tmp/history/$(basename "$f").gz"; done
+          [ -f tools/feed/cache/event-record.json ] && cp tools/feed/cache/event-record.json /tmp/history/
+          cd /tmp/history
+          git init -q -b feed-history
+          git add .
+          git -c user.name="price-feed" -c user.email="price-feed@users.noreply.github.com" commit -q -m "Feed history as of $(date -u '+%Y-%m-%d %H:%M') UTC"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/PetcoWoW/WolfRobot.git" feed-history
+
+      - name: Keep the archive in the feed-archive branch
+        # (Update 83) once a day (the 07:00 UTC check, or any run started by hand or by a merge): the last 28 days
+        # (Dec 6: Blizzard's API terms), in one commit replaced each time, so no older copy stays in the branch.
+        if: steps.archive.outputs.skip != '1' && inputs.dry != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.ROBOT_DATA_TOKEN }}
+          HAD: ${{ steps.archive.outputs.had || '0' }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.only_new }}" = "true" ]; then
+            [ -n "$(find tools/feed/cache/.daily-archive -mmin -1200 2>/dev/null)" ] && exit 0
+          fi
+          touch tools/feed/cache/.daily-archive
+          n=$(ls tools/feed/cache/archive/*.json.gz 2>/dev/null | wc -l)
+          if [ "$n" -eq 0 ]; then echo "no archive yet"; exit 0; fi
+          # (Dec 6) months older than 28 days are deleted now (Blizzard's API terms): fewer files than the branch had is
+          # expected; only an empty archive is never pushed
+          rm -rf /tmp/archive && mkdir -p /tmp/archive
+          cp tools/feed/cache/archive/*.json.gz /tmp/archive/
+          cd /tmp/archive
+          git init -q -b feed-archive
+          git add .
+          git -c user.name="price-feed" -c user.email="price-feed@users.noreply.github.com" commit -q -m "Price archive as of $(date -u '+%Y-%m-%d %H:%M') UTC ($n months)"
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/PetcoWoW/WolfRobot.git" feed-archive
+
+      - name: Package the addon with the feed
+        if: steps.feed.outputs.changed != 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: PetcoWoW/Wolf
+        run: |
+          BASE=$(grep -m1 '^## Version:' WolfOfBootyBay.toc | sed 's/^## Version: *//; s/\r//')
+          MAJMIN=$(echo "$BASE" | cut -d. -f1,2)
+          VERSION="$MAJMIN.$(date -u +%Y%m%d%H%M)"
+          # a new version (the release before was of another MAJ.MIN): CurseForge gets it (the hourly price builds
+          # of one version don't go there: its rules don't allow a stream of data-only files)
+          PREV=$(gh release list --limit 30 --json tagName --jq '[.[] | select(.tagName | startswith("v"))][0].tagName // ""' 2>/dev/null || echo "")
+          PREVMAJMIN=$(echo "${PREV#v}" | cut -d. -f1,2)
+          echo "MAJMIN=$MAJMIN" >> "$GITHUB_ENV"
+          # the newest Wolf and prices companion, for the addon's "a newer one is out" line (v0.42): the companion
+          # brings this file every hour, so even a friend with nobody online hears of a new version
+          printf '\nif FT.FEED then FT.FEED.release = "%s"; FT.FEED.companion = "%s" end\n' "$MAJMIN" "$(tr -d '\r\n ' < companion/VERSION)" >> Data/Feed.lua
+          # (Update 82) Intel: the approved file in the intel branch (the daily run writes there, never to main, so it
+          # never makes a new Wolf), checked field by field and turned into data; a bad file is skipped, not shipped
+          # (Update 132) and the news watcher's stories (Wowhead every 10 minutes: the public repo's "news" branch)
+          INTEL=-; NEWS=-
+          if git fetch -q --depth 1 robot intel 2>/dev/null && git show FETCH_HEAD:intel.json > /tmp/intel.json 2>/dev/null; then INTEL=/tmp/intel.json; fi
+          if git fetch -q --depth 1 origin news 2>/dev/null && git show FETCH_HEAD:news.json > /tmp/news.json 2>/dev/null; then NEWS=/tmp/news.json; fi
+          if [ "$INTEL" != - ] || [ "$NEWS" != - ]; then node tools/intel/tolua.mjs "$INTEL" "$NEWS" >> Data/Feed.lua || true; fi
+          # (Update 117, Jay: "paper trading is very dangerous to input into the brain") the paper ledger stays ours: its
+          # results don't ride in the price file (the daily Paper ledger job keeps grading, on its own branch)
+          # (Update 83) the web's learned weights (numbers only, written by tools/web/learn.mjs)
+          if [ -f tools/feed/cache/web.lua ] && grep -q '^if FT.FEED then FT.FEED.web = {' tools/feed/cache/web.lua; then
+            cat tools/feed/cache/web.lua >> Data/Feed.lua
+          fi
+          # (Update 153) the event record (tools/feed/events.mjs)
+          if [ -f tools/feed/cache/events.lua ] && grep -q '^if FT.FEED then FT.FEED.ev = {' tools/feed/cache/events.lua; then
+            cat tools/feed/cache/events.lua >> Data/Feed.lua
+          fi
+          # (Update 150, Jay: "make Curseforge 1:1 with the friends addon") Wolf's Den gets the same on top: the
+          # newest version, the news and Intel, the web's weights (as WolfDen.FEED's: Wolf takes the Den's whole)
+          if [ -s /tmp/den/Prices.lua ]; then
+            printf '\nif WolfDen.FEED then WolfDen.FEED.release = "%s" end\n' "$MAJMIN" >> /tmp/den/Prices.lua
+            if [ "$INTEL" != - ] || [ "$NEWS" != - ]; then node tools/intel/tolua.mjs "$INTEL" "$NEWS" | sed 's/FT\.FEED/WolfDen.FEED/g' >> /tmp/den/Prices.lua || true; fi
+            if [ -f tools/feed/cache/web.lua ] && grep -q '^if FT.FEED then FT.FEED.web = {' tools/feed/cache/web.lua; then
+              sed 's/FT\.FEED/WolfDen.FEED/g' tools/feed/cache/web.lua >> /tmp/den/Prices.lua
+            fi
+            if [ -f tools/feed/cache/events.lua ] && grep -q '^if FT.FEED then FT.FEED.ev = {' tools/feed/cache/events.lua; then
+              sed 's/FT\.FEED/WolfDen.FEED/g' tools/feed/cache/events.lua >> /tmp/den/Prices.lua
+            fi
+          fi
+          mkdir -p dist/WolfOfBootyBay
+          git archive HEAD | tar -x -C dist/WolfOfBootyBay
+          cp Data/Feed.lua dist/WolfOfBootyBay/Data/Feed.lua
+          # (v0.58) the commit it's built from, for the companion's updates (a new commit: a new Wolf, hotfixes too),
+          # and the version in the code as well: a /reload reads new code but not the TOC (the game reads that at
+          # launch), so after an update by the companion the code knows its own version
+          # (v0.61) not the commit itself but a fingerprint of the addon's own files: a commit to the companion, the
+          # robots or the docs isn't a new Wolf, so friends don't download the same one again
+          COMMIT=$(git ls-tree -r HEAD | grep -vP '\t(tools/|companion/|WolfDen/|\.github/|Data/Feed\.lua$|\.git|\.pkgmeta$|.*\.md$)' | sha256sum | cut -c1-12)
+          ( cd dist/WolfOfBootyBay \
+            && rm -rf .github tools companion WolfDen .gitattributes .gitignore .pkgmeta \
+            && sed -i "s/^## Version: .*/## Version: $VERSION\n## X-Commit: $COMMIT/" WolfOfBootyBay.toc \
+            && sed -i "s/^local RELEASE = \"v[0-9.]*\"/local RELEASE = \"v$VERSION\"/" Core.lua \
+            && grep -q "^## X-Commit: $COMMIT" WolfOfBootyBay.toc && grep -q "^local RELEASE = \"v$VERSION\"" Core.lua )
+          # (the standalone Wolf) Wolf Data, the item-source tables from the open game databases under their own
+          # licence (GPL): its own addon, beside Wolf's folder in the same zip
+          rm -rf dist/WolfData && mv dist/WolfOfBootyBay/WolfData dist/WolfData \
+            && sed -i "s/^## Version: .*/## Version: $VERSION/" dist/WolfData/WolfData.toc
+          # (Update 132, Jay: "can the Den be pushed to everyone with the companion, for my people that don't use
+          # CurseForge?") Wolf's Den rides in the same zip, beside Wolf (the companion puts it in when it isn't there):
+          # its recipes, and this run's Den prices when they were built
+          # (Update 150) the index only: the pieces (every region's prices) are CurseForge's, too big for every update
+          rm -rf dist/denpkg && DEN_PIECES=0 bash tools/den/pack.sh dist/denpkg "$( [ -s /tmp/den/Prices.lua ] && echo /tmp/den/Prices.lua || true )" "$VERSION" \
+            && rm -rf dist/WolfDen && mv dist/denpkg/WolfDen dist/WolfDen || echo "::warning::Wolf's Den wasn't packed into the zip"
+          ( cd dist && zip -qr "WolfOfBootyBay-$VERSION.zip" WolfOfBootyBay WolfData $( [ -d WolfDen ] && echo WolfDen ) )
+          ADDON_SHA=$(sha256sum "dist/WolfOfBootyBay-$VERSION.zip" | cut -d' ' -f1)
+          # for the companion app (companion/, released on its own by companion.yml): the price file on its own and
+          # a small note of when its prices are from (it reads only this every 15 minutes), at releases/latest/download/
+          cp Data/Feed.lua dist/Feed.lua
+          node -e '
+            const fs = require("fs");
+            const lua = fs.readFileSync("Data/Feed.lua", "utf8");
+            const built = Number((lua.match(/built = (\d+)/) || [])[1] || 0);
+            const ts = [...lua.matchAll(/\[(\d+)\] = \{ t = (\d+),/g)].map(m => [m[1], Number(m[2])]);
+            const houses = Object.fromEntries(ts);
+            const t = Math.max(0, ...ts.map(x => x[1]));
+            // (v0.58) the addon itself, for the companion: which commit, the zip (this release, by its tag) and its fingerprint
+            const [version, commit, sha, repo] = process.argv.slice(1);
+            const zip = `https://github.com/${repo}/releases/download/v${version}/WolfOfBootyBay-${version}.zip`;
+            fs.writeFileSync("dist/latest.json", JSON.stringify({ built, t, houses, version, bytes: lua.length,
+              addonVersion: version, addonCommit: commit, addonZip: zip, addonSha256: sha }));
+          ' "$VERSION" "$COMMIT" "$ADDON_SHA" "PetcoWoW/Wolf"
+          # for WowUp (it reads GitHub releases): which zip is the addon, for every game type it may call WoW Forever
+          # by. Without it WowUp guesses from the newest release only, and the companion's own release (no zip) can
+          # be the newest.
+          node -e '
+            const [file, version, iface] = process.argv.slice(1);
+            const flavors = ["mainline", "classic", "bcc", "wrath", "cata", "mists"];
+            const release = { name: "Wolf", version, filename: file, nolib: false,
+              metadata: flavors.map(flavor => ({ flavor, interface: Number(iface) })) };
+            require("fs").writeFileSync("dist/release.json", JSON.stringify({ releases: [release] }));
+          ' "WolfOfBootyBay-$VERSION.zip" "$VERSION" "$(grep -m1 '^## Interface:' WolfOfBootyBay.toc | sed 's/^## Interface: *//; s/\r//')"
+          cat dist/release.json; echo
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Publish the release
+        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: PetcoWoW/Wolf
+        run: |
+          gh release create "v$VERSION" "dist/WolfOfBootyBay-$VERSION.zip" dist/Feed.lua dist/latest.json dist/release.json \
+            --title "v$VERSION" \
+            --notes "Wolf with prices as of $(date -u '+%Y-%m-%d %H:%M') UTC." \
+            --latest
+          # keep the newest 12 releases, by when they were published: createdAt is the commit's date, the same for
+          # every hourly build of one commit, so sorting on it threw away new releases at random (often the one
+          # just made). The release just made is never deleted.
+          # (only the v... price builds: the companion's own releases stay)
+          gh release list --limit 100 --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | startswith("v"))] | sort_by(.publishedAt) | reverse | .[12:] | .[].tagName' |
+          while read -r tag; do
+            [ "$tag" = "v$VERSION" ] && continue
+            gh release delete "$tag" --yes --cleanup-tag
+          done
+
+      # CurseForge (project 1831462): each new version once, with that hour's prices inside - never the hourly price
+      # builds. Needs the repository secret CF_API_TOKEN (an author upload token: CurseForge > account > API tokens;
+      # not the Core API key). The game version: the repository variable CF_GAME_VERSIONS (ids, comma-separated), else
+      # the newest version of CurseForge's WoW Forever version type. A failure here never stops the GitHub release.
+      - name: Is Wolf due on CurseForge?
+        # (v0.61) two lanes: every build goes to GitHub (the companion's people) at once; CurseForge only gets a version
+        # when it's released there by hand (Run workflow, "curseforge" true). (Update 109, Jay: "if it's a hotfix, it
+        # can go out instantly. But for bigger updates, we can just slowly trickle it in") a hotfix (HOTFIX > 0) goes
+        # now; a big update is marked and goes on the first run an hour or more later (curseforge_now: at once). (Update 113,
+        # Jay: "stop doing 6-hour updates... start doing 1-hour updates to CurseForge" - the 6 hours stay for the Den's
+        # prices only). (Update 122, Jay) no more hour's wait: every release goes to CurseForge at once, like the bigger
+        # addons' instant updates; a version still marked from before goes on the next run
+        id: cf
+        if: steps.feed.outputs.changed != 'false'
+        run: |
+          due=0; mark=0
+          if [ "${{ inputs.curseforge }}" = "true" ]; then
+            due=1; [ -f tools/feed/cache/.cf-pending ] && mark=1; rm -f tools/feed/cache/.cf-pending
+          elif [ -f tools/feed/cache/.cf-pending ]; then
+            due=1
+            echo "::notice::$(cat tools/feed/cache/.cf-pending), marked before Update 122, goes to CurseForge now"
+            rm -f tools/feed/cache/.cf-pending; mark=1
+          fi
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+          echo "mark=$mark" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to CurseForge
+        if: steps.cf.outputs.due == '1' && inputs.dry != 'true'
+        continue-on-error: true
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID || '1831462' }}
+          CF_GAME_VERSIONS: ${{ vars.CF_GAME_VERSIONS || '' }}
+        run: |
+          if [ -z "$CF_API_TOKEN" ]; then echo "::notice::No CF_API_TOKEN secret yet: CurseForge skipped"; exit 0; fi
+          API=https://wow.curseforge.com/api
+          if [ -z "$CF_GAME_VERSIONS" ]; then
+            curl -sSf -H "X-Api-Token: $CF_API_TOKEN" "$API/game/version-types" > /tmp/cf-types.json
+            curl -sSf -H "X-Api-Token: $CF_API_TOKEN" "$API/game/versions" > /tmp/cf-versions.json
+            CF_GAME_VERSIONS=$(node -e '
+              const types = JSON.parse(require("fs").readFileSync("/tmp/cf-types.json", "utf8"));
+              const versions = JSON.parse(require("fs").readFileSync("/tmp/cf-versions.json", "utf8"));
+              const forever = types.filter(t => /forever/i.test(t.name || "") || /forever/i.test(t.slug || "")).map(t => t.id);
+              console.error("CurseForge version types:", types.map(t => t.id + "=" + t.name).join(", "));
+              const pick = versions.filter(v => forever.includes(v.gameVersionTypeID)).sort((a, b) => b.id - a.id)[0];
+              if (pick) { console.error("picked", pick.id, pick.name); console.log(String(pick.id)); }
+            ')
+          fi
+          if [ -z "$CF_GAME_VERSIONS" ]; then
+            echo "::warning::No WoW Forever game version found on CurseForge: set the repository variable CF_GAME_VERSIONS"
+            exit 1
+          fi
+          # (Update 109) CurseForge gets the whole Wolf, its prices and recipes from Wolf's Den (tools/study/lite.py).
+          # Its own zip, never on GitHub; its notes are tools/curseforge/lite-changelog.md
+          rm -rf dist/lite && mkdir -p dist/lite && cp -r dist/WolfOfBootyBay dist/lite/WolfOfBootyBay && cp -r dist/WolfData dist/lite/WolfData
+          # (Update 110) renamed to tools/curseforge/public.py; the old path is kept for older Wolf checkouts
+          PUB=tools/curseforge/public.py; [ -f "$PUB" ] || PUB=tools/study/lite.py
+          python3 "$PUB" dist/lite/WolfOfBootyBay
+          # (Update 86) Wolf Beta's own version, as its code says it (it can be a hotfix of the update before the full
+          # Wolf's: tools/curseforge/lite-version.txt): its file and its name on CurseForge go by that ("Update 85.6")
+          LV=$(sed -n 's/^local RELEASE = "v\(.*\)"$/\1/p' dist/lite/WolfOfBootyBay/Core.lua)
+          HF=$(sed -n 's/^local HOTFIX = \([0-9]*\)$/\1/p' dist/lite/WolfOfBootyBay/Core.lua)
+          LV=${LV:-$VERSION}
+          MINOR=$(echo "$LV" | cut -d. -f2 | sed 's/^0*//')
+          # (Update 90) no hotfix: plain "Update 90" (the old one-liner failed the step under bash -e when HOTFIX was 0)
+          LNAME="Update ${MINOR:-0}"
+          if [ "${HF:-0}" != "0" ]; then LNAME="$LNAME.$HF"; fi
+          ( cd dist/lite && zip -qr "../Wolf-$LV.zip" WolfOfBootyBay WolfData )
+          CL=tools/curseforge/changelog.md; [ -f "$CL" ] || CL=tools/curseforge/lite-changelog.md
+          cp "$CL" /tmp/cf-changelog.md
+          # (Wolf's Den) Wolf Beta's prices and recipes come from Wolf's Den: a required dependency, so the CurseForge
+          # app and WowUp put it in with Beta (if CurseForge refuses the link - the Den not approved yet - Beta goes
+          # without it, and says so)
+          node -e '
+            const fs = require("fs");
+            const [lv, versions, name, den] = process.argv.slice(1);
+            const meta = {
+              changelog: fs.readFileSync("/tmp/cf-changelog.md", "utf8"),
+              changelogType: "markdown",
+              displayName: "Wolf " + name + " (v" + lv + ")",
+              releaseType: "release",
+              gameVersions: versions.split(",").map(Number).filter(Boolean),
+            };
+            fs.writeFileSync("/tmp/cf-meta-plain.json", JSON.stringify(meta));
+            meta.relations = { projects: [{ slug: "wolfs-den", projectID: Number(den), type: "requiredDependency" }] }; // (a number: CurseForge refuses text)
+            fs.writeFileSync("/tmp/cf-meta.json", JSON.stringify(meta));
+          ' "$LV" "$CF_GAME_VERSIONS" "$LNAME" "${{ vars.DEN_PROJECT_ID || '1862624' }}"
+          code=$(curl -sS -o /tmp/cf-response.txt -w "%{http_code}" -H "X-Api-Token: $CF_API_TOKEN" \
+            -F "metadata=</tmp/cf-meta.json" -F "file=@dist/Wolf-$LV.zip" \
+            "$API/projects/$CF_PROJECT_ID/upload-file")
+          cat /tmp/cf-response.txt; echo
+          if [ "$code" = "400" ] || [ "$code" = "422" ]; then
+            echo "::warning::CurseForge refused Wolf with Wolf's Den as a dependency (HTTP $code): uploading it without the link"
+            code=$(curl -sS -o /tmp/cf-response.txt -w "%{http_code}" -H "X-Api-Token: $CF_API_TOKEN" \
+              -F "metadata=</tmp/cf-meta-plain.json" -F "file=@dist/Wolf-$LV.zip" \
+              "$API/projects/$CF_PROJECT_ID/upload-file")
+            cat /tmp/cf-response.txt; echo
+          fi
+          if [ "$code" != "200" ]; then echo "::warning::CurseForge upload failed (HTTP $code)"; exit 1; fi
+          echo "::notice::Uploaded Wolf $LNAME (v$LV) to CurseForge (it shows once their review passes it)"
+
+      # (Wolf's Den) Wolf Beta's daily prices and every recipe, its own CurseForge project (1862624): packed from Wolf's
+      # WolfDen folder (tools/den/pack.sh) with the prices built above, named by the day ("Wolf's Den 2026.12.09"),
+      # with a one-line changelog (CurseForge's rules: every file says what changed). A failure here stops nothing.
+      - name: Upload Wolf's Den to CurseForge
+        if: steps.den.outputs.due == '1' && inputs.dry != 'true'
+        continue-on-error: true
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          DEN_PROJECT_ID: ${{ vars.DEN_PROJECT_ID || '1862624' }}
+          CF_GAME_VERSIONS: ${{ vars.CF_GAME_VERSIONS || '' }}
+        run: |
+          if [ ! -s /tmp/den/Prices.lua ]; then echo "::warning::No Den prices were built this run (nothing new from Blizzard?): tomorrow again"; exit 0; fi
+          if [ -z "$CF_API_TOKEN" ]; then echo "::notice::No CF_API_TOKEN secret: the Den skipped"; exit 0; fi
+          API=https://wow.curseforge.com/api
+          if [ -z "$CF_GAME_VERSIONS" ]; then
+            curl -sSf -H "X-Api-Token: $CF_API_TOKEN" "$API/game/version-types" > /tmp/cf-types.json
+            curl -sSf -H "X-Api-Token: $CF_API_TOKEN" "$API/game/versions" > /tmp/cf-versions.json
+            CF_GAME_VERSIONS=$(node -e '
+              const types = JSON.parse(require("fs").readFileSync("/tmp/cf-types.json", "utf8"));
+              const versions = JSON.parse(require("fs").readFileSync("/tmp/cf-versions.json", "utf8"));
+              const forever = types.filter(t => /forever/i.test(t.name || "") || /forever/i.test(t.slug || "")).map(t => t.id);
+              const pick = versions.filter(v => forever.includes(v.gameVersionTypeID)).sort((a, b) => b.id - a.id)[0];
+              if (pick) console.log(String(pick.id));
+            ')
+          fi
+          if [ -z "$CF_GAME_VERSIONS" ]; then echo "::warning::No WoW Forever game version found on CurseForge"; exit 1; fi
+          DAY=$(date -u +%Y.%m.%d.%H)
+          bash tools/den/pack.sh dist/den /tmp/den/Prices.lua "$DAY"
+          ( cd dist/den && zip -qr "../WolfDen-$DAY.zip" WolfDen WolfDen_* )
+          echo "::notice::Wolf's Den zip: $(du -k "dist/WolfDen-$DAY.zip" | cut -f1) KB ($(ls -d dist/den/WolfDen_* | wc -l) pieces)"
+          node -e '
+            const [day, versions] = process.argv.slice(1);
+            const when = new Date().toLocaleString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+            const meta = {
+              changelog: "Prices as of " + when + " UTC: every US WoW Forever auction house, the last 14 days.",
+              changelogType: "markdown",
+              displayName: "Wolf\x27s Den " + day,
+              releaseType: "release",
+              gameVersions: versions.split(",").map(Number).filter(Boolean),
+            };
+            require("fs").writeFileSync("/tmp/den-meta.json", JSON.stringify(meta));
+          ' "$DAY" "$CF_GAME_VERSIONS"
+          code=$(curl -sS -o /tmp/den-response.txt -w "%{http_code}" -H "X-Api-Token: $CF_API_TOKEN" \
+            -F "metadata=</tmp/den-meta.json" -F "file=@dist/WolfDen-$DAY.zip" \
+            "$API/projects/$DEN_PROJECT_ID/upload-file")
+          cat /tmp/den-response.txt; echo
+          if [ "$code" != "200" ]; then echo "::warning::Wolf's Den upload failed (HTTP $code)"; exit 1; fi
+          echo "::notice::Uploaded Wolf's Den $DAY ($(du -k "dist/WolfDen-$DAY.zip" | cut -f1) KB) to CurseForge"
+
+      # (Update 109) the CurseForge mark (a big update waiting its hour, or sent) is set after the cache was saved:
+      # saved once more, so the next run - restoring the newest - knows it
+      - name: Save the CurseForge mark
+        if: steps.cf.outputs.mark == '1' && inputs.dry != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: tools/feed/cache
+          key: feed-cache-${{ github.run_id }}-cf
