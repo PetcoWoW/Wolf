@@ -39,6 +39,8 @@ if [[ -z "$1" ]]; then
   # (Update 183) a CurseForge player's login with only the Den, in every state it can be in; and a farming run (each
   # loot's frames, what Wolf makes)
   ( python3 "$T/W/tools/test/dentest.py" "$T/B" "$T/hourly.lua" > "$T/outD" 2>&1; echo "exit $?" >> "$T/outD" ) &
+  # (Update 185) the next hour loaded with no /reload: the same as a /reload, and everything that can go wrong with it
+  ( python3 "$T/W/tools/test/hourtest.py" "$T/W" "$T/hourly.lua" --fuzz 40 > "$T/outH" 2>&1; echo "exit $?" >> "$T/outH" ) &
   ( python3 "$T/W/tools/test/memtest.py" "$T/W" "$T/hourly.lua" --seconds 330 --farm 22 --transfer --top 0 --budget-loot 40 \
       > "$T/outF" 2>&1; echo "exit $?" >> "$T/outF" ) &
   # (Update 167, Jay: "Wolf is climbing a lot in memory/fps drop usage after AH") a login and a visit to the auction
@@ -56,6 +58,11 @@ if [[ -f "$T/outD" ]]; then
   echo "A CurseForge player with only the Den:"
   grep "^DEN" "$T/outD" | sed 's/^/  /'
   grep -q "^exit 0" "$T/outD" || { fail=1; tail -5 "$T/outD"; }
+fi
+if [[ -f "$T/outH" ]]; then
+  echo "The next hour with no /reload:"
+  grep "^HOUR" "$T/outH" | cut -c1-300 | sed 's/^/  /'
+  grep -q "^exit 0" "$T/outH" || { fail=1; tail -5 "$T/outH"; }
 fi
 if [[ -f "$T/outF" ]]; then
   echo "Farming: $(grep -E "a loot \(" "$T/outF" | sed 's/^ *//')"

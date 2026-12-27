@@ -320,7 +320,7 @@ function E.Read(id)
     local F = FT.Feed
     local r = F and F.Read and F.Read(id)
     local x = { id = id }
-    local now, t, src = FT.Price(id)
+    local now, t, src, _, gone = FT.Price(id)
     x.now, x.t, x.src = now, t, src
     if not r then return x end
     x.usual, x.swing, x.vwap = r.usual, r.swing, r.vwap
@@ -341,7 +341,8 @@ function E.Read(id)
     -- (your scan or search, Blizzard's file, Auctionator) makes a cheap-listing buy: never another Wolf's alone, nor
     -- a saved one (after a reload Wolf can't tell whose it was)
     local seen = FT.Net and FT.Net.OWN_SOURCES or { full = true, mine = true, live = true, search = true, snipe = true, feed = true, auctionator = true }
-    if now and t and seen[src or ""] and time() - t <= LIVE_AGE and (not r.vwap or r.vwap >= r.usual * NORMAL) then
+    -- (Update 185) nor one that's sold out: its last price stands, but there's nothing to buy at it
+    if now and t and not gone and seen[src or ""] and time() - t <= LIVE_AGE and (not r.vwap or r.vwap >= r.usual * NORMAL) then
         local low = UsualLow(id)
         if low and now <= low * CHEAP then x.cheap, x.usualLow = true, low end
     end

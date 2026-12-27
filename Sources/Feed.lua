@@ -317,14 +317,40 @@ local function ReadOn(st, stopAt)
     return true
 end
 
-local function Finish(st)
+-- (Update 185) an item's price, how many are listed and in how many auctions in a newer hour laid over the file
+-- (F.HourTick, below); nothing: not listed that hour
+local function HourPrice(o, id)
+    local p, q, n = (Piece(o.data, o.raw[id]) or ""):match("^([^,]*),([^,]*),(.*)$")
+    return Dec(p), Dec(q), Dec(n)
+end
+local hours = {} -- house id -> the newest hour loaded this session: { t, n, data, raw = {}, rd..., rdRaw... }
+-- lay it over a house read from the file: its time, its prices, its read. The week behind them (sales, daily lows,
+-- hours of the day) stays the file's. Kept in `hours`, so a house read again (a setting changed) gets it again
+local function Lay(p, hid)
+    local o = hours[hid]
+    if not (p and o and (p.t or 0) < o.t) then return p end
+    p.fileT = p.fileT or p.t
+    p.t, p.hour = o.t, o
+    for id in pairs(p.items) do p.items[id] = nil end -- (read again as they're asked for, at the new prices)
+    for key, at in pairs({ rd = "rdRaw", nn = "nnRaw", fr = "frRaw", bt = "btRaw" }) do
+        if o[key] then p.text[key], p[at] = o[key], o[at] end
+    end
+    p.rec = o.rec or p.rec
+    return p
+end
+
+local function Finish(st, hid)
     local h, raw = st.h, st.raw
+    local out
     local items = setmetatable({}, {
         __mode = "v",
         __index = function(t, id)
             local rest = Piece(h.data, raw[id])
-            if not rest then return nil end
-            local e = Decode(rest)
+            local o = out and out.hour
+            if not rest and not (o and o.raw[id]) then return nil end
+            -- (an item only the newer hour has: a price, and nothing known of its week)
+            local e = rest and Decode(rest) or { sold = 0, value = 0, hours = 0, expired = 0, lowsRaw = "" }
+            if o and e then e.p, e.q, e.n = HourPrice(o, id) end
             rawset(t, id, e)
             return e
         end,
@@ -335,16 +361,17 @@ local function Finish(st)
     -- what sold each day (the Radar) and hour by hour (the item page's timeline): kept as text, an item read
     -- when asked for (F.SoldDays, F.Hourly)
     -- text: the feed's own texts the parts are read from (raw: id -> where its part starts in text.data)
-    return { t = h.t, firstDay = h.firstDay, items = items, raw = raw, count = st.n, seen = seen, est = h.est, own = h.own,
+    out = { t = h.t, firstDay = h.firstDay, items = items, raw = raw, count = st.n, seen = seen, est = h.est, own = h.own,
         text = { data = h.data, sold = h.sold, hourly = h.hourly, month = h.month, at = h.at, rd = h.rd, nn = h.nn, fr = h.fr, bt = h.bt },
         soldRaw = st.sold, soldFirst = h.soldFirst, hourRaw = st.hourly, hourFirst = h.hourFirst, monthRaw = st.month, pressRaw = st.press, atRaw = st.at, rdRaw = st.rd,
         nnRaw = st.nn, frRaw = st.fr, btRaw = st.bt, rec = h.rec }
+    return Lay(out, hid)
 end
 
-local function Parse(h, st)
+local function Parse(h, st, hid)
     st = st or NewRead(h)
     ReadOn(st)
-    return Finish(st)
+    return Finish(st, hid)
 end
 F.Parse = Parse
 
@@ -835,7 +862,7 @@ function F.House(house)
         local st = reading[hid]
         if st and st.h ~= h then st = nil end
         reading[hid] = nil
-        p = (type(h) == "table" and type(h.data) == "string") and Parse(h, st) or false
+        p = (type(h) == "table" and type(h.data) == "string") and Parse(h, st, hid) or false
         parsed[hid] = p
     end
     return p or nil
@@ -876,7 +903,7 @@ function F.Warm()
                 if done then
                     ticker:Cancel()
                     reading[hid] = nil
-                    if parsed[hid] == nil then parsed[hid] = Finish(st) end
+                    if parsed[hid] == nil then parsed[hid] = Finish(st, hid) end
                 end
                 local d = FT.Clock() - t0
                 spent, frames, worst = spent + d, frames + 1, math.max(worst, d)
@@ -1032,6 +1059,11 @@ local taking = false
 -- have the item. No tables made (the network's "changed since yours" reads it for every item it might send)
 function F.PriceOf(itemID, house)
     local h = F.House(house)
+    if h and h.hour then
+        local p, q = HourPrice(h.hour, itemID)
+        if not (p and p > 0) then return nil end
+        return p, q, h.t
+    end
     local at = h and h.raw and h.raw[itemID]
     if not at then return nil end
     local p, q = (Piece(h.text.data, at) or ""):match("^([^,]*),([^,]*),")
@@ -1089,10 +1121,16 @@ function F.Typical(itemID)
     return p, tonumber(r.baseT) or tonumber(FT.FEED.built)
 end
 
-function F.Take()
-    if taking or not F.On() then return end
+-- (Update 185) hour: a newer hour just read (F.HourTick) - its prices go into the history first, and only then does the
+-- feed turn to it and everything hear of it, once: nothing works with half of each. done(): the prices are in
+local takingAt = 0
+function F.Taking() return taking and GetTime() - takingAt < 120 end
+local function Taken() taking = false end
+function F.Take(hour, done, gone)
+    if F.Taking() or not F.On() then return end
     if FT.Scanner and FT.Scanner.mode then return end -- a scan of our own is running: it wins anyway
     local h = F.House()
+    if hour then h = { t = hour.t, count = hour.n, hour = hour } end
     if not (h and h.t and h.count > 0) then return end
     -- (Update 173) skipped only for a newer scan of the whole market: your own full scan, or a whole market another
     -- Wolf sent. A small transfer doesn't count (it left everything else on an older price); the items it brought keep
@@ -1101,14 +1139,25 @@ function F.Take()
     local own = math.max(meta.lastFull or 0, meta.lastPeerWhole or 0)
     if own >= h.t then return end
     if FT.Hist.HasScan(h.t) then return end         -- taken before
-    taking = true
+    taking, takingAt = true, GetTime()
+    local house = FT.houseKey
+    -- (Update 185) another auction house looked at meanwhile: these prices aren't its - the rest is let go
+    local function Mine()
+        if FT.houseKey == house then return true end
+        Taken()
+        if gone then gone() end
+        return false
+    end
     local sum = FT.Scanner.NewSummary()
     local ids = {}
-    for id in pairs(h.raw) do ids[#ids + 1] = id end
+    local from, text = h.raw, h.text and h.text.data
+    if h.hour then from, text = h.hour.raw, h.hour.data end
+    for id in pairs(from) do ids[#ids + 1] = id end
     -- a little each frame (only the price and how many are listed are read)
     FT.Job("feed:read", #ids, function(k)
+        if not Mine() then return false end
         local id = ids[k]
-        local p, q = (Piece(h.text.data, h.raw[id]) or ""):match("^([^,]*),([^,]*),")
+        local p, q = (Piece(text, from[id]) or ""):match("^([^,]*),([^,]*),")
         p, q = Dec(p), Dec(q)
         if p and p > 0 and q and q > 0 then
             sum.items[id] = { p = p, q = q }
@@ -1116,11 +1165,13 @@ function F.Take()
         end
     end, function()
         FT.Scanner.SaveSummary(sum, h.t, "feed", function(items)
-            taking = false
+            Taken()
             FT.Debug("feed: taken", items, "items of", FT.Ago(h.t))
+            if done then done() end
             FT.Fire("FT_SCAN_DONE", "feed")
-        end)
+        end, Mine)
     end)
+    return true
 end
 
 FT.On("FT_READY", function() C_Timer.After(2, F.Take) end)
@@ -1225,4 +1276,204 @@ function F.Describe()
     local h = F.House()
     if not h then return L["the price feed has no prices for this auction house"] end
     return string.format(L["price feed: %s items, %s"], FT.Num(h.count), FT.Ago(h.t))
+end
+
+---------------------------------------------------------------------------
+-- (Update 185, Jay: "we should make it so no one has to reload if they don't want to") The next hour, with no /reload.
+-- The game reads the add-on's files at login and /reload only - but an add-on that loads on demand is read from the disk
+-- when it's loaded, once a session (tried in the game, Dec 27, 2026). So the companion (1.7) keeps 24 small ones beside
+-- Wolf, WolfHour_01..24, each hour's prices in all of them, and Wolf loads the next one not loaded yet when a newer hour
+-- should be there: 24 hours of play without a /reload (which starts the count over).
+--   when     an hour and 25 minutes after the prices it has (Blizzard's hour + the robot + the companion), or as soon as
+--            another Wolf says it has newer ones; not newer after all: 5, 10, 15, 30, then 60 minutes later
+--   not in   a fight, an instance, a scan of yours, the first 20 minutes at an open auction house
+--   what     checked first (whole, this region's and realm type's, newer, about as many items as the file), read a little
+--            each frame, into the history, then laid over the file's house (Lay, above) - then said, once
+-- RULE R17: an hour comes in whole or not at all, and everything hears of it once, after it's in
+---------------------------------------------------------------------------
+do
+    local SLOTS = 24
+    local FIRST, WAITS, HINT_GAP = 3600 + 1500, { 300, 600, 900, 1800, 3600 }, 180
+    local AH_WAIT = 1200
+    -- spent: the folders loaded (or not loadable) this session; nextAt: not before; misses: tries in a row with nothing
+    -- newer; lastTry, dueSince: when (GetTime); reading: one on its way in; why: what stood in the way last (Wolf tips)
+    local st = { spent = {}, misses = 0, lastTry = -HINT_GAP }
+    F.hourState = st
+    F.hourLog = {}            -- the last few: what came of each
+    local function Say(text)
+        local l = F.hourLog
+        l[#l + 1] = date("%H:%M") .. " " .. text
+        if #l > 12 then table.remove(l, 1) end
+        FT.Debug("hour:", text)
+    end
+    local function Now() return GetServerTime and GetServerTime() or time() end
+    local function SlotName(i) return string.format("WolfHour_%02d", i) end
+    local function LoadedAlready(name)
+        local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+        local ok, a, b = pcall(fn or function() end, name)
+        return ok and (a or b) and true or false
+    end
+    local function NextSlot()
+        for i = 1, SLOTS do
+            if not st.spent[i] then
+                local name = SlotName(i)
+                local known, _, reason = Info(name)
+                if known and reason ~= "MISSING" and not LoadedAlready(name) then return i, name end
+                st.spent[i] = true
+            end
+        end
+        return nil
+    end
+    -- folders left this session (0: none there, or all used)
+    function F.HourSlots()
+        local n = 0
+        for i = 1, SLOTS do
+            if not st.spent[i] then
+                local known, _, reason = Info(SlotName(i))
+                if known and reason ~= "MISSING" and not LoadedAlready(SlotName(i)) then n = n + 1 end
+            end
+        end
+        return n
+    end
+    -- the new prices come by themselves here: folders left, and the companion there to fill them
+    function F.HourAuto()
+        return F.On() and NextSlot() ~= nil and FT.Companion ~= nil and FT.Companion.Running() and st.misses < 4
+    end
+
+    -- the house of it that's ours, checked: nil, why not
+    local function Ours(w)
+        if type(w) ~= "table" or w.v ~= 1 or w.done ~= true or type(w.houses) ~= "table" then return nil, "not a whole hour file" end
+        local rid, hid = F.RegionID(), F.HouseID("faction")
+        if not (rid and hid) then return nil, "realm type not known" end
+        local x = w.houses[rid .. ":" .. hid]
+        if type(x) ~= "table" then return nil, "not this auction house's" end
+        if type(x.t) ~= "number" or type(x.data) ~= "string" or type(x.n) ~= "number" or #x.data ~= x.len then return nil, "cut short" end
+        for _, k in ipairs({ "rd", "nn", "fr", "bt", "rec" }) do if x[k] ~= nil and type(x[k]) ~= "string" then return nil, "broken " .. k end end
+        if x.t > Now() + 3600 then return nil, "from the future" end
+        local r = Region()
+        local h = F.House("faction")
+        if not (r and h) then return nil, "no price file to lay it over" end
+        if x.t <= h.t then return nil, "same" end
+        if x.n < 300 or x.n < (h.count or 0) * 0.3 then return nil, "too few items (" .. x.n .. ")" end
+        return x, nil, hid
+    end
+
+    local function Wait(newHour)
+        if newHour then st.misses, st.nextAt = 0, nil return end
+        st.misses = st.misses + 1
+        st.nextAt = Now() + WAITS[math.min(st.misses, #WAITS)]
+    end
+
+    -- in the history (or a newer scan of yours stands): the feed turns to it, and everything hears of it
+    local function Turn(o, hid, built, quiet)
+        local was = FT.Fresh and FT.Fresh.Before and FT.Fresh.Before() or nil
+        hours[hid] = o
+        if parsed[hid] then Lay(parsed[hid], hid) end
+        if built and built > (tonumber(FT.FEED.built) or 0) then FT.FEED.built = built end
+        if FT.db then
+            if type(FT.db.feedLoaded) ~= "table" then FT.db.feedLoaded = {} end
+            FT.db.feedLoaded[tostring(hid)] = o.t
+            FT.db.feedBuilt = FT.FEED.built
+        end
+        F.hourAt = Now()
+        if FT.Fresh and FT.Fresh.After then FT.Fresh.After(was, o.t) end
+        Say("in: " .. o.n .. " items of " .. date("%H:%M", o.t))
+        FT.Fire("FT_READ_CHANGED", o.t)
+        if quiet then FT.Fire("FT_PRICES_CHANGED", "read") end
+    end
+
+    -- read a little each frame, then into the history
+    local function Read(x, hid, built)
+        local rd = NewRead({ data = x.data, rd = x.rd, nn = x.nn, fr = x.fr, bt = x.bt })
+        st.reading = rd
+        local ticker
+        ticker = FT.Ticker(0, function()
+            if not ReadOn(rd, FT.Clock() + 3) then return end
+            ticker:Cancel()
+            local o = { t = x.t, n = rd.n, data = x.data, raw = rd.raw, rec = x.rec }
+            for _, k in ipairs({ "rd", "nn", "fr", "bt" }) do
+                if x[k] then o[k], o[k .. "Raw"] = x[k], rd[k] end
+            end
+            if rd.n ~= x.n then st.reading = nil; Say("not taken: " .. rd.n .. " items read of " .. x.n) return Wait(false) end
+            local tries = 0
+            local function Go()
+                -- (a scan or the login's own prices going in: a moment later; a newer hour is on the way in two minutes)
+                if (F.Taking() or (FT.Scanner and FT.Scanner.mode)) and tries < 60 then
+                    tries = tries + 1
+                    return C_Timer.After(10, Go)
+                end
+                st.reading = nil
+                Wait(true)
+                local function In() Turn(o, hid, built) end
+                local function Gone() Turn(o, hid, built, true) end -- (another house on screen: laid over this one all the same)
+                -- the neutral house on screen, or a newer scan of yours or another Wolf's: nothing for the history
+                if F.HouseID(FT.house) == hid and F.Take(o, In, Gone) then return end
+                Gone()
+            end
+            Go()
+        end)
+    end
+
+    -- load the next folder now: true when a newer hour was in it. (Its file runs here: it only sets WolfHour)
+    function F.HourLoad()
+        if st.reading or not F.On() then return false end
+        st.lastTry = GetTime()
+        for _ = 1, 3 do
+            local i, name = NextSlot()
+            if not i then st.why = "no folder left" return false end
+            st.spent[i] = true
+            _G.WolfHour = nil
+            local fn = (C_AddOns and C_AddOns.LoadAddOn) or LoadAddOn
+            local ok, got, reason = pcall(fn, name)
+            if ok and not got and reason ~= "MISSING" and TurnOn(name) then ok, got, reason = pcall(fn, name) end
+            local w = _G.WolfHour
+            _G.WolfHour = nil
+            if ok and got then
+                local x, no, hid = Ours(w)
+                if x then st.why = nil; Read(x, hid, tonumber(w.built)) return true end
+                st.why = no
+                Say(name .. ": " .. tostring(no))
+                Wait(false)
+                return false
+            end
+            st.why = name .. " didn't load: " .. tostring(reason or got)
+            Say(st.why)
+        end
+        Wait(false)
+        return false
+    end
+
+    local function Held()
+        if InCombatLockdown and InCombatLockdown() then return true end
+        local inside, kind = FT.Instance()
+        if inside and kind ~= "none" then return true end
+        if st.reading or F.Taking() or (FT.Scanner and FT.Scanner.mode) then return true end
+        -- (at the auction house you're buying and posting: the hour waits until you leave, 20 minutes at most)
+        return FT.ahOpen == true and st.dueSince ~= nil and GetTime() - st.dueSince < AH_WAIT
+    end
+    function F.HourDue()
+        local t = F.On() and F.Ruleset() and F.Time("faction")
+        if not t then return false end
+        return Now() >= (st.nextAt or t + FIRST)
+    end
+    function F.HourTick()
+        if not F.HourDue() then st.dueSince = nil return end
+        if not NextSlot() then return end
+        -- (the companion wasn't running at the login: its folders may hold old hours - looked at now and then only)
+        if not (FT.Companion and FT.Companion.Running()) and GetTime() - st.lastTry < 2 * 3600 and st.lastTry > 0 then return end
+        st.dueSince = st.dueSince or GetTime()
+        if Held() then return end
+        F.HourLoad()
+    end
+    -- another Wolf has prices of t: newer than ours, so our companion has them too, or in a moment
+    function F.HourHint(t)
+        local mine = F.On() and F.Ruleset() and F.Time("faction")
+        if not (mine and tonumber(t)) or t < mine + 1200 or t > Now() + 3600 or not F.HourAuto() then return false end
+        if GetTime() - st.lastTry < HINT_GAP then return false end
+        st.nextAt = math.min(st.nextAt or (mine + FIRST), Now() + 30)
+        return true
+    end
+    F.hours = hours
+
+    FT.On("FT_READY", function() FT.Ticker(20, function() F.HourTick() end) end)
 end

@@ -603,6 +603,8 @@ local profitStale = false -- (Update 164) new prices waited at the auction house
 FT.On("FT_SCAN_DONE", function(mode)
     if mode == "mine" then return end
     if mode == "peer" and profitList and profitAt and time() - profitAt < PEER_REBUILD then return end
+    -- (Update 185) an hour of prices that came in while you're at the auction house: the big rebuild waits till you leave
+    if mode == "feed" and profitList and FT.ahOpen then profitStale = true return end
     profitList = nil
 end)
 FT.On("FT_PRICES_CHANGED", function(source)
@@ -610,7 +612,7 @@ FT.On("FT_PRICES_CHANGED", function(source)
     -- (Update 164) disenchant odds heard or learned ("de") move what crafts pay as slowly as another Wolf's prices
     if (source == "peer" or source == "de") and profitList and profitAt and time() - profitAt < PEER_REBUILD then return end
     -- (Update 164) your searches and the sniper's at the auction house: at most every FT.AH_CALM seconds there
-    if source == "search" and profitList and FT.HoldAtAH(profitAt) then profitStale = true return end
+    if (source == "search" and profitList and FT.HoldAtAH(profitAt)) or (source == "feed" and profitList and FT.ahOpen) then profitStale = true return end
     profitList = nil
 end)
 FT.On("AUCTION_HOUSE_CLOSED", function()

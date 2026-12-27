@@ -450,6 +450,26 @@ jobs:
           cat dist/release.json; echo
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - name: The hour's prices on their own
+        # (Update 185, Jay: "no one has to reload if they don't want to") a small file (~450 KB) the companion puts where Wolf
+        # loads it while you play (tools/feed/hour.mjs in WolfRobot). Its trouble never stops a release: without it the
+        # companion leaves the folders as they are and a /reload brings the prices, as before
+        if: steps.feed.outputs.changed != 'false' && env.HELD != '1'
+        run: |
+          pip install -q --break-system-packages lupa || true
+          # (each && the next: "set -e" does nothing inside an if, and a half-made note would stop every companion)
+          make() {
+            rm -f dist/Hour.lua /tmp/latest-hour.json &&
+            node tools/feed/hour.mjs dist/Feed.lua dist/Hour.lua &&
+            python3 -c 'import lupa.lua51 as l, sys; L = l.LuaRuntime(); L.execute(open("dist/Hour.lua").read()); sys.exit(0 if L.eval("WolfHour.done and next(WolfHour.houses) and true") else 1)' &&
+            SHA=$(sha256sum dist/Hour.lua | cut -d' ' -f1) && BUILT=$(sed -n '1s/^-- Wolf hour //p' dist/Hour.lua) && [ -n "$BUILT" ] &&
+            jq -c --arg sha "$SHA" --argjson built "$BUILT" --arg url "https://github.com/PetcoWoW/Wolf/releases/download/v$VERSION/Hour.lua" \
+              '. + { hourBuilt: $built, hourSha256: $sha, hourUrl: $url }' dist/latest.json > /tmp/latest-hour.json &&
+            jq -e '.built > 0 and .hourBuilt > 0 and .addonZip' /tmp/latest-hour.json > /dev/null &&
+            mv /tmp/latest-hour.json dist/latest.json
+          }
+          if ! make; then rm -f dist/Hour.lua; echo "::warning::No hour file this time: the companion's folders keep the last one"; fi
+
       - name: Does the game's Lua take the files?
         # (Dec 27, 2026) News, Intel, the web and the events are glued onto the price file above: one broken line and the
         # game drops all of it (tools/feed/loads.py in WolfRobot runs the files as the game does)
@@ -469,7 +489,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: PetcoWoW/Wolf
         run: |
-          gh release create "v$VERSION" "dist/WolfOfBootyBay-$VERSION.zip" dist/Feed.lua dist/latest.json dist/release.json \
+          gh release create "v$VERSION" "dist/WolfOfBootyBay-$VERSION.zip" dist/Feed.lua dist/latest.json dist/release.json $(ls dist/Hour.lua 2>/dev/null) \
             --title "v$VERSION" \
             --notes "Wolf with prices as of $(date -u '+%Y-%m-%d %H:%M') UTC." \
             --latest

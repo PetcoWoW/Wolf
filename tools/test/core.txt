@@ -188,6 +188,7 @@ seen x: 0.05 here, 0.15 at Blackwater
 "build":
   Print(This is Wolf <version> (<version>).)
   Print(|c{dim}Prices companion 2.1, checked 10m ago, last put in Wolf v0.106 2h ago, Wolf v0.107 waits for a game restart.|r)
+  Print(|c{dim}New prices come with a /reload (they load by themselves after the next start of the game, or the next /reload).|r)
 "nothing at all":
   Toggle()
 "build" without a companion:

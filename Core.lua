@@ -1807,6 +1807,10 @@ Command("build", function()
     local waiting = note.pending and (", " .. L["Wolf %s waits for a game restart"]:format(note.pending)) or ""
     FT.Print(FT.C("dim", L["Prices companion %s, checked %s%s%s."]:format(note.version or "?", FT.Ago(note.checked),
         updated, waiting)))
+    -- (Update 185) new prices with no /reload: how much of the day's worth of folders is left
+    local left = FT.Feed.HourSlots()
+    if left > 0 then FT.Print(FT.C("dim", string.format(L["New prices load by themselves: %d more hours before a /reload is needed."], left)))
+    else FT.Print(FT.C("dim", L["New prices come with a /reload (they load by themselves after the next start of the game, or the next /reload)."])) end
 end)
 -- (Update 83) what Wolf would have said in chat, for a bug report
 Command("log", function()

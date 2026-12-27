@@ -5,6 +5,7 @@
 ## Author: PetcoWoW
 ## X-Website: https://github.com/PetcoWoW/Wolf
 ## X-License: All Rights Reserved
+## X-WolfHours: 24
 ## SavedVariables: WolfOfBootyBayDB
 ## OptionalDeps: Auctionator, AuctionMaster, WolfData, WolfDen
 ## IconTexture: Interface\AddOns\WolfOfBootyBay\media\logo

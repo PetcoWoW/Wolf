@@ -41,7 +41,7 @@ send WOLFBBD GUILD: P | 1 | Fay-Doomhowl | @33 | 3 | 2
 send WOLFBBD PARTY: Q | 1 | <house> | @7618 | m | 3
 print: Nobody in your guild or group has fresher prices right now.
 print:   Fay: offered its prices but didn't begin sending: try again in a few minutes
-print:   Gus: their scan (15m ago) isn't fresher than your prices
+print:   Gus: their prices (15m ago) aren't newer than yours
 print:   Hal: hasn't scanned the whole auction house yet
 status after: nil
 -- we ask by whisper

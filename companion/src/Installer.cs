@@ -189,7 +189,7 @@ namespace WolfPrices
             try
             {
                 var f = Wow.Resolve(Settings.Load());
-                if (f != null) Prices.ClearNote(f);
+                if (f != null) { Prices.ClearNote(f); Hours.Remove(f); }
             }
             catch { }
             try { Directory.Delete(App.DataDir, true); } catch { }

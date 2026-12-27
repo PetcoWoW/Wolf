@@ -46,9 +46,11 @@ namespace WolfPrices
             var f = Wow.In(root, null);
             var outFile = Path.Combine(root ?? ".", "wolfprices-check.txt");
             if (f == null) { File.WriteAllText(outFile, "addon not found\n"); return 2; }
+            Hours.TestDir = Environment.GetEnvironmentVariable("WOLFPRICES_TEST_HOUR");
+            if (string.IsNullOrEmpty(Hours.TestDir)) Hours.TestDir = null;
             var r = Prices.Check(f);
-            File.WriteAllText(outFile, string.Format("ok={0} downloaded={1} ready={2} inGame={3} error={4} version={5} wolfUpdated={6} wolfPending={7} wolfError={8}\n",
-                r.Ok, r.Downloaded, r.Ready, r.InGame, r.Error, App.Version, r.Updated, r.Pending, AddonUpdate.Last.Error));
+            File.WriteAllText(outFile, string.Format("ok={0} downloaded={1} ready={2} inGame={3} error={4} version={5} wolfUpdated={6} wolfPending={7} wolfError={8} hours={9} hoursError={10} live={11}\n",
+                r.Ok, r.Downloaded, r.Ready, r.InGame, r.Error, App.Version, r.Updated, r.Pending, AddonUpdate.Last.Error, r.Hours, r.HoursError, r.Live));
             return r.Ok ? 0 : 1;
         }
 

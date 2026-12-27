@@ -14327,7 +14327,8 @@ step("network friends hello", function()
   sent = {}
   assert(X.PingFriends() == 0, "again within 6 hours: nobody")
   mock.run(5, 0.5)
-  assert(#sent == 0, "nothing sent the second time")
+  -- (hellos only: Wolf asking for prices meanwhile is its own thing)
+  for _, m in ipairs(sent) do assert(not (m.kind == "WHISPER" and m.text:sub(1, 2) == "H\t"), "no hello the second time") end
   -- a Wolf friend answers with its names: a Wolf user we know now
   local peers = side.peers or {}
   peers["Kev Crafter"] = nil
@@ -14841,6 +14842,161 @@ step("wolf tips", function()
   IsInGuild, GetNumGuildMembers, GetGuildRosterInfo, FT.ShowLink, FT.Net.ChatLocked, P.checked = keep.guild, keep.num, keep.info, keep.link, keep.locked, keep.checked
   assert(ok, err)
   print("wolf tips: sent, answered, listed")
+end)
+
+step("an hour passed on", function()
+  -- (Update 185) the hour told once, asked for at the right times, its dips taken from one Wolf when they fit
+  if mock.reloaded then return end
+  local X, N, F, H = FT.Share, FT.Net, FT.Feed, FT.Hist
+  local E = H.Enc
+  mock.now = math.ceil(mock.now)
+  local meta = FT.R().meta
+  local keep = { send = C_ChatInfo.SendAddonMessage, guild = IsInGuild, group = IsInGroup, random = math.random, print = FT.Print, tell = FT.Tell,
+    market = H.MarketTime, houseF = F.House, base = F.BaseRead, auto = F.HourAuto, hint = F.HourHint, noAuto = X.noAuto, ask = FT.S.shareAsk, sendOn = FT.S.shareSend,
+    told = FT.Side().hourTold, peers = FT.Side().peers, over = F.Overlay(), chan = N.ChanID, use = N.UseRead }
+  local sent, prints = {}, {}
+  C_ChatInfo.SendAddonMessage = function(prefix, text, kind, to) sent[#sent + 1] = { prefix = prefix, text = text, kind = kind, to = to } return true end
+  IsInGuild = function() return true end
+  IsInGroup = function() return false end
+  math.random = function(a) return a or 0.5 end
+  FT.Print = function(t) prints[#prints + 1] = tostring(t) end
+  FT.Tell = FT.Print
+  local function Sent(kind, from, to)
+    local n, last = 0, nil
+    for i = from or 1, #sent do
+      local f = { strsplit("\t", sent[i].text) }
+      if f[1] == kind and (not to or sent[i].to == to) and (kind ~= "Q" or sent[i].kind == "GUILD") then n, last = n + 1, f end
+    end
+    return n, last
+  end
+  local house = FT.WireKey()
+  local function Hear(prefix, sender, chan, ...) mock.fire("CHAT_MSG_ADDON", prefix, table.concat({ ... }, "\t"), chan, sender) end
+  local ok, err = pcall(function()
+    X.noAuto, FT.S.shareAsk, FT.S.shareSend = true, true, true
+    FT.Side().peers, FT.Side().hourTold = {}, nil
+    -- told once: first here, with its mark; again: not; one another Wolf told of: not
+    local t = mock.now - 9000
+    assert(X.AnnounceHour(t, 7400), "first with it: told")
+    local n, f = Sent("A")
+    assert(n == 1 and f[6] == "h", "marked as Blizzard's hour: " .. tostring(f and f[6]))
+    assert(not X.AnnounceHour(t, 7400) and Sent("A") == 1, "the same hour again (a /reload): not told twice")
+    H.MarketTime = function() return mock.now end
+    Hear("WOLFBBD", "Ann-Doomhowl", "GUILD", "A", "1", house, E(t + 3600), E(7000), "h")
+    assert(not X.AnnounceHour(t + 3600, 7400), "another Wolf told of that hour: quiet")
+    assert(not X.AnnounceHour(mock.now - 4 * 3600, 7400), "four hours old: no news")
+    assert(X.AnnounceHour(t + 7200, 7400), "the next one: told")
+    FT.S.shareSend = false; assert(not X.AnnounceHour(t + 10800, 1), "sharing off: nothing"); FT.S.shareSend = true
+
+    -- with the companion here: loaded from the disk, not asked for; asked for if it isn't there after all
+    H.MarketTime = function() return mock.now - 5400 end
+    local hinted
+    F.HourHint = function(x) hinted = x return true end
+    local from = #sent + 1
+    X.noAuto = nil
+    Hear("WOLFBBD", "Bo-Doomhowl", "GUILD", "A", "1", house, E(mock.now - 60), E(7000), "h")
+    mock.run(8, 0.25)
+    assert(hinted and Sent("Q", from) == 0, "the companion's copy first")
+    -- a scan (no mark) is never on the disk: asked for as ever
+    hinted = nil
+    Hear("WOLFBBD", "Bo-Doomhowl", "GUILD", "A", "1", house, E(mock.now - 30), E(7000))
+    mock.run(8, 0.25)
+    assert(not hinted and Sent("Q", from) >= 1, "a scan: asked for")
+    F.HourHint = function() return false end
+    X.Stop()
+
+    -- asking by itself: from 80 minutes on, every 10 minutes at first, then less and less; never with the companion here
+    F.HourAuto = function() return false end
+    local old = mock.now - 81 * 60
+    H.MarketTime = function() return old end
+    mock.run(3700, 5) -- (whatever was asked before is long ago)
+    old = mock.now - 60 * 60
+    from = #sent + 1
+    mock.run(18 * 60, 5)
+    assert(Sent("Q", from) == 0, "under 80 minutes old: nobody has newer, not asked")
+    mock.run(35 * 60, 5)
+    local n1 = Sent("Q", from)
+    assert(n1 >= 3 and n1 <= 5, "then every 10 minutes: " .. n1 .. " in 35")
+    from = #sent + 1
+    mock.run(6 * 3600, 20)
+    local n2 = Sent("Q", from)
+    assert(n2 >= 4 and n2 <= 9, "nobody has it: less and less, " .. n2 .. " in six hours")
+    F.HourAuto = function() return true end
+    old = old + 1
+    from = #sent + 1
+    mock.run(3 * 3600, 20)
+    assert(Sent("Q", from) == 0, "prices that load by themselves: not asked for")
+    X.noAuto = true
+
+    -- the clear answer
+    H.MarketTime = function() return mock.now - 33 * 60 end
+    prints = {}
+    X.Ask(true)
+    mock.run(1, 0.25)
+    for _, who in ipairs({ "Dani", "Mage", "Tellin" }) do Hear("WOLFBBD", who .. "-Doomhowl", "GUILD", "N", "1", house, UnitName("player"), "same", E(mock.now - 33 * 60)) end
+    Hear("WOLFBBD", "Goosin-Doomhowl", "GUILD", "N", "1", house, UnitName("player"), "busy", "0")
+    mock.run(60, 0.5)
+    local all = table.concat(prints, "\n")
+    assert(all:find("You're up to date", 1, true) and all:find("3 Wolf users", 1, true) and all:find("Goosin", 1, true) and not all:find("Nobody", 1, true), all)
+
+    -- one Wolf's read: taken when it fits ours, not when it doesn't
+    local T0 = mock.now - 5000
+    local usual = {}
+    for i = 1, 60 do usual[5000 + i * 3] = 1000 * i end
+    F.House = function() return { t = T0, rdRaw = {}, raw = {}, items = {}, text = {}, seen = {}, count = 0 } end
+    F.BaseRead = function(id) return usual[id] and { usual = usual[id], vwap = usual[id] } or nil end
+    F.SetOverlay(nil)
+    local function Payload(mult, extra)
+      local ids, bits = {}, {}
+      for id in pairs(usual) do ids[#ids + 1] = id end
+      table.sort(ids)
+      for _, id in ipairs(ids) do local u = math.floor(usual[id] * mult); bits[#bits + 1] = E(id) .. "=" .. E(u) .. "," .. E(200) .. "," .. E(math.floor(u * 0.7)) .. "," .. E(700) .. "," .. E(1000) end
+      for i = 1, extra or 0 do bits[#bits + 1] = E(900000 + i) .. "=" .. E(100) .. "," .. E(200) .. "," .. E(50) .. "," .. E(700) .. "," .. E(1000) end
+      return table.concat(bits, ";") .. "|"
+    end
+    local function Give(who, chan, t1, pay)
+      local sig = F.Fingerprint(pay)
+      local n = math.ceil(#pay / 180)
+      for i = 1, n do Hear("WOLFNET1", who .. "-Doomhowl", chan, "R", "1", house, "D", E(t1), sig, E(i), E(n), pay:sub((i - 1) * 180 + 1, i * 180), "v0.185") end
+    end
+    assert(N.FitsOurs(Payload(1.05)) and not N.FitsOurs(Payload(2)) and not N.FitsOurs(Payload(1, 90)) and not N.FitsOurs("junk") and not N.FitsOurs("|"), "what fits")
+    Give("Eve", "CHANNEL", T0 + 3600, Payload(2))
+    assert(not F.Overlay(), "one Wolf, usual prices twice ours: not taken")
+    Give("Eve", "CHANNEL", T0 + 3601, Payload(1, 90))
+    assert(not F.Overlay(), "one Wolf, items nobody knows: not taken")
+    FT.Side().trust = { Liar = { got = 1000, held = 900, t = time() } }
+    Give("Liar", "CHANNEL", T0 + 3602, Payload(1))
+    assert(not F.Overlay(), "a Wolf whose prices were held back before: not alone")
+    FT.Side().trust = nil
+    Give("Flo", "WHISPER", T0 + 3603, Payload(1.02))
+    assert(F.Overlay() and F.Overlay().t == T0 + 3603, "one Wolf, by whisper, fitting ours: taken")
+
+    -- asked for by whisper: given once, and only to one behind
+    from = #sent + 1
+    Hear("WOLFNET1", "Gil-Doomhowl", "WHISPER", "R", "1", house, "G", E(T0), "--", "v0.185")
+    Hear("WOLFNET1", "Gil-Doomhowl", "WHISPER", "R", "1", house, "G", E(T0), "--", "v0.185")
+    mock.run(120, 0.25)
+    local want = math.ceil(#Payload(1.02) / 180)
+    local got = 0
+    for i = from, #sent do if sent[i].to == "Gil" and sent[i].text:find("^R\t1\t[^\t]*\tD") then got = got + 1; assert(#sent[i].text <= 250) end end
+    assert(got == want, "Gil gets it once: " .. got .. " of " .. want)
+    from = #sent + 1
+    Hear("WOLFNET1", "Hal-Doomhowl", "WHISPER", "R", "1", house, "G", E(T0 + 3603), "--", "v0.185")
+    Hear("WOLFNET1", "Ida-Doomhowl", "GUILD", "R", "1", house, "G", E(T0), "--", "v0.185")
+    mock.run(30, 0.25)
+    for i = from, #sent do assert(not (sent[i].text:find("^R\\t1\\t[^\\t]*\\tD") and (sent[i].to == "Hal" or sent[i].to == "Ida")), "one who has it, or asks out loud: nothing (" .. sent[i].text:sub(1, 60) .. ")") end
+    from = #sent + 1
+    for i = 1, 9 do Hear("WOLFNET1", "Jo" .. i .. "-Doomhowl", "WHISPER", "R", "1", house, "G", E(T0), "--", "v0.185") end
+    mock.run(5, 0.25)
+    assert(N.Queued() < 300, "nine at once: two served, the rest later")
+  end)
+  C_ChatInfo.SendAddonMessage, IsInGuild, IsInGroup, math.random, FT.Print, FT.Tell = keep.send, keep.guild, keep.group, keep.random, keep.print, keep.tell
+  H.MarketTime, F.House, F.BaseRead, F.HourAuto, F.HourHint = keep.market, keep.houseF, keep.base, keep.auto, keep.hint
+  X.noAuto, FT.S.shareAsk, FT.S.shareSend = keep.noAuto, keep.ask, keep.sendOn
+  FT.Side().hourTold, FT.Side().peers = keep.told, keep.peers
+  F.SetOverlay(keep.over)
+  if FT.Engine then FT.Engine.Forget() end
+  if not ok then error(err, 0) end
+  print("an hour passed on: told once, asked for in time, one Wolf's read checked")
 end)
 
 step("logout", function() mock.fire("PLAYER_LOGOUT") end)

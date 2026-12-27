@@ -355,6 +355,9 @@ do
             local t = F.Time()
             if t and time() - t > OLD_PRICES then P.Note("O", math.floor((time() - t) / 86400) .. " days old") end
         end
+        -- (Update 185) the companion's hourly folders are there but none would load
+        local hs = F.hourState
+        if hs and hs.why and hs.why:find("didn't load", 1, true) then P.Note("D", hs.why) end
         local none = {}
         for _, id in ipairs(KNOWN) do if not FT.Price(id) then none[#none + 1] = id end end
         if #none > 0 then P.Note("P", #none .. " of " .. #KNOWN .. " common materials: items " .. table.concat(none, ", ")) end

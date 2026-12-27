@@ -586,7 +586,7 @@ local function WhyNot(r)
     local why = r.why
     if why == "old" and (r.t or 0) <= 0 then return L["hasn't scanned the whole auction house yet"] end
     if why == "old" then return L["their last scan is too old to pass on (%s, older than 3 days)"]:format(FT.Ago(r.t)) end
-    if why == "same" then return L["their scan (%s) isn't fresher than your prices"]:format(FT.Ago(r.t)) end
+    if why == "same" then return L["their prices (%s) aren't newer than yours"]:format(FT.Ago(r.t)) end
     if why == "off" then return L["has Share my scans turned off"] end
     if why == "nostart" then return L["offered its prices but didn't begin sending: try again in a few minutes"] end
     return L["busy (sending prices or in a fight): try again in a few minutes"]
@@ -602,6 +602,19 @@ local function Report(a)
         return
     end
     table.sort(names)
+    -- (Update 185, Jay read "nobody has fresher prices" as a failure: he was up to date) the good news said as such
+    local same, best, rest = 0, 0, {}
+    for _, name in ipairs(names) do
+        local r = a.replies[name]
+        if r.why == "same" then same, best = same + 1, math.max(best, r.t or 0) else rest[#rest + 1] = name end
+    end
+    if same > 0 and best < FT.Hist.MarketTime() + NEWER_BY then
+        FT.Print((same == 1 and L["You're up to date (your prices: %s): 1 Wolf user answered, with nothing newer (%s)."]
+            or L["You're up to date (your prices: %s): %d Wolf users answered, with nothing newer (the newest: %s)."]):format(
+            unpack(same == 1 and { FT.Ago(FT.Hist.MarketTime()), FT.Ago(best) } or { FT.Ago(FT.Hist.MarketTime()), same, FT.Ago(best) })))
+        for i = 1, math.min(#rest, 4) do FT.Print("  " .. rest[i] .. ": " .. WhyNot(a.replies[rest[i]])) end
+        return
+    end
     FT.Print(L["Nobody in your guild or group has fresher prices right now."])
     for i = 1, math.min(#names, 6) do
         FT.Print("  " .. names[i] .. ": " .. WhyNot(a.replies[names[i]]))
@@ -1069,7 +1082,16 @@ local function Finish(sender, ended)
     FT.PricesCameFrom(st.hourly and "hourly" or "scan", st.from, st.taken, st.t)
     FT.Fire("FT_SCAN_DONE", "peer")
     -- (Update 123) passed on: the Wolf users we know hear of it from us too
-    if ended or st.got >= st.count * 0.9 then C_Timer.After(2 + math.random() * 3, function() X.Announce(st.t, st.got) end) end
+    -- (Update 185) Blizzard's hour, heard from the one who told everyone: passed on to a few only (`few`)
+    if ended or st.got >= st.count * 0.9 then
+        C_Timer.After(2 + math.random() * 3, function() X.Announce(st.t, st.got, st.hourly and "h" or nil, st.hourly) end)
+    end
+    -- (Update 185) and the dips of that hour, when its sender shares no guild or channel with us
+    if st.hourly and FT.Net and FT.Net.AskRead and FT.Feed and FT.Feed.ReadT and st.t > FT.Feed.ReadT() + NEWER_BY then
+        C_Timer.After(5 + math.random() * 10, function()
+            if FT.Feed.ReadT() < st.t then FT.Net.AskRead(st.from) end
+        end)
+    end
 end
 
 -- Exchange pressed while it runs: it stops. Asking ends; what came in stays (it's in the history), the rest of
@@ -1114,16 +1136,20 @@ function X.Announced()
     if told.doneAt and GetTime() < told.doneAt then return nil, told.guild, true end
     return Size(told.names), told.guild
 end
-function X.Announce(t, count)
+-- origin "h": Blizzard's hour, not a scan (Update 185); few: heard from someone who told everyone already - only the ten
+-- Wolf users heard from most lately, and no channel
+local FEW = 10
+function X.Announce(t, count, origin, few)
     if not X.On() or FT.S.shareSend == false or not t or t <= 0 or t == told.t or not FT.houseKey then return false end
-    if Fighting() then C_Timer.After(10, function() X.Announce(t, count) end) return false end
+    if Fighting() then C_Timer.After(10, function() X.Announce(t, count, origin, few) end) return false end
     told = { t = t, names = {}, guild = false }
     local fields = { "A", PROTO, FT.WireKey(), Enc(ToWire(t)), Enc(math.min(count or 0, MAX_ITEMS)) }
+    if origin then fields[#fields + 1] = origin end
     local inGuild = {}
-    for _, channel in ipairs(Broadcasts()) do
+    for _, channel in ipairs(few and {} or Broadcasts()) do
         if Say(channel, unpack(fields)) and channel == "GUILD" then told.guild = true end
     end
-    if told.guild then EachGuildMember(function(name) inGuild[Short(name)] = true end) end
+    if told.guild or (few and IsInGuild and IsInGuild()) then EachGuildMember(function(name) inGuild[Short(name)] = true end) end
     -- the rest by whisper: the ones heard from most lately first
     local list = {}
     for _, p in pairs(Peers()) do
@@ -1132,10 +1158,11 @@ function X.Announce(t, count)
         end
     end
     table.sort(list, function(a, b) if (a.t or 0) ~= (b.t or 0) then return (a.t or 0) > (b.t or 0) end return a.n < b.n end)
-    local whispers = math.min(ANNOUNCE_MAX, #list)
+    local most = few and FEW or ANNOUNCE_MAX
+    local whispers = math.min(most, #list)
     told.doneAt = GetTime() + math.max(0, whispers - WHISPER_BURST) * WHISPER_GAP + (whispers > 0 and BOUNCE_WAIT or 0)
     if whispers > 0 then C_Timer.After(told.doneAt - GetTime() + 0.1, function() FT.Fire("FT_SHARE_ANNOUNCED") end) end
-    for i = 1, math.min(ANNOUNCE_MAX, #list) do
+    for i = 1, math.min(most, #list) do
         local name = list[i].n
         C_Timer.After(i <= WHISPER_BURST and 0 or (i - WHISPER_BURST) * WHISPER_GAP, function()
             if told.t ~= t then return end
@@ -1145,7 +1172,7 @@ function X.Announce(t, count)
             end
         end)
     end
-    Log("told of our scan of", FT.Ago(t), "- guild:", tostring(told.guild), "- whispers:", math.min(ANNOUNCE_MAX, #list))
+    Log("told of our scan of", FT.Ago(t), "- guild:", tostring(told.guild), "- whispers:", math.min(most, #list))
     FT.Fire("FT_SHARE_ANNOUNCED")
     return true
 end
@@ -1157,14 +1184,34 @@ function X.NotTold(name)
     end
 end
 
+-- (Update 185, Jay: "no one has to reload if they don't want to") a new hour of Blizzard's prices came in here - at the
+-- login, or from the companion while playing: told like a scan, by the first Wolf that has it. Every Wolf with the
+-- companion gets it within the same minutes, so each waits its own moment, and whoever heard of it stays quiet
+-- RULE R18: an hour is told once: a Wolf that heard of it doesn't tell everyone again
+local HOUR_OLD = 3 * 3600
+local heardOf = 0 -- the newest prices another Wolf told of
+function X.AnnounceHour(t, count)
+    if not (X.On() and t and time() - t < HOUR_OLD) or FT.S.shareSend == false then return false end
+    local side = FT.Side()
+    if heardOf >= t - 60 or (tonumber(side.hourTold) or 0) >= t then return false end
+    side.hourTold = t
+    return X.Announce(t, count, "h")
+end
+
 -- someone tells of a scan: fresher than ours, we ask them (and whoever else is on that channel) at once
-function X.OnAnnounce(channel, sender, house, tWire, countText)
+function X.OnAnnounce(channel, sender, house, tWire, countText, origin)
     if not X.On() or not Ours(house) or IsMe(sender) then return end
     local w = Dec(tWire)
     if not w then return end
     local t = math.min(FromWire(w), time())
     Log(Short(sender), "tells of a scan of", FT.Ago(t), "on", channel, "-", Dec(countText) or 0, "items")
+    if origin == "h" and t > heardOf then heardOf = t end
     if not Fresh(t) or t < FT.Hist.MarketTime() + NEWER_BY then return end
+    -- (Update 185) our companion has that hour too: loaded from the disk, not asked for - unless it isn't there after all
+    if origin == "h" and FT.Feed and FT.Feed.HourHint and FT.Feed.HourHint(t) then
+        C_Timer.After(300, function() if FT.Hist.MarketTime() + NEWER_BY <= t then X.AskSoon() end end)
+        return
+    end
     if X.Doubtful(sender) then Log(Short(sender), "- doubtful lately: not followed") return end
     C_Timer.After(0.5 + math.random() * ANNOUNCE_JITTER, function()
         if ask or out or Receiving() or Fighting() or Scanning() then return end
@@ -1182,7 +1229,7 @@ end
 local ASKED = {
     Q = function(channel, sender, f) OnAsk(channel, sender, f[3], f[4], f[5]) end,
     H = function(channel, sender, f) X.OnNames(sender, f[3], f[4]) end,
-    A = function(channel, sender, f) X.OnAnnounce(channel, sender, f[3], f[4], f[5]) end,
+    A = function(channel, sender, f) X.OnAnnounce(channel, sender, f[3], f[4], f[5], f[6]) end,
     O = function(channel, sender, f) OnOffer(channel, sender, f[3], f[4], f[5]) end,
     N = function(channel, sender, f) OnNo(channel, sender, f[3], f[4], f[5], f[6]) end,
     P = function(channel, sender, f) OnPick(channel, f[3], f[5], f[6], sender) end,
@@ -1348,12 +1395,24 @@ end
 -- soon: (Update 150) another Wolf has a newer hourly read, so a newer hourly file: asked for at once (at most every
 -- SOON_EVERY), not at the next hour
 local SOON_EVERY = 600
+-- (Update 185) an hour's prices reach the first Wolf some 80 minutes after Blizzard took them: from then on it's asked
+-- for every 10 minutes, not once an hour; nobody has it - 10, 10, 20, 40, then 60 minutes apart, until prices come
+local HOUR_OUT, AGAIN = 80 * 60, { 600, 600, 1200, 2400, 3600 }
+local asks, askedFor = 0, nil
 local function AskByItself(soon)
     if not X.On() or X.noAuto or FT.S.shareAsk == false or ask or out or Receiving() or Fighting() or Scanning() then return end
     local now = time()
     if soon then
         if now - lastAuto < SOON_EVERY then return end
-    elseif now - FT.Hist.MarketTime() < AUTO_EVERY or now - lastAuto < AUTO_EVERY then return end
+    else
+        local mine = FT.Hist.MarketTime()
+        if mine ~= askedFor then askedFor, asks = mine, 0 end
+        if now - mine < (lastAuto == 0 and AUTO_EVERY or HOUR_OUT) then return end
+        if now - lastAuto < AGAIN[math.min(asks + 1, #AGAIN)] then return end
+        -- (the companion brings it here by itself)
+        if FT.Feed and FT.Feed.HourAuto and FT.Feed.HourAuto() then return end
+        asks = asks + 1
+    end
     if #Broadcasts() == 0 and not next(Peers()) then return end
     lastAuto = now
     X.Ask(false)
@@ -1367,6 +1426,12 @@ FT.On("FT_SCAN_DONE", function(kind)
     if kind == "peer" then return end
     -- (Update 123) a whole-house scan of ours: every Wolf user we can reach hears of it
     if kind == "full" then C_Timer.After(1, function() X.Announce(FT.Hist.OwnMarketTime(), FT.db and FT.db.lastFullCount) end) end
+    -- (Update 185) Blizzard's hour: told too, once among all the Wolfs that got it
+    if kind == "feed" then
+        local h = FT.Feed and FT.Feed.House and FT.Feed.House()
+        local t, n = h and h.t, h and (h.hour and h.hour.n or h.count)
+        if t then C_Timer.After(8 + math.random() * 40, function() if FT.Hist.MarketTime() <= t + 60 then X.AnnounceHour(t, n) end end) end
+    end
     local mine = FT.Hist.MarketTime()
     for sender, st in pairs(ins) do
         if st.t < mine + NEWER_BY then

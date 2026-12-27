@@ -125,6 +125,99 @@ jobs:
           if (-not $tray.HasExited) { throw 'the running one was not closed' }
           "installed over a running copy: ok"
 
+      - name: The hour's folders (1.7)
+        shell: pwsh
+        run: |
+          # a developer's copy of Wolf (made with git: Wolf itself is left alone), and an hour of our own
+          $wow = Join-Path $env:RUNNER_TEMP 'wowhour'
+          $addons = Join-Path $wow '_forever_\Interface\AddOns'
+          $addon = Join-Path $addons 'WolfOfBootyBay'
+          New-Item -ItemType Directory -Force -Path (Join-Path $addon 'Data'), (Join-Path $addon '.git') | Out-Null
+          Copy-Item WolfOfBootyBay.toc $addon
+          Copy-Item Data\Companion.lua (Join-Path $addon 'Data')
+          $test = Join-Path $env:RUNNER_TEMP 'hour'
+          New-Item -ItemType Directory -Force -Path $test | Out-Null
+          function Hour($built, $wrong) {
+            [IO.File]::WriteAllText("$test\Hour.lua", "-- Wolf hour $built`nWolfHour = { v = 1, built = $built, houses = {}, done = true }`n" + ('-- pad' * 5000))
+            $sha = (Get-FileHash "$test\Hour.lua" -Algorithm SHA256).Hash.ToLower()
+            if ($wrong) { $sha = '0' * 64 }
+            @{ hourBuilt = $built; hourSha256 = $sha; hourUrl = 'https://github.com/PetcoWoW/Wolf/releases/download/v0/Hour.lua' } | ConvertTo-Json -Compress | Set-Content "$test\hour.json" -Encoding ascii
+          }
+          function Check() {
+            $env:WOLFPRICES_TEST_HOUR = $test
+            $p = Start-Process -FilePath out\WolfPrices.exe -ArgumentList @('--check', "`"$wow`"") -Wait -PassThru
+            $env:WOLFPRICES_TEST_HOUR = ''
+            if ($p.ExitCode -ne 0) { throw "check exited $($p.ExitCode)" }
+            $r = Get-Content (Join-Path $wow 'wolfprices-check.txt') -Raw
+            Write-Host $r
+            return $r
+          }
+          function Holds($i, $built) { return (Get-Content "$addons\WolfHour_$i\Prices.lua" -TotalCount 1) -eq "-- Wolf hour $built" }
+          Hour 1000 $false
+          $r = Check
+          $dirs = @(Get-ChildItem $addons -Directory -Filter 'WolfHour_*')
+          if ($dirs.Count -ne 24 -or $r -notmatch 'hours=24 ') { throw "24 folders with the hour, not $($dirs.Count)" }
+          $toc = Get-Content "$addons\WolfHour_24\WolfHour_24.toc" -Raw
+          if ($toc -notmatch '## LoadOnDemand: 1' -or $toc -notmatch '## Interface: \d{5}' -or $toc -notmatch "Prices.lua") { throw "its toc: $toc" }
+          if ((Get-Content WolfOfBootyBay.toc | Select-String '^## Interface:').Line.Trim() -ne ($toc -split "`n")[0].Trim()) { throw 'another game version than Wolf' }
+          if ((Check) -notmatch 'hours=0 ') { throw 'the same hour written twice' }
+          Hour 2000 $false
+          if ((Check) -notmatch 'hours=24 ' -or -not (Holds '01' 2000) -or -not (Holds '24' 2000)) { throw 'the next hour' }
+          # a download that isn't what the robot made: everything stays
+          Hour 3000 $true
+          $r = Check
+          if ($r -notmatch 'hours=0 ' -or $r -notmatch 'fingerprint' -or -not (Holds '05' 2000)) { throw 'a wrong fingerprint went in' }
+          # one file held open (the game, a virus scanner): the other 23 go on, that one at the next check
+          Hour 3000 $false
+          $lock = [IO.File]::Open("$addons\WolfHour_07\Prices.lua", 'Open', 'Read', 'None')
+          $r = Check
+          if ($r -notmatch 'hours=23 ' -or $r -notmatch 'WolfHour_07') { throw 'one held open' }
+          $lock.Close()
+          if (-not (Holds '07' 2000)) { throw 'the one held open was damaged' }
+          if ((Check) -notmatch 'hours=1 ' -or -not (Holds '07' 3000)) { throw 'the one held open, later' }
+          # read-only, emptied, deleted, half a file left behind by a crash: put right
+          Set-ItemProperty "$addons\WolfHour_02\Prices.lua" IsReadOnly $true
+          Set-Content "$addons\WolfHour_03\Prices.lua" ''
+          Remove-Item -Recurse -Force "$addons\WolfHour_04"
+          Set-Content "$addons\WolfHour_05\Prices.lua.new" 'half'
+          Remove-Item "$addons\WolfHour_06\WolfHour_06.toc"
+          Hour 4000 $false
+          $r = Check
+          foreach ($i in '01','03','04','05','06','24') { if (-not (Holds $i 4000)) { throw "WolfHour_$i not put right" } }
+          if (-not (Test-Path "$addons\WolfHour_06\WolfHour_06.toc")) { throw 'a toc not put back' }
+          if (Test-Path "$addons\WolfHour_05\Prices.lua.new") { throw 'the half file is still there' }
+          "read-only one: $(Get-Content "$addons\WolfHour_02\Prices.lua" -TotalCount 1)"
+          # an older note than what's there (a slow mirror): nothing goes back
+          Hour 3500 $false
+          if ((Check) -notmatch 'hours=0 ' -or -not (Holds '01' 4000)) { throw 'went back to an older hour' }
+          # the game knows the folders only when it started after they were made
+          Copy-Item "$env:WINDIR\System32\PING.EXE" (Join-Path $wow '_forever_\WowClassic.exe')
+          $game = Start-Process -FilePath (Join-Path $wow '_forever_\WowClassic.exe') -ArgumentList '-n 120 127.0.0.1' -PassThru -WindowStyle Hidden
+          Start-Sleep 2
+          if ((Check) -notmatch 'live=True') { throw 'started after the folders: live' }
+          Remove-Item -Recurse -Force (Join-Path $addons 'WolfHour_24'); Start-Sleep 1
+          if ((Check) -notmatch 'live=False') { throw 'a folder made while the game runs: not live' }
+          Stop-Process -Id $game.Id -Force
+          # a Wolf from before (its toc says nothing of hours): left alone
+          $old = Join-Path $env:RUNNER_TEMP 'wowold'
+          $oa = Join-Path $old '_forever_\Interface\AddOns\WolfOfBootyBay'
+          New-Item -ItemType Directory -Force -Path (Join-Path $oa 'Data'), (Join-Path $oa '.git') | Out-Null
+          Get-Content WolfOfBootyBay.toc | Where-Object { $_ -notmatch 'X-WolfHours' } | Set-Content (Join-Path $oa 'WolfOfBootyBay.toc')
+          $env:WOLFPRICES_TEST_HOUR = $test
+          Start-Process -FilePath out\WolfPrices.exe -ArgumentList @('--check', "`"$old`"") -Wait
+          $env:WOLFPRICES_TEST_HOUR = ''
+          if (Get-ChildItem (Join-Path $old '_forever_\Interface\AddOns') -Directory -Filter 'WolfHour_*') { throw 'folders for a Wolf that does not know them' }
+          # uninstalled: ours go, a folder that only looks like ours stays
+          New-Item -ItemType Directory -Force -Path (Join-Path $addons 'WolfHour_30') | Out-Null
+          $data = Join-Path $env:APPDATA 'WolfPrices'
+          New-Item -ItemType Directory -Force -Path $data | Out-Null
+          Set-Content (Join-Path $data 'settings.txt') @("wowRoot=$wow", 'flavor=_forever_')
+          Start-Process -FilePath out\WolfPrices.exe -ArgumentList @('--uninstall', '--quiet') -Wait
+          $left = @(Get-ChildItem $addons -Directory -Filter 'WolfHour_*' | ForEach-Object Name)
+          if ("$left" -ne 'WolfHour_30') { throw "left after uninstalling: $left" }
+          if (-not (Test-Path (Join-Path $addon 'WolfOfBootyBay.toc'))) { throw 'uninstalling took Wolf with it' }
+          "the hour's folders: all good"
+
       - name: Pictures of its windows
         shell: pwsh
         run: |

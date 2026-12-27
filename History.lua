@@ -529,7 +529,11 @@ end
 -- Prices coming in
 ---------------------------------------------------------------------------
 local lastSource
-local function SayChanged() FT.Fire("FT_PRICES_CHANGED", lastSource) end
+-- (Update 185) while an hour of prices is still going in, nobody hears of the half of it: once, when it's in
+local function SayChanged()
+    if FT.Feed and FT.Feed.Taking and FT.Feed.Taking() then return FT.Debounce("pricesChanged", 1.0, SayChanged) end
+    FT.Fire("FT_PRICES_CHANGED", lastSource)
+end
 
 local scratch = {}
 local function Median(arr, cnt)
@@ -601,6 +605,8 @@ end
 -- a full scan didn't find it: none listed now (its last price is kept)
 function H.Gone(id, t, source)
     local cur = st.latest[id]
+    -- (Update 185) seen listed since then (your search, another Wolf's): an older list without it doesn't unsay that
+    if cur and not cur.gone and (cur.t or 0) > (t or time()) then return end
     local p = cur and cur.p
     if not p then
         local d = Today(id)

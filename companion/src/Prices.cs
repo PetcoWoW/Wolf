@@ -19,6 +19,9 @@ namespace WolfPrices
         public string Error;
         public string Updated;  // (1.1) Wolf's version put in by this check
         public string Pending;  // ...or waiting for the game to close
+        public int Hours;       // (1.7) folders the newest hour went into
+        public string HoursError;
+        public bool Live;       // (1.7) Wolf loads new prices by itself: no /reload for them
     }
 
     static class Prices
@@ -205,6 +208,8 @@ namespace WolfPrices
                 res.Updated = up.Updated;
                 res.Pending = up.Pending;
                 WriteNote(f, disk, settings, up);
+                // (1.7) the same hour, where Wolf can load it while you play
+                res.Hours = WolfPrices.Hours.Run(f, info, out res.HoursError);
             }
             catch (Exception e)
             {
@@ -213,6 +218,7 @@ namespace WolfPrices
                 Log.Write("check failed: " + e.Message);
             }
             res.InGame = InGame(f);
+            res.Live = WolfPrices.Hours.Live(f);
             return res;
         }
 

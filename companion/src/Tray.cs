@@ -159,7 +159,14 @@ namespace WolfPrices
                         Soon(RetryMinutes[Math.Min(fails, RetryMinutes.Length - 1)] * 60);
                         fails++;
                     }
-                    else { fails = 0; retry.Stop(); }
+                    else
+                    {
+                        fails = 0;
+                        retry.Stop();
+                        // (1.7) the next hour is due any minute: looked for every 5 minutes, not 15 (a note of a few hundred
+                        // bytes), so Wolf finds it on the disk when it loads it; over 4 hours old, the robot is the late one
+                        if (r != null && r.Ready > 0 && Fmt.Now() - r.Ready > 75 * 60 && Fmt.Now() - r.Ready < 4 * 3600) Soon(5 * 60);
+                    }
                     Watch();
                     Show();
                 });

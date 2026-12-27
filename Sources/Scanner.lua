@@ -237,10 +237,13 @@ function S.Ingest(acc, t, source, done)
 end
 
 -- after a whole-house read: what we know of that wasn't listed is gone for now; then after()
-local function NotListed(seen, t, after)
+local function NotListed(seen, t, after, mine)
     local missing = {}
     FT.Hist.EachItem(function(id) if seen[id] == nil then missing[#missing + 1] = id end end)
-    local function MarkOne(k) FT.Hist.Gone(missing[k], t) end
+    local function MarkOne(k)
+        if mine and not mine() then return false end
+        FT.Hist.Gone(missing[k], t)
+    end
     FT.Job("scan:gone", #missing, MarkOne, after)
 end
 local function Saving() if S.mode == "full" then S.phase = "save" end end
@@ -333,24 +336,28 @@ function S.AddBrowse(sum, results)
 end
 
 -- a whole browse list (ours, Auctionator's, the feed's): prices, gone, the scan log; done(items)
-function S.SaveSummary(sum, t, source, done)
+-- (Update 185) mine: false once these prices aren't for the house on screen any more - the rest is let go
+function S.SaveSummary(sum, t, source, done, mine)
     Saving()
     local ids = Keys(sum.items)
     local worth = 0
     FT.Job("scan:save", #ids, function(k)
+        if mine and not mine() then return false end
         local e = sum.items[ids[k]]
         FT.Hist.Observe(ids[k], e.p, e.q, nil, t, source)
         worth = worth + e.p * e.q
     end, function()
         NotListed(sum.items, t, function()
             local found = {}
-            for id, e in pairs(sum.items) do found[id] = e.key or true end
+            -- (Update 185) Blizzard's hour doesn't say which version of a piece of gear is up: what a scan of yours said stays
+            local was = source == "feed" and S.listed or nil
+            for id, e in pairs(sum.items) do found[id] = e.key or (was and type(was[id]) == "table" and was[id]) or true end
             S.listed, S.listedAt = found, t
             S.SaveListed(t)
             FT.Hist.LogScan({ t = t, items = #ids, value = worth, source = source, summary = true })
             FT.Hist.MarkScan(source == "feed" and "feed" or "full", t)
             if done then done(#ids) end
-        end)
+        end, mine)
     end)
 end
 

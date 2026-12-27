@@ -577,7 +577,9 @@ end
 
 -- our own scan done: say what changed (a few seconds after, the market list first)
 FT.On("FT_SCAN_DONE", function(kind)
-    if kind == "peer" or not On() then return end
+    -- (Update 185) Blizzard's hour isn't sent price by price: every Wolf with the companion has it in the same minutes,
+    -- and one of them tells the others of it (Sources/Share.lua, X.AnnounceHour)
+    if kind == "peer" or kind == "feed" or not On() then return end
     C_Timer.After(5, function() N.SendLive(time()) end)
 end)
 
@@ -882,7 +884,28 @@ local function Use(t, sig, payload, from)
 end
 N.UseRead = Use
 
--- RULE R6: a newer hourly read is taken once two Wolfs say the same one
+-- (Update 185) one Wolf's read is enough when it fits what our own file says: the items' usual prices (a week's middle:
+-- an hour doesn't move them) within 30% of ours for 17 of 20, on 20 items or more - and its prices held up so far
+local FIT_MIN, FIT_SHARE, FIT_BAND = 20, 0.85, 0.30
+local function FitsOurs(payload)
+    local F = FT.Feed
+    if not (F and F.ReadFromPayload and F.BaseRead) then return false end
+    local items, _, n = F.ReadFromPayload(payload)
+    if not items then return false end
+    local known, same = 0, 0
+    for id, part in pairs(items) do
+        local ours = F.BaseRead(id)
+        if ours then
+            known = known + 1
+            local usual = Dec(part:match("^([^,]*)") or "")
+            if usual and usual > 0 and math.abs(usual / ours.usual - 1) <= FIT_BAND then same = same + 1 end
+        end
+    end
+    return known >= FIT_MIN and known >= n * 0.7 and same >= known * FIT_SHARE
+end
+N.FitsOurs = FitsOurs
+
+-- RULE R6: a newer hourly read is taken once two Wolfs say the same one (Update 185: or one, when it fits our own)
 local function Agreed(key)
     local h = rHeard[key]
     return h and h.n >= R_AGREE
@@ -890,27 +913,64 @@ end
 
 local function TryFinish(key, from)
     local p = rParts[key]
-    if not (p and p.got == p.n and Agreed(key)) then return end
+    if not (p and p.got == p.n) then return end
     local payload = table.concat(p.parts)
+    if not Agreed(key) and ((FT.Share and FT.Share.Doubtful and FT.Share.Doubtful(from)) or not FitsOurs(payload)) then return end
     rParts[key] = nil
     Use(p.t, p.sig, payload, from)
 end
 
-local function OnRead(sender, side, what, tw, sig, a, b, piece)
+-- (Update 185) after another Wolf's hourly prices came by whisper (no guild or channel in common), its read is asked for
+-- the same way ("G": what we have); the one asked whispers it back: once per Wolf in 10 minutes, two in 5 minutes
+local G_GAP, G_MOST, G_WITHIN = 600, 2, 300
+local gAsked, gSent, gLately = {}, {}, {}
+local function Whisper(to, ...)
+    local parts = { ... }
+    local tag = VerTag()
+    if tag then parts[#parts + 1] = tag end
+    local text = table.concat(parts, "\t")
+    if #text <= 250 then queue[#queue + 1] = { "WHISPER", text, to } end
+end
+function N.AskRead(name)
+    local readT = FT.Feed and FT.Feed.ReadT and FT.Feed.ReadT() or 0
+    if not On() or readT <= 0 or type(name) ~= "string" or name == "" then return false end
+    if gAsked[name] and time() - gAsked[name] < G_GAP then return false end
+    gAsked[name] = time()
+    Whisper(name, "R", PROTO, FT.WireKey(), "G", Enc(readT), "--")
+    return true
+end
+local function Give(name, theirT)
+    local t, sig, payload = OurRead()
+    if not (t and payload) or t < theirT + 1200 or #queue > QUEUE_MAX / 3 then return end
+    if gSent[name] and time() - gSent[name] < G_GAP then return end
+    for i = #gLately, 1, -1 do if time() - gLately[i] > G_WITHIN then table.remove(gLately, i) end end
+    local n = math.ceil(#payload / R_PIECE)
+    if #gLately >= G_MOST or n > R_MAX_PIECES then return end
+    gSent[name] = time()
+    gLately[#gLately + 1] = time()
+    for i = 1, n do
+        Whisper(name, "R", PROTO, FT.WireKey(), "D", Enc(t), sig, Enc(i), Enc(n), payload:sub((i - 1) * R_PIECE + 1, i * R_PIECE))
+    end
+end
+
+local function OnRead(sender, side, what, tw, sig, a, b, piece, whispered)
     if not FT.OurWire(side) or type(sig) ~= "string" or #sig < 2 or #sig > 16 then return end
     local t = Dec(tw)
     if not t or t <= 0 or t > time() + 900 then return end
     local key = RKey(t, sig)
     local readT = FT.Feed and FT.Feed.ReadT and FT.Feed.ReadT() or 0
+    if what == "G" then return whispered and Give(Short(sender), t) or nil end
     if what == "H" then
         local h = rHeard[key]
         if not h then h = { t = t, sig = sig, who = {}, n = 0 }; rHeard[key] = h end
         local who = Short(sender)
         if not h.who[who] then h.who[who] = true; h.n = h.n + 1 end
         -- (Update 150) a newer read means a newer hourly file somewhere: its prices are asked for too (Share.lua)
+        -- (Update 185) with the companion here, our own copy of it is on the disk: that one instead
+        if t > readT and FT.Feed.HourHint and FT.Feed.HourHint(t) then return end
         if t > readT and FT.Share and FT.Share.AskSoon then FT.Share.AskSoon() end
-        -- newer than ours, said by two: ask (once in a while), unless it's on its way
-        if t > readT and Agreed(key) and not rParts[key] and (not rAsked[key] or time() - rAsked[key] >= R_ASK_GAP) then
+        -- newer than ours: ask (once in a while), unless it's on its way
+        if t > readT and not rParts[key] and (not rAsked[key] or time() - rAsked[key] >= R_ASK_GAP) then
             rAsked[key] = time()
             Push("R", PROTO, FT.WireKey(), "Q", Enc(t), sig)
         end
@@ -927,7 +987,7 @@ local function OnRead(sender, side, what, tw, sig, a, b, piece)
             SendRead(t, sig)
         end)
     elseif what == "D" then
-        rSent[key] = rSent[key] or time() -- (someone is sending it: the others stay out)
+        if not whispered then rSent[key] = rSent[key] or time() end -- (someone is sending it: the others stay out)
         if t <= readT then return end
         local i, n = Dec(a), Dec(b)
         if not (i and n and n >= 1 and n <= R_MAX_PIECES and i >= 1 and i <= n and type(piece) == "string") then return end
@@ -1014,8 +1074,8 @@ N.OnKind = OnKind
 FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     if prefix ~= PREFIX or type(text) ~= "string" or not sender or IsMe(sender) or not On() then return end
     local kind, proto, a, b, c, d, e = strsplit("\t", text)
-    -- (Update 181) a hidden whisper carries live prices only
-    if channel ~= "GUILD" and channel ~= "PARTY" and channel ~= "RAID" and channel ~= "CHANNEL" and not (channel == "WHISPER" and kind == "L") then return end
+    -- (Update 181) a hidden whisper carries live prices only (Update 185: and the hourly read, asked for)
+    if channel ~= "GUILD" and channel ~= "PARTY" and channel ~= "RAID" and channel ~= "CHANNEL" and not (channel == "WHISPER" and (kind == "L" or kind == "R")) then return end
     if proto ~= PROTO then return end
     if FT.Share and FT.Share.Met then FT.Share.Met(sender) end
     N.Heard(sender)
@@ -1029,7 +1089,7 @@ FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
     elseif kind == "V" then OnVendor(sender, a, b, c, d, e, select(8, strsplit("\t", text)))
     elseif kind == "U" then N.OnUsage(sender, a, b)
     elseif kind == "W" then OnNews(sender, a, b, c, d)
-    elseif kind == "R" then OnRead(sender, a, b, c, d, e, select(8, strsplit("\t", text)))
+    elseif kind == "R" then OnRead(sender, a, b, c, d, e, (select(8, strsplit("\t", text))), (select(9, strsplit("\t", text))), channel == "WHISPER")
     elseif kind == "K" then OnKind(sender, a, b)
     elseif kind == "D" then N.OnDisenchant(sender, a, b, c)
     end

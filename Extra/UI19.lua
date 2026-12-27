@@ -563,7 +563,7 @@ local function NetLine(box)
         -- (Update 145, Jay's pick F2) a newer read came over the Wolf network: the calls are from it
         local clock = T.Clock and T.Clock(o.t) or date("%H:%M", o.t)
         bits[#bits + 1] = string.format(L["calls from the %s read"], clock)
-    elseif h and h.t and h.t > 0 and time() - (o and o.t or h.t) > 70 * 60 then
+    elseif h and h.t and h.t > 0 and time() - (o and o.t or h.t) > 70 * 60 and not (FT.Feed.HourAuto and FT.Feed.HourAuto()) then
         bits[#bits + 1] = L["/reload for the newest hourly prices"]
     end
     box.net:SetText(table.concat(bits, "  ·  "))

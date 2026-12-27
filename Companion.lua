@@ -48,6 +48,8 @@ end
 -- hour after them, plus the companion's quarter hour to fetch them), and there was a check after this load
 function C.FreshReady()
     if not (C.Running() and FT.Feed and FT.Feed.On()) then return false end
+    -- (Update 185) they come in by themselves: nothing to say
+    if FT.Feed.HourAuto and FT.Feed.HourAuto() then return false end
     local built = FT.FEED and tonumber(FT.FEED.built)
     local t = FT.Feed.Time()
     if not (built and t) then return false end

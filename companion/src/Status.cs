@@ -26,7 +26,7 @@ namespace WolfPrices
             if (r == null) { line = "checking..."; return Level.Busy; }
             if (!r.Ok) { line = "couldn't check: tries again in a minute"; return Level.Problem; }
             if (r.Updated != null) { line = "new Wolf is in: /reload in game"; return Level.Reload; }
-            if (r.InGame > 0 && r.InGame < r.Ready) { line = "new prices are in: /reload in game"; return Level.Reload; }
+            if (r.InGame > 0 && r.InGame < r.Ready && !r.Live) { line = "new prices are in: /reload in game"; return Level.Reload; }
             if (r.Pending != null) { line = "all good (new Wolf when the game closes)"; return Level.Good; }
             line = Late(r) ? "prices of " + Fmt.Time(r.Ready) + ": none newer out yet" : "all good: prices of " + Fmt.Time(r.Ready);
             return Level.Good;
@@ -46,6 +46,7 @@ namespace WolfPrices
             else if (AddonUpdate.Last.Error != null) { wolf = "Wolf: " + name + " (couldn't update, tries again)"; wl = Level.Problem; }
             else { wolf = "Wolf: " + name + ", the newest"; wl = Level.Good; }
             if (!r.Ok) { prices = "Prices: couldn't check - tries again in a minute"; pl = Level.Problem; }
+            else if (r.Live) { prices = "Prices: " + Fmt.Time(r.Ready) + (Late(r) ? " - none newer out yet" : ", Wolf loads them by itself"); pl = Level.Good; }
             else if (r.InGame > 0 && r.InGame < r.Ready) { prices = "Prices: " + Fmt.Time(r.Ready) + " are in - /reload in game"; pl = Level.Reload; }
             else if (Late(r)) { prices = "Prices: " + Fmt.Time(r.Ready) + ", in game - none newer out yet"; pl = Level.Good; }
             else { prices = "Prices: " + Fmt.Time(r.Ready) + ", in game"; pl = Level.Good; }
@@ -120,9 +121,9 @@ namespace WolfPrices
                     Detail = r.Pending != null ? "a new one goes in when you close the game"
                         : err != null ? "couldn't update (it tries again)" : "version " + (wolf ?? "?") + ", kept up to date",
                 });
-                bool seen = r.InGame > 0, current = r.InGame >= r.Ready && r.Updated == null;
+                bool seen = r.InGame > 0, current = (r.InGame >= r.Ready || r.Live) && r.Updated == null;
                 p.Rows.Add(new Row { Ok = !seen || current, Label = "In game",
-                    Detail = !seen ? "log in once and it shows here" : current ? "up to date" : "/reload loads the new ones" });
+                    Detail = !seen ? "log in once and it shows here" : current ? (r.Live ? "new prices load by themselves" : "up to date") : "/reload loads the new ones" });
                 p.Rows.Add(new Row { Ok = true, Label = "Folder", Detail = f.Dir, Link = new Button_ { Text = "Change", Click = pick } });
             }
             if (checkedAt > 0 && !busy) p.Footer = "Last checked " + Fmt.Time(checkedAt) + ".";
