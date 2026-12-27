@@ -295,6 +295,9 @@ jobs:
           FEED_DEN_OUT: ${{ steps.den.outputs.due == '1' && '/tmp/den/Prices.lua' || '' }}
           FEED_ACCEPT: ${{ inputs.accept == 'true' && '1' || '' }}
         run: |
+          if [ ! -s tools/feed/cache/good.json ]; then
+            curl -sSfL -o /tmp/live-feed.lua https://github.com/PetcoWoW/Wolf/releases/latest/download/Feed.lua && export FEED_LAST=/tmp/live-feed.lua || true
+          fi
           code=0; node tools/feed/guard.mjs || code=$?
           if [ "$code" = 3 ]; then echo "HELD=1" >> "$GITHUB_ENV"
           elif [ "$code" != 0 ]; then echo "::warning::The price check itself failed: this build went out unchecked"; fi
