@@ -358,32 +358,6 @@
    "scope": "all",
    "groups": [],
    "read": true
-  },
-  {
-   "id": "wh-384203",
-   "kind": "rule",
-   "text": "More Changes to Anara Chillwind in Hyjal Summit - WoW: Forever Hotfixes for December 11th",
-   "src": "wowhead",
-   "url": "https://www.wowhead.com/news=384203/more-changes-to-anara-chillwind-in-hyjal-summit-wow-forever-hotfixes-for",
-   "seen": "2026-12-12",
-   "strength": 2,
-   "scope": "all",
-   "groups": [],
-   "at": 1797042240,
-   "read": true
-  },
-  {
-   "id": "wh-384202",
-   "kind": "rule",
-   "text": "Blizzard Increasing Item Level of Some Drops in Barrow Deeps and Hyjal Summit Raids",
-   "src": "wowhead",
-   "url": "https://www.wowhead.com/news=384202/blizzard-increasing-item-level-of-some-drops-in-barrow-deeps-and-hyjal-summit",
-   "seen": "2026-12-12",
-   "strength": 1,
-   "scope": "all",
-   "groups": [],
-   "at": 1797039445,
-   "read": true
   }
  ]
 }
