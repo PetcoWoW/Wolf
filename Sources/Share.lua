@@ -840,10 +840,23 @@ local function SendScan(channel, lanes, dense, theirT)
     -- companion or the Den), else what we saw at their time
     local fileT = FT.Feed and FT.Feed.Time and FT.Feed.Time()
     local PriceOf = theirT and fileT and math.abs(fileT - theirT) <= 300 and FT.Feed.PriceOf or nil
+    -- (Update 183) a little a frame: working out all ~7,000 in the one the question came in froze the game a moment
+    -- (~45 ms here, twice that since Update 181). Sorted by eighths of a doubling (buckets), not one long sort: the most
+    -- traded still go first
+    local ids, ps, qs, ts, n = {}, {}, {}, {}, 0
     EachOfOurs(mine, function(id, p, q, t)
-        if not (p and p > 0 and p < MAX_PRICE) then return end
+        if p and p > 0 and p < MAX_PRICE then n = n + 1; ids[n], ps[n], qs[n], ts[n] = id, p, q or 0, t end
+    end)
+    if n == 0 then return end
+    local job = { channel = channel, t = mine, list = list, i = 1, seq = 0, fails = 0, lanes = lanes, dense = dense, preparing = true }
+    out = job
+    local buckets, hiB, loB, kept = {}, nil, nil, 0
+    local log2 = 1 / math.log(2)
+    FT.Job("share:pack", n, function(k)
+        if out ~= job then return false end
+        local id, p, t = ids[k], ps[k], ts[k]
         whole = whole + 1
-        local x = { id, math.floor(p + 0.5), math.floor(q or 0), math.max(0, math.floor((mine - t) / 60)) }
+        local x = { id, math.floor(p + 0.5), math.floor(qs[k]), math.max(0, math.floor((mine - t) / 60)) }
         local r = Rate and Rate(id)
         x[5] = x[2] * math.max(1, x[3] + 4 * (r and r.perDay or 0))
         if not top or x[5] > top[5] then top = x end
@@ -852,21 +865,31 @@ local function SendScan(channel, lanes, dense, theirT)
             local was = PriceOf and PriceOf(id) or (PriceAt and PriceAt(id, theirT))
             if was and was > 0 and math.abs(p - was) <= was * SAME_WITHIN then return end
         end
-        list[#list + 1] = x
+        local b = math.floor(math.log(math.max(x[5], 1)) * log2 * 8)
+        local l = buckets[b]
+        if not l then l = {}; buckets[b] = l end
+        l[#l + 1] = x
+        kept = kept + 1
+        hiB, loB = math.max(hiB or b, b), math.min(loB or b, b)
+    end, function()
+        if out ~= job then return end
+        out = nil
+        if whole == 0 or not X.On() then return end
+        for b = hiB or 0, loB or 1, -1 do
+            for _, x in ipairs(buckets[b] or {}) do if #list < MAX_ITEMS then list[#list + 1] = x end end
+        end
+        -- nothing changed: the most traded item alone, so the exchange still says "this is the whole market, as of now"
+        if #list == 0 and top then list[1] = top end
+        sentTo[channel] = time()
+        local ok, code = Say(channel, dense and "C" or "B", PROTO, FT.WireKey(), Enc(ToWire(mine)), Enc(#list), tostring(lanes), Origin(),
+            Enc(math.min(whole, MAX_ITEMS)))
+        Log("sending", #list, "of", whole, "prices on", channel, "-", lanes, "lanes", dense and "compact" or "",
+            theirT and theirT > 0 and ("- changed since theirs (" .. FT.Ago(theirT) .. ")") or "", ok and "" or ("- not sent: " .. tostring(code)))
+        if not ok then return end
+        job.preparing = nil
+        out = job
+        out.ticker = FT.Ticker(SEND_EVERY, SendTick)
     end)
-    if whole == 0 then return end
-    -- nothing changed: the most traded item alone, so the exchange still says "this is the whole market, as of now"
-    if #list == 0 and top then list[1] = top end
-    table.sort(list, function(a, b) return a[5] > b[5] end)
-    for i = #list, MAX_ITEMS + 1, -1 do list[i] = nil end
-    sentTo[channel] = time()
-    local ok, code = Say(channel, dense and "C" or "B", PROTO, FT.WireKey(), Enc(ToWire(mine)), Enc(#list), tostring(lanes), Origin(),
-        Enc(math.min(whole, MAX_ITEMS)))
-    Log("sending", #list, "of", whole, "prices on", channel, "-", lanes, "lanes", dense and "compact" or "",
-        theirT and theirT > 0 and ("- changed since theirs (" .. FT.Ago(theirT) .. ")") or "", ok and "" or ("- not sent: " .. tostring(code)))
-    if not ok then return end
-    out = { channel = channel, t = mine, list = list, i = 1, seq = 0, fails = 0, lanes = lanes, dense = dense }
-    out.ticker = FT.Ticker(SEND_EVERY, SendTick)
 end
 X.SendScan = SendScan
 

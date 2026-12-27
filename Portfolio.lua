@@ -687,7 +687,8 @@ function FT.Duration(secs)
     return string.format(L["%d min"], m)
 end
 local MAX_SAVED = 50
-local RATE_AFTER = 600 -- gold an hour shows from this many seconds into a session
+local RATE_AFTER = 600
+Ses.RATE_AFTER = RATE_AFTER -- gold an hour shows from this many seconds into a session
 
 -- the game's loot lines as patterns, from its own strings (any language): %s the item, %d how many
 local function Pattern(fmt)
@@ -827,7 +828,7 @@ function WorthNow(itemID)
     if FT.IsGray(itemID) then
         return hasV and vendor or nil, hasV and "vendor" or nil, nil
     end
-    local listed, _, _, qty = FT.Price(itemID)
+    local listed, _, src, qty = FT.Price(itemID)
     if not listed or listed <= 0 then
         if hasV then return vendor, "vendor", nil end
         return nil, nil, nil
@@ -857,7 +858,12 @@ function WorthNow(itemID)
             local ok, x = pcall(GetQ, itemID)
             q = ok and x or nil
         end
-        local oneOff = cls == 9 or cls == 2 or cls == 4 or (type(q) == "number" and q >= 2)
+        -- (Update 183, Black Lotus at a vendor's 10s) not materials, consumables, reagents and gems, whatever their
+        -- colour: those are traded by the stack. A green herb with no sales known (a price another Wolf sent) fell to
+        -- the vendor - 179 of 1,213 of them did
+        if cls == nil then cls = select(6, FT.GetItemInfoInstant(itemID)) end
+        local goods = cls == 7 or cls == 0 or cls == 5 or cls == 3
+        local oneOff = cls == 9 or cls == 2 or cls == 4 or (not goods and type(q) == "number" and q >= 2)
         local once = oneOff and rate and (rate.sold or 0) >= 1 and rate.avgPrice or nil
         -- (none this week: the month's, from the price robot)
         if oneOff and not once and FT.Feed and FT.Feed.Month then once = FT.Feed.Month(itemID) end
@@ -872,8 +878,13 @@ function WorthNow(itemID)
             end
             if hasV then return vendor, "vendor", { listed = listed, unproven = true } end
             return nil, nil, { listed = listed, unproven = true }
+        elseif goods and (src == "soldout" or src == "soldfor" or src == "typical") then
+            v, info = listed, { listed = listed }
+        elseif goods and not real and FT.Feed and FT.Feed.Typical and FT.Feed.Typical(itemID) then
+            -- (Update 183, RULE R14) a lone listing of a material: no more than its region's typical price, never a vendor's
+            v, info = math.min(listed, (FT.Feed.Typical(itemID))), { listed = listed, unproven = true }
         elseif not real then
-            -- a trade good or consumable with a lone listing and no sale: the vendor's price is the honest one
+            -- a lone listing and no sale: the vendor's price is the honest one
             if hasV then return vendor, "vendor", { listed = listed, unproven = true } end
             v, info = listed * UNPROVEN, { listed = listed, unproven = true }
         elseif thin and (qty or 0) <= 2 then
@@ -1320,7 +1331,7 @@ function Ses.Pause(on)
         s.secs = Ses.Elapsed(s)
         s.since, s.paused = nil, true
     elseif not on and s.paused then
-        s.since, s.paused, s.afk = time(), nil, nil
+        s.since, s.paused, s.afk, s.pausedAt = time(), nil, nil, nil
     end
     FT.Fire("FT_SESSION_CHANGED")
 end
@@ -1443,9 +1454,11 @@ function Ses.EndsReport()
     end
 end
 
-function Ses.Stop(why)
+-- at: when it really ended (Update 183: an old one found at login ended when you logged out, not now)
+function Ses.Stop(why, at)
     local s = FT.db.session
     if not s then return end
+    at = at or time()
     if s.auto then
         -- too little to mean anything: not kept
         -- (Update 166) its clock stops here: the time was counted twice below when it ended running (a hearth, a
@@ -1456,7 +1469,7 @@ function Ses.Stop(why)
             or (not s.trading and not (s.opened and next(s.opened)) and (s.secs < AUTO_MIN_SECS or (s.loots or 0) < AUTO_MIN_LOOTS)) then
             NoteEnd(s, why, false)
             -- (Update 166) kept aside a while: the next loot here can take it back up
-            s.stop = time()
+            s.stop = at
             FT.db.lastDropped = s
             FT.db.session = nil
             FT.Fire("FT_SESSION_CHANGED")
@@ -1467,7 +1480,7 @@ function Ses.Stop(why)
     NoteEnd(s, why, true)
     local sum = Ses.Summary(s)
     s.secs = Ses.Elapsed(s)
-    s.stop = time()
+    s.stop = at
     s.worth = math.floor(sum.worth)
     s.kind = KindOf(s) -- (v0.68) for Spots: what you farmed there (herbs, mining, skinning, cloth, mobs)
     -- (v0.68) your best this week: the best gold an hour of your sessions of the last 7 days (20 minutes or more)
@@ -1817,7 +1830,8 @@ end
 function Ses.ForBoxes()
     if FT.db.session then return FT.db.session end
     local last = FT.db.sessions and FT.db.sessions[1]
-    if last and (last.stop or 0) >= time() - RESUME_WITHIN then
+    -- (Update 183) never one from before a logout: opening a box brought Friday's session back, its hours and loot with it
+    if last and (last.stop or 0) >= time() - RESUME_WITHIN and last.endWhy ~= "logged out" then
         local boxes = false
         for id in pairs(last.items or {}) do if Ses.IsBox(id) then boxes = true end end
         if boxes then
@@ -2275,7 +2289,7 @@ FT.On("PLAYER_FLAGS_CHANGED", function(unit)
     local s = FT.db.session
     if afk and not s.paused then
         Ses.Pause(true)
-        s.afk = true
+        s.afk, s.pausedAt = true, time() -- (Update 183: a time to end by - an AFK pause never ended a farming session)
     elseif not afk and s.paused and s.afk then
         Ses.Pause(false)
     end
@@ -2319,7 +2333,10 @@ FT.On("FT_READY", function()
             end
         end
         -- (Update 72) logged out 10 minutes, or 15 since the last loot: over
-        if now - last > AUTO_END or (s.outAt and now - s.outAt > OUT_END) then Ses.Stop("logged out") else FT.Fire("FT_SESSION_CHANGED") end
+        if now - last > AUTO_END or (s.outAt and now - s.outAt > OUT_END) then
+            -- (Update 183, Jay: a Friday session was "now" on Sunday) it ended when you left, and says so
+            Ses.Stop("logged out", math.min(now, s.outAt or last))
+        else FT.Fire("FT_SESSION_CHANGED") end
         return
     end
     if s and s.resume then

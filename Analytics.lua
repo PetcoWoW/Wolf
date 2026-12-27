@@ -298,15 +298,16 @@ local function KindRecord(itemID)
     return k and l.kinds[k] or nil
 end
 
+local closeBuf, wkSumBuf, wkNBuf = {}, {}, {} -- (Update 183: reused, emptied each time - nothing of them is kept)
 function An.Behavior(daily, itemID)
     local b = { highs = 0, held = 0, lows = 0, back = 0, flips = 0, flipped = 0 }
-    local close = {}
+    local close = wipe(closeBuf)
     for _, c in ipairs(daily or {}) do close[c.day] = c.c end
     local lastHigh, lastLow, lastFlip = -99, -99, -99
     -- a flip, replayed: a day its cheapest was a deal (FLIP_BELOW under the average of the 14 days before) - did
     -- the price come back to FLIP_BACK of that average within 3 days, so the cheap ones bought could be sold again?
     local flipBelow = (FT.S and FT.S.dealBelow or 30) / 100
-    local wkSum, wkN = {}, {}
+    local wkSum, wkN = wipe(wkSumBuf), wipe(wkNBuf)
     for _, c in ipairs(daily or {}) do
         local d = c.day
         local sum, n = 0, 0
@@ -428,7 +429,7 @@ function An.LearnKinds(force)
         local id = ids[k]
         local kind, name = KindOf(id)
         if not kind then return end
-        local b = An.Behavior(FT.Hist.Daily(id, 60))
+        local b = An.Behavior((FT.Hist.DailyOnce or FT.Hist.Daily)(id, 60))
         if b.highs + b.lows + b.flips == 0 then return end
         local r = kinds[kind]
         if not r then
@@ -475,8 +476,13 @@ function An.LearnKinds(force)
     end)
 end
 FT.On("FT_READY", function()
+    local began
     local function Go()
         if InCombatLockdown and InCombatLockdown() then C_Timer.After(30, Go) return end
+        -- (Update 183) not while you're out farming (a session running): it waits for a pause, a town, the end - an hour
+        -- at most, so a long run doesn't put it off for the day
+        began = began or GetTime()
+        if FT.Session and FT.Session.Running and FT.Session.Running() and GetTime() - began < 3600 then C_Timer.After(60, Go) return end
         An.LearnKinds()
     end
     -- (89, the performance pass) once a day, after the login's own work has settled: its garbage on top of theirs
@@ -1592,6 +1598,10 @@ function FT.Call(id)
     local own = FT.Port and FT.Port.Count and FT.Port.Count(id) or 0
     local c = An.Call(s, own)
     c.kind = FT.ForYou(c.kind, id)
+    -- (Update 183) none is listed: nothing to buy, whatever its last price says
+    if (s.source == "soldout" or s.source == "soldfor" or s.source == "typical") and FT.Verdict(c.kind) == "BUY" then
+        c.kind, c.strength, c.size = "WATCH", 0, nil
+    end
     -- (Update 84) the auction house is the wrong place for it: no word
     if FT.Tradeable and not FT.Tradeable(id) then c.kind, c.strength, c.size = "NONE", 0, nil end
     -- (Update 85.5, Jay) the cheapest way for you to get it: overpriced, or worth stocking, and you can gather it,

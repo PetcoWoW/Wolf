@@ -62,6 +62,9 @@ local function Take()
                         base.regions[rid] = ro
                     else
                         if rb.pieces == nil then rb.pieces = ro.pieces end
+                        -- (Update 183) the region's typical prices: the newer of the two
+                        if type(ro.base) == "string" and ro.base ~= "" and (type(rb.base) ~= "string" or rb.base == ""
+                            or (tonumber(ro.baseT) or 0) > (tonumber(rb.baseT) or 0)) then rb.base, rb.baseT = ro.base, ro.baseT end
                         if type(rb.houses) ~= "table" then rb.houses = {} end
                         for hid, h in pairs(type(ro.houses) == "table" and ro.houses or {}) do
                             local cur = rb.houses[hid]

@@ -1117,7 +1117,17 @@ function FT.Price(id)
         local mp, mt, mq = AmPrice(id)
         if mp and (not p or (mt and t and mt > t + 3600)) then return mp, mt, "auctionmaster", mq end
     end
-    if not p then return nil end
+    -- (Update 183) RULE R14: not listed now and nothing seen of it here - its last listing or what it sold for, from this
+    -- realm's price file, else the region's typical price. Never nothing while Wolf knows what it goes for
+    if not p then
+        local Fd = FT.Feed
+        if not (Fd and Fd.LastKnown) then return nil end
+        local lp, lt, ls = Fd.LastKnown(id)
+        if lp then return lp, lt, ls, 0, true end
+        local bp, bt = Fd.Typical(id)
+        if bp then return bp, bt, "typical", nil, nil end
+        return nil
+    end
     -- a saved price from the moment of Blizzard's snapshot is the feed's (read back after a /reload)
     if source == "history" and t and FT.Feed and FT.Feed.On and FT.Feed.On() then
         local ft = FT.Feed.Time()
@@ -1132,6 +1142,18 @@ end
 -- Day candles of the last `days` days: { t, day, o, h, l, c, v, n, own }. Ours are whole; a day only Auctionator has
 -- gives its low and high, a feed day its low; such a day closes at its low and opens at the close before it.
 local byDay, order = {}, {}
+-- (Update 183) the once-a-day learner reads every item's 60 days and keeps none of them: ~108 MB of throwaway. For it
+-- (H.DailyOnce) the day tables come from a pool and go back at the next item; everyone else's are new, as ever
+local pool, poolN, pooled = {}, 0, false
+local function Row(day, o, h, l, c, v, n, own)
+    if not pooled then return { day = day, o = o, h = h, l = l, c = c, v = v, n = n, own = own, t = 0 } end
+    poolN = poolN + 1
+    local r = pool[poolN]
+    if not r then r = {}; pool[poolN] = r end
+    r.day, r.o, r.h, r.l, r.c, r.v, r.n, r.own, r.t = day, o, h, l, c, v, n, own, 0
+    return r
+end
+local poolOut = {}
 local function BuildDaily(id, days)
     local today = FT.Day()
     local from = today - (days or 60) + 1
@@ -1140,7 +1162,7 @@ local function BuildDaily(id, days)
     if all then
         for _, x in ipairs(all) do
             if x.day >= from then
-                byDay[x.day] = { day = x.day, o = x.o, h = x.h, l = x.l, c = x.c, v = x.q, n = x.n, own = true, t = 0 }
+                byDay[x.day] = Row(x.day, x.o, x.h, x.l, x.c, x.q, x.n, true)
             end
         end
     else
@@ -1155,7 +1177,7 @@ local function BuildDaily(id, days)
                 if d and d >= from then
                     local _, o, h, l, c, q, n = str:match("^(%w+),(%w+),(%w+),(%w+),(%w+),(%w*),(%w*)", at)
                     if o then
-                        byDay[d] = { day = d, o = Dec(o), h = Dec(h), l = Dec(l), c = Dec(c), v = Dec(q), n = Dec(n), own = true, t = 0 }
+                        byDay[d] = Row(d, Dec(o), Dec(h), Dec(l), Dec(c), Dec(q), Dec(n), true)
                     end
                 end
                 at = semi + 1
@@ -1164,28 +1186,28 @@ local function BuildDaily(id, days)
     end
     local tday = Today(id)
     if tday and tday.d >= from then
-        byDay[tday.d] = { day = tday.d, o = tday.o, h = tday.h, l = tday.l, c = tday.c, v = tday.q, n = tday.n, own = true }
+        byDay[tday.d] = Row(tday.d, tday.o, tday.h, tday.l, tday.c, tday.q, tday.n, true)
     end
     local atrOn = FT.S.useAuctionator and FT.Atr.Loaded()
     if atrOn then
         local atr = FT.Atr.Daily(id, from)
         if atr then
             for d, row in pairs(atr) do
-                if not byDay[d] then byDay[d] = { day = d, h = row.high, l = row.low, v = row.qty } end
+                if not byDay[d] then byDay[d] = Row(d, nil, row.high, row.low, nil, row.qty) end
             end
         end
     end
     if FT.Feed and FT.Feed.LowsInto then
         FT.Feed.LowsInto(id, from, byDay) -- (lows land only where no candle is: made into candles next)
         for d, v in pairs(byDay) do
-            if type(v) == "number" then byDay[d] = { day = d, o = false, h = v, l = v, c = false, t = 0 } end
+            if type(v) == "number" then byDay[d] = Row(d, false, v, v, false) end
         end
     end
     local k = 0
     for d in pairs(byDay) do k = k + 1; order[k] = d end
     for i = k + 1, #order do order[i] = nil end
     table.sort(order)
-    local out, prevClose = {}, nil
+    local out, prevClose = pooled and wipe(poolOut) or {}, nil
     for i = 1, k do
         local c = byDay[order[i]]
         c.c = c.c or c.l
@@ -1251,6 +1273,14 @@ function H.Daily(id, days)
 end
 
 builtDaily = H.Daily
+-- (Update 183) an item's days for one look, nothing kept: the tables are the next call's too
+function H.DailyOnce(id, days)
+    pooled, poolN = true, 0
+    local ok, out = pcall(BuildDaily, id, days or 60)
+    pooled = false
+    if not ok then error(out, 0) end
+    return out
+end
 
 -- candles of `bucket` seconds from the item's looks (the last `maxCount`)
 function H.Intraday(id, bucket, maxCount)

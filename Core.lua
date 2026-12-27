@@ -730,14 +730,16 @@ local GOLD, SILVER, COPPER = FT.COIN.gold, FT.COIN.silver, FT.COIN.copper
 -- where a price came from, for people
 function FT.SourceName(source)
     local names = { full = L["your AH scan"], mine = L["My items"], auctionator = L["Auctionator scan"], feed = L["Blizzard API"],
-        history = L["saved prices"], live = L["live search"], peer = L["exchange"], auctionmaster = L["AuctionMaster"] }
+        history = L["saved prices"], live = L["live search"], peer = L["exchange"], auctionmaster = L["AuctionMaster"],
+        soldout = L["its last listing (sold out now)"], soldfor = L["what it sold for (none listed now)"],
+        typical = L["your region's typical price"] }
     return names[source] or L["scan"]
 end
 
 -- the same, short, for a tooltip's price: "API 1h", "your scan 12m", "Auctionator 2d" (so ours can't be taken
 -- for Auctionator's own line under it)
 local SHORT_SOURCE = { feed = "API", full = "your scan", mine = "your scan", live = "your scan", auctionator = "Auctionator",
-    history = "saved", peer = "shared", auctionmaster = "AuctionMaster" }
+    history = "saved", peer = "shared", auctionmaster = "AuctionMaster", soldout = "sold out", soldfor = "sold for", typical = "typical" }
 function FT.PriceTag(source, t)
     local name = L[SHORT_SOURCE[source] or "scan"]
     if not t then return name end
@@ -1811,6 +1813,8 @@ SlashCmdList.WOLFOFBOOTYBAY = function(msg)
     FT.ChatAsked()
     local typed = (msg or ""):lower():match("^%s*(.-)%s*$")
     local cmd, rest = typed:match("^(%S*)%s*(.-)$")
+    -- (Update 183, Jay typed it with an s and got the page) /wolf sessions why, stop and pause are /wolf session's
+    if cmd == "sessions" and (rest == "why" or rest == "stop" or rest == "pause") then cmd = "session" end
     if PAGES[cmd] then return FT.Show(PAGES[cmd]) end
     local run = COMMANDS[cmd]
     if run and run(rest) ~= false then return end

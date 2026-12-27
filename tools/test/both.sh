@@ -36,6 +36,11 @@ done
 if [[ -z "$1" ]]; then
   ( python3 "$T/W/tools/test/memtest.py" "$T/W" "$T/hourly.lua" --seconds 120 --top 0 \
       --budget-held 36000 --budget-peak 75000 --budget-frame 40 > "$T/outM" 2>&1; echo "exit $?" >> "$T/outM" ) &
+  # (Update 183) a CurseForge player's login with only the Den, in every state it can be in; and a farming run (each
+  # loot's frames, what Wolf makes)
+  ( python3 "$T/W/tools/test/dentest.py" "$T/B" "$T/hourly.lua" > "$T/outD" 2>&1; echo "exit $?" >> "$T/outD" ) &
+  ( python3 "$T/W/tools/test/memtest.py" "$T/W" "$T/hourly.lua" --seconds 330 --farm 22 --transfer --top 0 --budget-loot 40 \
+      > "$T/outF" 2>&1; echo "exit $?" >> "$T/outF" ) &
   # (Update 167, Jay: "Wolf is climbing a lot in memory/fps drop usage after AH") a login and a visit to the auction
   # house - a full scan of 40,000 listings, a minute of sniping - and what Wolf makes (throwaway the game cleans up)
   ( python3 "$T/W/tools/test/memtest.py" "$T/W" "$T/hourly.lua" --seconds 180 --ah 1 --made --top 0 \
@@ -46,6 +51,15 @@ fail=0
 if [[ -f "$T/outM" ]]; then
   echo "Memory at login: $(grep -E "held after login" "$T/outM" | sed "s/^ *//"); $(grep -E "peak while running" "$T/outM" | sed "s/^ *//"); $(grep -E 'slowest frames' "$T/outM" | cut -d, -f1 | sed 's/^ *//')"
   grep -E "OVER BUDGET|ERRORS" "$T/outM" && fail=1
+fi
+if [[ -f "$T/outD" ]]; then
+  echo "A CurseForge player with only the Den:"
+  grep "^DEN" "$T/outD" | sed 's/^/  /'
+  grep -q "^exit 0" "$T/outD" || { fail=1; tail -5 "$T/outD"; }
+fi
+if [[ -f "$T/outF" ]]; then
+  echo "Farming: $(grep -E "a loot \(" "$T/outF" | sed 's/^ *//')"
+  grep -E "OVER BUDGET|ERRORS" "$T/outF" && fail=1
 fi
 if [[ -f "$T/outA" ]]; then
   echo "At the auction house: made $(grep -E "made \(allocated\)" "$T/outA" | sed 's/.*, //') in 3 minutes (login, a full scan, a minute sniping)"

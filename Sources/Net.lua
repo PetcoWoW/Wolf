@@ -299,16 +299,24 @@ end
 function N.Band(anchorT)
     return (anchorT and time() - anchorT <= PEER_FRESH) and PEER_BAND or PEER_BAND_OLD
 end
+N.TYPICAL_BAND = 5
 local pendingN = 0
 local PENDING_PER = 4 -- (Update 176) the last few Wolfs' prices for an item, so one wrong first sender can't stop two right ones agreeing
 local function Guard(id, p, from, t)
     if not (id and p and p > 0 and p < math.huge) then return "drop" end
     t = t or time()
     local known, knownT = N.Anchor(id)
-    if not known or known <= 0 then return "take" end
+    local band
+    if not known or known <= 0 then
+        -- (Update 183) nothing of our own to judge by (this realm's prices didn't load): the region's typical price - far
+        -- off it (5x either way: realms differ) waits for a second Wolf like any other
+        known = FT.Feed and FT.Feed.Typical and FT.Feed.Typical(id)
+        if not known then return "take" end
+        band = N.TYPICAL_BAND
+    end
     local r = p / known
     if r > DROP or r < 1 / DROP then return "drop" end
-    local band = 1 + N.Band(knownT)
+    band = band or 1 + N.Band(knownT)
     if r <= band and r >= 1 / band then return "take" end
     local list = pending[id]
     if not list then
@@ -361,7 +369,7 @@ function N.Changed()
     local sent = SentDB()
     local out = {}
     for _, r in ipairs(rows) do
-        if r.id and r.price and r.price > 0 then
+        if r.id and r.price and r.price > 0 and not r.gone then -- (Update 183: a sold-out item's last price isn't news)
             local was = sent[r.id]
             if not was or math.abs(r.price - was) > was * CHANGED then out[#out + 1] = r end
         end

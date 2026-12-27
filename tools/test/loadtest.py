@@ -11832,6 +11832,11 @@ step("network", function()
   local id
   for _, r in ipairs(FT.Market.Rows() or {}) do if r.price and r.price > 1000 then id = r.id break end end
   assert(id, "an item with a price")
+  -- (Update 183) a sold-out item's last price isn't news: only what's listed goes out (the steps before leave most of
+  -- this world's items sold out, so they're put back on the auction house here)
+  for _, r in ipairs(FT.Market.Rows()) do r.gone = true end
+  assert(N.SendLive(time()) == 0, "nothing listed: nothing sent")
+  for _, r in ipairs(FT.Market.Rows()) do r.gone = nil end
   local n = N.SendLive(time())
   assert(n > 0 and N.Queued() > 0, "changed prices are queued: " .. tostring(n))
   -- 400 a round, the busiest first: the next rounds the rest, then nothing (the same prices aren't said twice)
@@ -14365,10 +14370,12 @@ step("network changes only", function()
   H.MarkScan("full", t1)
   X.Stop()
   X.SendScan("GUILD", 1, true, nil)
+  for _ = 1, 60 do if sent[1] then break end mock.run(0.5) end -- (Update 183: packed a little a frame)
   local all = H.Dec(({ strsplit("\t", sent[1] or "") })[5] or "")
   X.Stop()
   sent = {}
   X.SendScan("GUILD", 1, true, fileT)
+  for _ = 1, 60 do if sent[1] then break end mock.run(0.5) end
   local f = { strsplit("\t", sent[1] or "") }
   local count, whole = H.Dec(f[5] or ""), H.Dec(f[8] or "")
   X.Stop()
@@ -14615,6 +14622,109 @@ step("craft with yours: sell raw or craft", function()
   if C_Item then C_Item.GetItemCount = saveCI end
   if TradeSkillFrame then TradeSkillFrame:Hide() end
   assert(ok, err)
+end)
+-- (Update 183, Jay: a Friday session was "now" on Sunday; "I logged off but didn't exit WoW") a farming session from
+-- before a logout is over at the next login, ended when you left - and a box opened after doesn't bring it back
+step("old session at login", function()
+  local Ses, db = FT.Session, FT.db
+  local keep = { db.session, db.sessions, db.lastDropped, db.parked, Ses.hopUntil }
+  local box
+  for id in pairs(FT.SRC_BOX or {}) do box = id break end
+  assert(box, "a box in the data")
+  local ok, err = pcall(function()
+    local left = time() - 26 * 3600
+    local function Old(extra)
+      db.session, db.sessions, db.lastDropped, db.parked = nil, {}, nil, nil
+      local s = { start = left - 4 * 3600, secs = 12000, items = { [10620] = 100, [box] = 1 }, found = {}, money = 0,
+        zone = GetRealZoneText and GetRealZoneText() or "?", auto = true, lastAt = left - 60, loots = 100, resume = true, outAt = left }
+      for k, v in pairs(extra or {}) do s[k] = v end
+      db.session = s
+    end
+    for label, extra in pairs({ plain = {}, afk = { paused = true, afk = true, resume = false }, unseen = { outAt = false, resume = false } }) do
+      Old(extra)
+      if db.session.outAt == false then db.session.outAt = nil end
+      if db.session.resume == false then db.session.resume = nil end
+      FT.Fire("FT_READY")
+      assert(db.session == nil and #db.sessions == 1, label .. ": over at login")
+      assert(math.abs(db.sessions[1].stop - left) <= 61, label .. ": ended when you left, not now")
+      local s = Ses.ForBoxes()
+      assert(not s or s.start >= time() - 5, label .. ": a box opened after starts afresh")
+      assert(#db.sessions >= 1 and db.sessions[#db.sessions].stop, label .. ": the old one stays saved")
+    end
+    -- the same evening: a box from a run that just ended still goes back into it
+    Old(); db.session.outAt, db.session.resume = nil, nil
+    Ses.Stop("hearth")
+    assert(Ses.ForBoxes() and db.session.start < time() - 3600, "a run just ended: its boxes go back into it")
+    -- AFK: over after 15 minutes, back within them it goes on
+    local afk = false
+    local realAFK = UnitIsAFK
+    UnitIsAFK = function() return afk end
+    local function Fresh() db.session, db.sessions = { start = time() - 3000, since = time() - 3000, secs = 0, items = { [10620] = 50 }, found = {}, money = 0,
+      zone = GetRealZoneText and GetRealZoneText() or "?", auto = true, lastAt = time() - 200, loots = 20 }, {} end
+    Fresh(); afk = true; mock.fire("PLAYER_FLAGS_CHANGED", "player")
+    assert(db.session.paused and db.session.afk, "AFK pauses it")
+    Ses.AutoTick(time() + 600); assert(db.session, "10 minutes AFK: still there")
+    afk = false; mock.fire("PLAYER_FLAGS_CHANGED", "player"); assert(db.session and not db.session.paused, "back: it goes on")
+    Fresh(); afk = true; mock.fire("PLAYER_FLAGS_CHANGED", "player")
+    Ses.hopUntil = 0
+    Ses.AutoTick(time() + 901); assert(db.session == nil, "15 minutes AFK: over")
+    UnitIsAFK = realAFK
+    -- the command, with an s too
+    local n0 = #mock.prints
+    SlashCmdList.WOLFOFBOOTYBAY("sessions why")
+    local said
+    for i = n0 + 1, #mock.prints do if mock.prints[i]:find("Right now", 1, true) then said = true end end
+    assert(said, "/wolf sessions why says why")
+  end)
+  db.session, db.sessions, db.lastDropped, db.parked, Ses.hopUntil = keep[1], keep[2], keep[3], keep[4], keep[5]
+  assert(ok, err)
+end)
+-- (Update 183) the session window's second: the clock moves, the rows aren't worked out again; a loot draws it whole
+step("session window tick", function()
+  local Ses, db = FT.Session, FT.db
+  local keep = db.session
+  db.session = { start = time() - 4000, since = time() - 4000, secs = 0, items = {}, found = {}, money = 0, zone = "Silithus", auto = true, lastAt = time(), loots = 9 }
+  for id = 10000, 10040 do db.session.items[id] = 3 end
+  local ok, err = pcall(function()
+    Ses.SetOnScreen(true)
+    FT.UpdateHUD()
+    local n, real = 0, Ses.Summary
+    Ses.Summary = function(...) n = n + 1 return real(...) end
+    collectgarbage("collect"); collectgarbage("stop")
+    local m0 = collectgarbage("count")
+    for _ = 1, 10 do mock.now = mock.now + 1; FT.TickHUD() end
+    local made = (collectgarbage("count") - m0) / 10
+    collectgarbage("restart")
+    assert(n == 0, "ten quiet seconds: nothing worked out again (" .. n .. ")")
+    assert(made < 8, "a quiet second makes little: " .. made .. " KB")
+    for _ = 1, 8 do mock.now = mock.now + 1; FT.TickHUD() end
+    assert(n == 1, "each 15 seconds, whole: " .. n)
+    FT.Fire("FT_PRICES_CHANGED"); FT.TickHUD()
+    assert(n == 2, "new prices: whole")
+    Ses.Summary = real
+    print(string.format("session window: %.1f KB a quiet second", made))
+  end)
+  collectgarbage("restart")
+  db.session = keep
+  FT.UpdateHUD()
+  assert(ok, err)
+end)
+-- (Update 183) the once-a-day learner's reused day tables say exactly what fresh ones do
+step("days read once", function()
+  local H, n = FT.Hist, 0
+  H.EachItem(function(id)
+    if n >= 400 then return end
+    n = n + 1
+    local a = H.Daily(id, 60)
+    local b = H.DailyOnce(id, 60)
+    assert(#a == #b, "as many days: " .. id)
+    for i = 1, #a do for _, k in ipairs({ "day", "o", "h", "l", "c", "v", "n", "own" }) do
+      assert(a[i][k] == b[i][k] or (not a[i][k] and not b[i][k]), "the same " .. k .. ": " .. id)
+    end end
+    local x, y = FT.An.Behavior(a), FT.An.Behavior(H.DailyOnce(id, 60))
+    for k, v in pairs(x) do assert(y[k] == v, "the same behavior: " .. id .. " " .. k) end
+  end)
+  assert(n > 50, "items read: " .. n)
 end)
 step("logout", function() mock.fire("PLAYER_LOGOUT") end)
 '''

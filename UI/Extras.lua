@@ -525,11 +525,12 @@ end
 -- is") where Wolf's price came from and how old, after it: "Blizzard 42m", "your scan 5m", "a Wolf 3m" - grey, orange
 -- past 2 hours
 local SRC_WORD = { feed = "Blizzard", full = "your scan", mine = "your scan", live = "your scan", search = "your scan",
-    snipe = "your scan", peer = "a Wolf", auctionator = "Auctionator", auctionmaster = "AuctionMaster", history = "saved" }
+    snipe = "your scan", peer = "a Wolf", auctionator = "Auctionator", auctionmaster = "AuctionMaster", history = "saved",
+    soldout = "sold out, last", soldfor = "sold for", typical = "typical" } -- (Update 183)
 local SRC_OLD = 2 * 3600
 function FT.TipSource(source, t)
     local word = L[SRC_WORD[source or ""] or "scan"]
-    if not t then return FT.C("dim", word) end
+    if not t or source == "typical" then return FT.C("dim", word) end -- (the region's price: an age would mislead)
     local d = math.max(0, time() - t)
     local age
     if d < 3600 then age = math.floor(d / 60) .. "m"
@@ -2274,7 +2275,7 @@ local function BuildHUD()
         self.elapsed = self.elapsed + e
         if self.elapsed < 1 then return end
         self.elapsed = 0
-        local ok, err = pcall(FT.UpdateHUD)
+        local ok, err = pcall(FT.TickHUD)
         if not ok and GetTime() - (self.errAt or -60) >= 60 then
             self.errAt = GetTime()
             FT.Error("tracker: " .. tostring(err))
@@ -2332,6 +2333,12 @@ local function HudLines(s, sum)
     return lines
 end
 
+local HudDrawn
+local function HudClock(secs)
+    secs = math.floor(secs)
+    return secs >= 3600 and string.format("%d:%02d", math.floor(secs / 3600), math.floor(secs % 3600 / 60))
+        or string.format("%d:%02d", math.floor(secs / 60), secs % 60)
+end
 function FT.UpdateHUD()
     local S = FT.Session
     local s = S.Current()
@@ -2349,15 +2356,14 @@ function FT.UpdateHUD()
     local rowsShown = HudRows()
     UI.SetTexColor(h.dot, s.paused and "accent" or "up", 1)
     h.pause:SetGlyph(s.paused and "play" or "pause", s.paused and L["Resume"] or L["Pause"])
-    local secs = math.floor(sum.secs)
-    local clock = secs >= 3600 and string.format("%d:%02d", math.floor(secs / 3600), math.floor(secs % 3600 / 60))
-        or string.format("%d:%02d", math.floor(secs / 60), secs % 60)
+    local clock = HudClock(sum.secs)
     local rateIn = string.format(L["in %dm"], math.ceil((sum.rateIn or 0) / 60))
     local rateText = sum.perHour and FT.Money(math.floor(sum.perHour), "short") or FT.C("dim", rateIn)
     h.worth:SetText(FT.Money(math.floor(sum.worth), "short"))
     h.rate:SetText(rateText)
     -- the newest find, lit for a moment
     local fresh = s.lastT and time() - s.lastT <= JUST_LOOTED and s.lastLoot or nil
+    h.fresh, h.ofSession = fresh, s
     -- layout
     for _, x in ipairs({ h.dot, h.title, h.time, h.worth, h.rate, h.kind, h.kindBg, h.rule, h.more, h.grip, h.track, h.thumb,
         h.madeLbl, h.hourLbl, h.sep, h.tileA, h.tileB }) do x:ClearAllPoints() end
@@ -2372,8 +2378,8 @@ function FT.UpdateHUD()
         if fresh then
             h.title:SetText(FT.C("up", "+" .. FT.Num(s.lastN or 1) .. " " .. FT.ItemText(fresh, 20)))
         else
-            h.title:SetText((s.paused and FT.C("accent", s.afk and L["paused (AFK)"] or L["paused"]) or (S.Label(s) or s.zone or ""))
-                .. FT.C("dim", " · " .. clock))
+            h.titleText = s.paused and FT.C("accent", s.afk and L["paused (AFK)"] or L["paused"]) or (S.Label(s) or s.zone or "")
+            h.title:SetText(h.titleText .. FT.C("dim", " · " .. clock))
         end
         h.title:Show(); h.time:Hide(); h.sep:Hide()
         local tw = math.floor((FULL_W - 16 - 6) / 2)
@@ -2462,7 +2468,27 @@ function FT.UpdateHUD()
     local width = FULL_W
     if math.abs((h:GetWidth() or 0) - width) > 1 then h:SetWidth(width) end
     if math.abs((h:GetHeight() or 0) - height) > 1 then h:SetHeight(height) end
+    if HudDrawn then HudDrawn() end
 end
+-- (Update 183, Jay: "Wolf is running at 125 mb solid") the second's tick: the clock and gold an hour only. The rows, their
+-- names and worths were all worked out again every second (~88 KB of throwaway a second, a third of what Wolf made
+-- while farming) though nothing had changed; now on a loot, new prices, a pause, the "+1" going out, and each 15 s
+local HUD_WHOLE = 15
+local hudAt, hudDirty = 0, true
+function FT.TickHUD()
+    local s = FT.Session.Current()
+    local h = hud
+    if not (s and h and h:IsShown() and h.sum and h.ofSession == s) or hudDirty or GetTime() - hudAt >= HUD_WHOLE
+        or (h.fresh and time() - (s.lastT or 0) > JUST_LOOTED) then return FT.UpdateHUD() end
+    if s.paused then return end
+    local secs = FT.Session.Elapsed(s)
+    if (secs >= FT.Session.RATE_AFTER) ~= (h.sum.perHour ~= nil) then return FT.UpdateHUD() end
+    if h.sum.perHour then h.rate:SetText(FT.Money(math.floor(h.sum.worth / secs * 3600), "short")) end
+    if not h.fresh then h.title:SetText((h.titleText or "") .. FT.C("dim", " · " .. HudClock(secs))) end
+end
+FT.On("FT_PRICES_CHANGED", function() hudDirty = true end)
+FT.On("FT_MARKET_READY", function() hudDirty = true end)
+HudDrawn = function() hudAt, hudDirty = GetTime(), false end
 FT.On("FT_SESSION_CHANGED", function() FT.UpdateHUD() end)
 FT.On("FT_SESSION_LOOT", function() FT.Debounce("hud", 0.3, FT.UpdateHUD) end)
 FT.On("FT_READY", function() C_Timer.After(2, FT.UpdateHUD) end)

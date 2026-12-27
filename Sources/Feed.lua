@@ -237,7 +237,16 @@ function F.WhyOff()
         return string.format(L["Couldn't tell your realm type (realm \"%s\", id %s). Pick it: Settings > Basics > Realm type. (Another Wolf on your server tells it too.)"],
             GetRealmName and GetRealmName() or "?", tostring(GetRealmID and GetRealmID() or "?"))
     end
-    if not F.House() then return L["No Blizzard prices for your auction house in this copy."] end
+    if not F.House() then
+        -- (Update 183) why, and what to do; typical prices stand in meanwhile
+        local name = F.PieceName()
+        if name and F.pieceWhy == "missing" then
+            return string.format(L["Wolf's Den is missing its %s folder: install Wolf's Den again from the CurseForge app. Until then Wolf shows your region's typical prices."], name)
+        elseif name and F.pieceWhy then
+            return string.format(L["Wolf's Den couldn't load its %s folder (%s): turn it on in the game's AddOns list, then /reload. Until then Wolf shows your region's typical prices."], name, F.pieceWhy)
+        end
+        return L["No Blizzard prices for your auction house in this copy."]
+    end
     return nil
 end
 
@@ -752,19 +761,60 @@ end
 -- (Update 150) Wolf's Den's piece of this region and realm type (WolfDen_US_PvP...), loaded when the feed has no house
 -- of it yet: the Den loads it itself when the realm tells its type; otherwise here, once Wolf knows (Settings, another
 -- Wolf). Its houses go into the feed; those this character can't use are let go as ever (Prune)
+-- (Update 183, Jay: his friend's Den never loaded: no price, no sales, Black Lotus at a vendor's 10s) it was tried
+-- once, and a folder that didn't load that time was out until the next login. Now: one that's turned off in the
+-- game's AddOns list is turned back on (it's Wolf's own, and loads only for its realm type), and one that didn't load
+-- is tried again (F.Heal below); F.pieceWhy says what stood in the way
 local pruned = {}
-local tried = {}
+local tried = {} -- key -> when it was last tried
+local RETRY_GAP = 4
+function F.PieceName()
+    local r, rs = Region(), F.Ruleset()
+    return r and rs and type(r.pieces) == "table" and r.pieces[rs] or nil
+end
+local function Info(name)
+    local fn = (C_AddOns and C_AddOns.GetAddOnInfo) or GetAddOnInfo
+    if not fn then return nil end
+    local ok, known, _, _, loadable, reason = pcall(fn, name)
+    if not ok then return nil end
+    return known, loadable, reason
+end
+local function TurnOn(name)
+    local fn = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
+    if not fn then return false end
+    local me = UnitName and UnitName("player")
+    if not (type(me) == "string" and not FT.Secret(me) and pcall(fn, name, me)) then return pcall(fn, name) and true or false end
+    return true
+end
 local function LoadPiece(r, hid)
     if not (r and hid) or (r.houses and r.houses[hid]) then return false end
     local rs = F.Ruleset()
     local rid = regionID
     local key = rs and rid and (rid .. ":" .. rs)
-    if not key or tried[key] then return false end
-    tried[key] = true
+    if not key then return false end
+    local now = GetTime and GetTime() or 0
+    if tried[key] and now - tried[key] < RETRY_GAP then return false end
+    tried[key] = now
     local den = WolfDen
-    if not (type(den) == "table" and type(den.LoadPiece) == "function") then return false end
+    if not (type(den) == "table" and type(den.LoadPiece) == "function") then F.pieceWhy = "noden" return false end
+    local name = type(r.pieces) == "table" and r.pieces[rs]
+    if not name then F.pieceWhy = "nopiece" return false end
+    -- (the Den keeps a failed try: forgotten, so it's really tried)
+    if type(den.loaded) == "table" and den.loaded[name] == false then den.loaded[name] = nil end
     local ok, got = pcall(den.LoadPiece, FT.FEED, rid, rs)
-    if not (ok and got) then return false end
+    if not (ok and got) then
+        local _, _, reason = Info(name)
+        if reason ~= "MISSING" and TurnOn(name) then
+            if type(den.loaded) == "table" then den.loaded[name] = nil end
+            ok, got = pcall(den.LoadPiece, FT.FEED, rid, rs)
+        end
+        if not (ok and got) then
+            F.pieceWhy = reason == "MISSING" and "missing" or tostring(reason or "failed"):lower()
+            FT.Debug("feed: Wolf's Den piece didn't load:", name, F.pieceWhy)
+            return false
+        end
+    end
+    F.pieceWhy = nil
     for id in pairs(r.houses or {}) do pruned[id] = nil; parsed[id] = nil; reading[id] = nil end
     FT.Debug("feed: Wolf's Den piece loaded for", rid, rs)
     return r.houses and r.houses[hid] ~= nil
@@ -990,6 +1040,55 @@ function F.PriceOf(itemID, house)
     return p, Dec(q), h.t
 end
 
+---------------------------------------------------------------------------
+-- (Update 183, Jay: "there should always be an auction house price ... how exactly is an addon designed around auction
+-- house not pulling prices") what an item goes for when it isn't listed right now, or this realm's prices didn't load.
+-- RULE R14: an item the auction house trades always has an auction price; a vendor's never stands in for it.
+--   F.LastKnown  its newest daily low in the file (sold out this hour), else what it sold for this week, else this month
+--   F.Typical    the region's price for it (the robot's middle of every realm), carried where it always loads
+---------------------------------------------------------------------------
+-- price, when, source ("soldout": its last listing's day; "soldfor": what it went for); nil: nothing in the file
+function F.LastKnown(itemID, house)
+    if not F.On() then return nil end
+    local h = F.House(house)
+    local e = h and h.items[itemID]
+    if not e then return nil end
+    local s = e.lowsRaw
+    if s and s ~= "" and h.firstDay then
+        local k, pos, low, at = 0, 1, nil, nil
+        while true do
+            k = k + 1
+            local c = s:find(",", pos, true)
+            local v = DecAt(s, pos, (c or #s + 1) - 1)
+            if v and v > 0 then low, at = v, k end
+            if not c then break end
+            pos = c + 1
+        end
+        if low then return low, math.min(h.t or time(), (h.firstDay + at - 1) * 86400 + 86399), "soldout" end
+    end
+    if (e.sold or 0) > 0 and (e.value or 0) > 0 then return math.floor(e.value / e.sold + 0.5), h.t, "soldfor" end
+    local m = F.Month(itemID, house)
+    if m and m > 0 then return math.floor(m + 0.5), h.t, "soldfor" end
+    return nil
+end
+
+-- the region's prices are read once, the first time an item needs one: id -> copper
+local baseOf, baseText
+function F.Typical(itemID)
+    if not F.On() then return nil end
+    local r = Region()
+    local text = r and r.base
+    if type(text) ~= "string" or text == "" then return nil end
+    if baseText ~= text then
+        for _, other in pairs(FT.FEED.regions) do if other ~= r then other.base = nil end end -- (another region's: never used)
+        baseOf, baseText = {}, text
+        for id, p in text:gmatch("(%d+)=(%w+);") do baseOf[tonumber(id)] = Dec(p) end
+    end
+    local p = baseOf[tonumber(itemID) or 0]
+    if not (p and p > 0) then return nil end
+    return p, tonumber(r.baseT) or tonumber(FT.FEED.built)
+end
+
 function F.Take()
     if taking or not F.On() then return end
     if FT.Scanner and FT.Scanner.mode then return end -- a scan of our own is running: it wins anyway
@@ -1028,14 +1127,59 @@ FT.On("FT_READY", function() C_Timer.After(2, F.Take) end)
 FT.On("FT_HOUSE_CHANGED", function() C_Timer.After(0.5, F.Take) end)
 FT.On("FT_SOURCES_CHANGED", function() wipe(parsed); wipe(reading); region = nil end)
 FT.On("FT_SETTINGS_CHANGED", function() wipe(parsed); wipe(reading); region = nil end)
+-- (Update 183) prices that came in after the login (the Den's folder on a later try, the realm type just picked): taken
+-- in like the login's, and the houses this character can't use let go
+FT.On("FT_SOURCES_CHANGED", function() FT.Debounce("feedCameIn", 1, function() F.Warm(); F.Take() end) end)
 FT.On("FT_READY", function() F.Warm() end)
--- not on: said once a login, with what to do
+-- (Update 183) this realm's prices didn't come in: tried again at 5, 15, 45 seconds, 2 minutes, then every 5 - as they
+-- load, everything that read prices reads them again. true: they're in
+local HEAL_AT = { 5, 10, 30, 75, 300 }
+function F.Heal()
+    if not F.On() or (FT.S and FT.S.useFeed == false) then return true end
+    if F.House() then return true end
+    -- (a realm type that couldn't be told yet: asked again - the game may know now)
+    if not F.Ruleset() then Forget() end
+    local hid = F.HouseID(FT.house)
+    -- (a house worked out as "none" is kept so: forgotten, so this look is a real one)
+    if hid and parsed[hid] == false and not pruned[hid] then parsed[hid] = nil end
+    if F.House() then
+        FT.Debug("feed: this realm's prices came in on a later try")
+        F.Take()
+        return true
+    end
+    return false
+end
+local function HealSoon(k)
+    C_Timer.After(HEAL_AT[math.min(k, #HEAL_AT)], function()
+        local ok, done = pcall(F.Heal)
+        if not (ok and done) then HealSoon(k + 1) end
+    end)
+end
+FT.On("FT_READY", function() HealSoon(1) end)
+-- not on: said once a login in chat, with what to do (it was in the quiet log: nobody saw it). A realm type Wolf can't
+-- tell is asked for there, a click each; it's kept, so it's asked once
+local KINDS = { { "pvp", "PvP" }, { "normal", "Normal" }, { "roleplay", "RP" }, { "roleplay-pvp", "RP-PvP" } }
+function F.OffLine()
+    local why = F.WhyOff()
+    if not why or not F.Loaded() or (FT.S and FT.S.useFeed == false) then return nil end
+    if Region() and not F.Ruleset() then
+        local picks = {}
+        for _, k in ipairs(KINDS) do picks[#picks + 1] = FT.ChatLink and FT.ChatLink("realmtype", L[k[2]], L[k[2]], k[1]) or L[k[2]] end
+        return L["Which kind of realm is this? Wolf needs it to load your auction house's prices:"] .. " " .. table.concat(picks, " ")
+    end
+    return FT.C("accent", L["Your auction house's prices aren't loading"]) .. ": " .. why
+end
+function F.PickRealm(rs)
+    if not HOUSE_IDS[rs or ""] then return end
+    FT.S.realmType = rs
+    FT.Fire("FT_SETTINGS_CHANGED")
+    if F.Heal() then FT.Tell(L["Got it: your auction house's prices are in."]) else FT.Tell(F.OffLine() or "") end
+end
 FT.On("FT_READY", function()
-    C_Timer.After(6, function()
-        local why = F.WhyOff()
-        if why and F.Loaded() and not (FT.S and FT.S.useFeed == false) then
-            FT.Print(FT.C("accent", L["Blizzard's prices aren't loading"]) .. ": " .. why)
-        end
+    if FT.ChatAction then FT.ChatAction("realmtype", F.PickRealm) end
+    C_Timer.After(20, function()
+        local line = F.OffLine()
+        if line then FT.Tell(line) end
     end)
 end)
 

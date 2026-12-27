@@ -1,5 +1,29 @@
 # Wolf
 
+## Update 183 - Always an auction price; the Den fixes itself; sessions, memory and lag
+
+Jay: "There should always be an auction house price" / "You shouldn't need the companion app to make this function."
+A friend with only Wolf's Den saw Black Lotus at 10 silver (what a vendor pays) while it sold for 6 gold.
+
+- **Always an auction price.** What isn't listed this hour shows its last listing ("sold out, last 5g 75s"), else what it
+  sold for, else your region's typical price. Before, an item sold out at the hour of Blizzard's snapshot had no price at
+  all (55 busy items on PvP Alliance at the time) and Wolf fell back to the vendor's.
+- **A price for every item, always loaded.** The Den's main file (and the hourly one) carries the region's price for all
+  ~8,000 items, so even with a realm's folder missing Wolf shows real auction prices, marked "typical".
+- **The Den fixes itself.** Its realm folder was tried once a login. Now one that's turned off is turned back on, one that
+  didn't load is tried again (5, 15, 45 seconds, 2 minutes, then every 5), and Wolf says in chat, once a login, what's
+  missing. A realm type Wolf can't tell is asked there: click PvP, Normal, RP or RP-PvP.
+- **Green materials are materials.** Wolf only trusted a sale, never a listing, for anything green or better: meant for
+  gear and patterns, it caught Black Lotus, Arcanite Bars and flasks too (179 of 1,213 with no sales known).
+- **Nothing to buy when none is listed:** a sold-out item is never a BUY, and its last price isn't sent to other Wolfs.
+- **Old sessions end.** One from before a logout ends at the time you logged out, and opening a box no longer brings it
+  back with its old hours. 15 minutes AFK ends a farming session. `/wolf sessions why` works like `/wolf session why`.
+- **Lighter while you farm.** The session window works out its rows when something changed, not every second (88 KB a second
+  -> under 1); the once-a-day learner reuses its tables and waits until you're not farming.
+- **No hitch when another Wolf asks for prices:** the answer is put together over many frames (45 ms in one -> under 10).
+- **Tested as a CurseForge player.** tools/test/dentest.py logs in with only the Den - loading, turned off, late, missing,
+  realm unknown, sold out - and fails the check if any item is without an auction price. It fails 182 in all six.
+
 ## Update 182 - Wolf's record, graded by the gold it makes; crafts get a record too
 
 Jay: "is the ledger even worth it" - no: the robot's hourly grader already grades the calls Wolf makes, so the paper

@@ -89,11 +89,24 @@ function Den.LoadPiece(feed, regionID, rs)
     local r = type(feed) == "table" and type(feed.regions) == "table" and feed.regions[regionID]
     local name = r and type(r.pieces) == "table" and r.pieces[rs]
     if type(name) ~= "string" or not LOAD then return false end
-    if Den.loaded[name] ~= nil then return Den.loaded[name] end
-    local ok = pcall(LOAD, name) and (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(name)
-        or IsAddOnLoaded and IsAddOnLoaded(name)) and true or false
+    if Den.loaded[name] then return true end
+    -- (Update 183) a folder turned off in the game's AddOns list is turned back on and loaded (it's the Den's own, read
+    -- only for its realm type); one that didn't load isn't remembered as failed: Wolf tries it again
+    local function Try()
+        return pcall(LOAD, name) and (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(name)
+            or IsAddOnLoaded and IsAddOnLoaded(name)) and true or false
+    end
+    local ok = Try()
+    if not ok then
+        local on = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
+        if on then
+            local me = UnitName and UnitName("player")
+            if not (type(me) == "string" and pcall(on, name, me)) then pcall(on, name) end
+            ok = Try()
+        end
+    end
     if ok then ok = Den.Merge(feed) > 0 or type(r.houses) == "table" and next(r.houses) ~= nil end
-    Den.loaded[name] = ok
+    Den.loaded[name] = ok or nil
     return ok
 end
 
