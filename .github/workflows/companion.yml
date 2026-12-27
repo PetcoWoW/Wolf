@@ -183,10 +183,10 @@ jobs:
           Remove-Item "$addons\WolfHour_06\WolfHour_06.toc"
           Hour 4000 $false
           $r = Check
-          foreach ($i in '01','03','04','05','06','24') { if (-not (Holds $i 4000)) { throw "WolfHour_$i not put right" } }
+          foreach ($i in '01','02','03','04','05','06','24') { if (-not (Holds $i 4000)) { throw "WolfHour_$i not put right" } }
           if (-not (Test-Path "$addons\WolfHour_06\WolfHour_06.toc")) { throw 'a toc not put back' }
           if (Test-Path "$addons\WolfHour_05\Prices.lua.new") { throw 'the half file is still there' }
-          "read-only one: $(Get-Content "$addons\WolfHour_02\Prices.lua" -TotalCount 1)"
+          Set-ItemProperty "$addons\WolfHour_02\Prices.lua" IsReadOnly $true # (for the uninstall, below)
           # an older note than what's there (a slow mirror): nothing goes back
           Hour 3500 $false
           if ((Check) -notmatch 'hours=0 ' -or -not (Holds '01' 4000)) { throw 'went back to an older hour' }

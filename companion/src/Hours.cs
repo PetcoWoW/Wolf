@@ -58,8 +58,19 @@ namespace WolfPrices
         {
             Directory.CreateDirectory(Path.GetDirectoryName(to));
             var tmp = to + ".new";
+            Writable(tmp);
             File.WriteAllText(tmp, text, new UTF8Encoding(false));
             Swap(tmp, to);
+        }
+
+        // (a file marked read-only - a folder copied from a backup - kept its old hour for ever: Windows' own test found it)
+        static void Writable(string file)
+        {
+            try
+            {
+                if (File.Exists(file) && (File.GetAttributes(file) & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, FileAttributes.Normal);
+            }
+            catch { }
         }
 
         // whole or not at all; a file the game (or a virus scanner) has open right now: a moment later, three times
@@ -69,6 +80,7 @@ namespace WolfPrices
             {
                 try
                 {
+                    Writable(to);
                     if (File.Exists(to)) File.Replace(tmp, to, null);
                     else File.Move(tmp, to);
                     return;
@@ -123,6 +135,7 @@ namespace WolfPrices
                     try
                     {
                         var tmp = FileOf(f, i) + ".new";
+                        Writable(tmp);
                         File.Copy(got, tmp, true);
                         Swap(tmp, FileOf(f, i));
                         wrote++;
@@ -166,7 +179,9 @@ namespace WolfPrices
                 try
                 {
                     var dir = Path.Combine(AddOns(f), Name(i));
-                    if (Directory.Exists(dir) && File.Exists(TocOf(f, i))) Directory.Delete(dir, true);
+                    if (!Directory.Exists(dir) || !File.Exists(TocOf(f, i))) continue;
+                    foreach (var file in Directory.GetFiles(dir)) Writable(file);
+                    Directory.Delete(dir, true);
                 }
                 catch (Exception e) { Log.Write("removing " + Name(i) + ": " + e.Message); }
             }
