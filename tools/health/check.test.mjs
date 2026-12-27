@@ -46,6 +46,7 @@ assert.equal(shape("Wolf's Den upload failed (HTTP 502)"), "Wolf's Den upload fa
 const tok = (days) => state(evaluate({ ...ok, tokens: [{ name: "t", where: "x", expires: days == null ? null : new Date(now + days * 86400e3).toISOString() }] }, now)).t;
 assert.equal(tok(30), "green"); assert.equal(tok(10), "amber"); assert.equal(tok(2), "red"); assert.equal(tok(-1), "red");
 assert.equal(tok(null), "amber");
+assert.equal(state(evaluate({ ...ok, tokens: [{ name: "t", where: "x", expires: "never" }] }, now)).t, "green");
 
 // a workflow whose last run failed: red
 assert.equal(state(evaluate({ ...ok, jobs: [{ name: "news", last: "failure", at: at(60) }] }, now)).news, "red");

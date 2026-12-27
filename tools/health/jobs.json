@@ -41,7 +41,7 @@
     {
       "name": "Wolf timer - doorbell",
       "where": "cron-job.org's job; GitHub can't read its date",
-      "expires": null
+      "expires": "never"
     }
   ]
 }

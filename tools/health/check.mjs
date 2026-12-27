@@ -81,6 +81,7 @@ export function evaluate(f, now = Date.now()) {
       add(k.name, "amber", `no expiry date on file (${k.where}): tell Claude the date the token list shows`);
       continue;
     }
+    if (k.expires === "never") { add(k.name, "green", "never expires (Jay, Dec 27, 2026)"); continue; }
     const l = Date.parse(k.expires) - now;
     if (l > 3650 * DAY) { add(k.name, "green", `never expires, GitHub says (${k.where})`); continue; }
     add(k.name, l < LIMITS.tokenRed ? "red" : l < LIMITS.tokenAmber ? "amber" : "green",
