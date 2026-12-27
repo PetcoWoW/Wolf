@@ -1,7 +1,7 @@
 # Wolf's news watcher (Update 132): every 10 minutes, Wowhead's news feed - WoW: Forever's stories that can move
 # auction house prices - into news.json on this repo's "news" branch (never main: a story is not a new Wolf). The
 # price robot reads that file into the hourly price file, and Wolfs pass new stories to each other. A public repo's
-# scheduled runs cost nothing; GitHub may start one a few minutes late. Run it by hand from the Actions tab too.
+# scheduled runs cost nothing; GitHub starts them hours late, so (Dec 27, 2026) the doorbell starts one every 15 minutes. Run it by hand from the Actions tab too.
 name: news
 
 on:

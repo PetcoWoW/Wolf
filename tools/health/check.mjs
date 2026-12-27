@@ -1,10 +1,10 @@
 // Wolf's health check (Dec 26, 2026, Jay: the ledger was broken for two weeks and nobody knew; the outside timer's
 // token expired and the morning's prices were 5 hours old). Every background job Wolf runs on, looked at in one place:
-//   prices     the price robot's last good run (robot.yml)                         red over 3 hours
+//   prices     the newest prices players can get (the latest release: a held build isn't one)   red over 3 hours
 //   timer      the outside timer's last ring (doorbell.yml, rung by a person's token, not the robot's)   red over 1 hour
 //   den        the last "Uploaded Wolf's Den" in the robot's runs (hourly)          red over 12 hours, amber over 3
 //   steps      the robot's warnings in the last day (a step that keeps failing quietly)   red at 3 runs or more
-//   jobs       Wolf's other workflows (companion, news, recipes, sources): the last run failed    red
+//   jobs       Wolf's other workflows (companion, news, recipes, sources, release tests): the last run failed    red
 //   branches   WolfRobot's branches by their newest commit (feed-history, lab-ledger, ...; tools/health/jobs.json)
 //   tokens     the robot's data token (GitHub says its expiry) and the ones Jay dates in tools/health/jobs.json:
 //              amber at 14 days left, red at 3
@@ -47,7 +47,7 @@ export function evaluate(f, now = Date.now()) {
   const age = (t) => (t ? now - Date.parse(t) : null);
 
   const p = age(f.robotGood);
-  add("prices", p == null || p > LIMITS.prices ? "red" : "green", `the price robot's last good run: ${ago(p)}`);
+  add("prices", p == null || p > LIMITS.prices ? "red" : "green", `the newest prices went out ${ago(p)}`);
 
   const t = age(f.timerRing);
   add("timer", t == null || t > LIMITS.timer ? "red" : "green",
@@ -120,7 +120,8 @@ async function facts() {
   const now = Date.now();
 
   const robot = await runs("robot.yml");
-  f.robotGood = robot.find((r) => r.conclusion === "success")?.created_at;
+  // (Dec 27, 2026) by what's out, not by a run that ended well: one that held its prices ends well too
+  f.robotGood = (await gh(`repos/${REPO}/releases/latest`)).published_at;
 
   const rings = await runs("doorbell.yml", "&event=workflow_dispatch");
   f.timerRing = rings.find((r) => (r.triggering_actor?.login || r.actor?.login) !== BOT)?.created_at;
@@ -145,7 +146,7 @@ async function facts() {
   }
 
   for (const j of cfg.workflows) {
-    const r = (await runs(j.file)).find((x) => x.status === "completed" && (!j.event || x.event === j.event));
+    const r = (await runs(j.file)).find((x) => x.status === "completed" && x.conclusion !== "cancelled" && (!j.event || x.event === j.event) && (!j.branch || x.head_branch === j.branch));
     f.jobs.push({ name: j.name, last: r?.conclusion, at: r?.created_at });
   }
 

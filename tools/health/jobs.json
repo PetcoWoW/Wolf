@@ -16,6 +16,11 @@
     {
       "name": "sources",
       "file": "sources.yml"
+    },
+    {
+      "name": "release tests",
+      "file": "tests.yml",
+      "branch": "main"
     }
   ],
   "branches": [

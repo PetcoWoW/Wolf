@@ -1,0 +1,89 @@
+# The price feed's doorbell: a quick check (tools/doorbell/ring.mjs) - has Blizzard refreshed a house, or Wolf itself
+# changed? - that starts the price robot (robot.yml, this repo, since Dec 26, 2026; its code and history stay in the
+# private PetcoWoW/WolfRobot) only when there's something to build.
+# The outside timer calls this workflow (doorbell.yml) every 15 minutes with inputs.only_new = "true"; GitHub's own
+# schedule below is a second, less reliable clock.
+# Needs: the secrets BLIZZARD_CLIENT_ID and BLIZZARD_CLIENT_SECRET. (Dec 26, 2026) it wakes the robot in this repo
+# (robot.yml), free; the robot reads WolfRobot itself.
+name: Price feed
+
+on:
+  schedule:
+    - cron: "4,19,34,49 * * * *"
+  # by hand: rings whatever the prices are (and passes "curseforge" on: Wolf Beta to CurseForge)
+  workflow_dispatch:
+    inputs:
+      only_new:
+        description: "Ring only when Blizzard has new prices or Wolf changed"
+        required: false
+        default: "false"
+      curseforge:
+        description: "Also upload this build to CurseForge"
+        required: false
+        default: "false"
+
+concurrency:
+  group: price-feed-doorbell-2
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  ring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Anything new?
+        id: bell
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+          FEED_REGIONS: ${{ vars.FEED_REGIONS || 'us' }}
+          FEED_HOUSES: ${{ vars.FEED_HOUSES || '110,114' }}
+        run: |
+          # (the same fingerprint of Wolf's own files the robot writes into the release)
+          export WOLF_COMMIT=$(git ls-tree -r HEAD | grep -vP '\t(tools/|companion/|WolfDen/|\.github/|Data/Feed\.lua$|\.git|\.pkgmeta$|.*\.md$)' | sha256sum | cut -c1-12)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.only_new }}" != "true" ]; then
+            echo "ring=true" >> "$GITHUB_OUTPUT"; echo "ring: started by hand"; exit 0
+          fi
+          node tools/doorbell/ring.mjs
+
+      - name: Wake the robot
+        # (Dec 26, 2026) the robot lives in this repo now (robot.yml): started with this repo's own token, no
+        # ROBOT_DISPATCH_TOKEN (WolfRobot keeps its code and history, read by the robot itself)
+        if: steps.bell.outputs.ring == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ONLY_NEW="${{ github.event_name == 'workflow_dispatch' && inputs.only_new != 'true' && 'false' || 'true' }}"
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/robot.yml/dispatches" \
+            -f ref=main -f "inputs[only_new]=$ONLY_NEW" -f "inputs[curseforge]=${{ inputs.curseforge || 'false' }}"
+          echo "::notice::The robot is woken (only_new=$ONLY_NEW)"
+
+      - name: Is the outside timer still ringing?
+        # (Dec 26, 2026, Jay: the timer stopped at 7:30 pm and nobody knew until the morning's prices were 5 hours old)
+        # GitHub's own clock checks on the outside timer: no ring from it for over an hour starts the fallback clock
+        # (keepalive.yml: it rings every 15 minutes until the timer is back) and fails this run on purpose - a failed
+        # run is an email to Jay. Rings by hand count; the fallback clock's own (github-actions[bot]'s) don't.
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/${{ github.repository }}/actions/workflows/doorbell.yml/runs?event=workflow_dispatch&per_page=50" \
+            --jq '[.workflow_runs[] | select((.triggering_actor.login // .actor.login) != "github-actions[bot]")][0].created_at // ""')
+          age=99999
+          [ -n "$last" ] && age=$(( ($(date -u +%s) - $(date -u -d "$last" +%s)) / 60 ))
+          if [ "$age" -gt 60 ]; then
+            busy=$(gh api "repos/${{ github.repository }}/actions/workflows/keepalive.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if [ "$busy" = "0" ]; then
+              gh api -X POST "repos/${{ github.repository }}/actions/workflows/keepalive.yml/dispatches" -f ref=main && echo "::notice::The fallback clock is started"
+            fi
+            echo "::error::The outside timer last rang ${age} minutes ago (${last:-never} UTC): the fallback clock rings every 15 minutes until it's back. Check the timer's job history (its GitHub token may have expired, or the job was turned off)."
+            exit 1
+          fi
+          echo "the outside timer rang ${age} minutes ago"

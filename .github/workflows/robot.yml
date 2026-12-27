@@ -47,6 +47,14 @@ on:
         description: "A test: build everything, publish nothing (no release, no CurseForge, no history written)"
         required: false
         default: "false"
+      accept:
+        description: "The price check held the prices and you looked: they're right, let them out"
+        required: false
+        default: "false"
+      robot_ref:
+        description: "For tests: the WolfRobot branch to run (with dry)"
+        required: false
+        default: "main"
 
 concurrency:
   group: price-robot
@@ -54,6 +62,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   feed:
@@ -61,13 +70,34 @@ jobs:
     timeout-minutes: 20
     env:
       # (Update 157) Europe back in (Update 154) doubles the houses the robot holds: Node's default 2 GB heap ran out a
-      # day later ("JavaScript heap out of memory"); the runner has 7 GB, both regions' 28 days need about 4
-      NODE_OPTIONS: --max-old-space-size=5632
+      # day later ("JavaScript heap out of memory"). (Dec 27, 2026) 5.5 GB was nearly full (4.7): a public repo's
+      # machine has 16 GB, so 10
+      NODE_OPTIONS: --max-old-space-size=10240
     steps:
+      - name: Which Wolf (the newest that passed the tests)
+        # (Dec 27, 2026, Jay) not whatever is on main: the commit in the "live" branch (tools/release/live.mjs), put there by
+        # the release tests (tests.yml) or the undo button (undo.yml). A CurseForge release of a main that hasn't passed
+        # would send the old Wolf: refused, with what to do
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/live.json?ref=live" -H "Accept: application/vnd.github.raw" > /tmp/live.json
+          LIVE=$(jq -r .commit /tmp/live.json)
+          if ! [[ "$LIVE" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::live.json (the live branch) names no commit"; exit 1; fi
+          echo "ref=$LIVE" >> "$GITHUB_OUTPUT"
+          echo "Wolf $(jq -r .version /tmp/live.json), commit $LIVE"
+          if [ "${{ inputs.curseforge }}" = "true" ] && [ "$(jq -r .undone /tmp/live.json)" = "null" ]; then
+            MAIN=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [ "$MAIN" != "$LIVE" ]; then
+              echo "::error::main (${MAIN:0:7}) hasn't passed the release tests: run \"Release tests\" with curseforge true, it releases when it passes"; exit 1
+            fi
+          fi
+
       - name: Check out Wolf (this repo)
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: main
+          ref: ${{ steps.which.outputs.ref }}
           # (this repo is public: no token needed to fetch its branches, and a stored one would be sent to WolfRobot too)
           persist-credentials: false
 
@@ -75,6 +105,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: PetcoWoW/WolfRobot
+          ref: ${{ inputs.robot_ref || 'main' }}
           token: ${{ secrets.ROBOT_DATA_TOKEN }}
           path: robot
           persist-credentials: false
@@ -97,7 +128,7 @@ jobs:
             echo "::error::Can't read WolfRobot's feed-history and feed-archive branches with ROBOT_DATA_TOKEN (Contents: Read and write on PetcoWoW/WolfRobot)"; exit 1
           fi
 
-      - name: A new Wolf to publish (a commit to its main since the last release)
+      - name: A new Wolf to publish (another tested one since the last release)
         # (the addon's own files: the same fingerprint the release step writes into the TOC) - a scheduled check then
         # builds even when Blizzard has nothing new, as a merge did when the robot lived in the addon's repo
         id: wolf
@@ -254,15 +285,29 @@ jobs:
         run: |
           node tools/feed/events.mjs tools/feed/cache WolfData/Sources.lua tools/feed/cache/events.lua || { echo "::warning::the event record failed: the last one stays"; true; }
 
+      - name: Do the prices make sense?
+        # (Dec 27, 2026, Jay) against the last good build, before anything is saved or published (tools/feed/guard.mjs in
+        # WolfRobot). Held: nothing goes out, the last good prices stay up, the last step tells Jay; the doorbell tries
+        # again in 15 minutes. The guard's own trouble never stops prices
+        id: guard
+        if: steps.feed.outputs.changed != 'false'
+        env:
+          FEED_DEN_OUT: ${{ steps.den.outputs.due == '1' && '/tmp/den/Prices.lua' || '' }}
+          FEED_ACCEPT: ${{ inputs.accept == 'true' && '1' || '' }}
+        run: |
+          code=0; node tools/feed/guard.mjs || code=$?
+          if [ "$code" = 3 ]; then echo "HELD=1" >> "$GITHUB_ENV"
+          elif [ "$code" != 0 ]; then echo "::warning::The price check itself failed: this build went out unchecked"; fi
+
       - name: Save the download and the history
-        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true'
+        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true' && env.HELD != '1'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: tools/feed/cache
           key: feed-cache-${{ github.run_id }}
 
       - name: Keep the history in the feed-history branch
-        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true'
+        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true' && env.HELD != '1'
         # GitHub's cache is dropped after a week unused or when full; the branch keeps the last 28 days (Blizzard's
         # API terms: 30 days at most). One commit, replaced every run, so no older copy stays in the branch.
         env:
@@ -280,7 +325,7 @@ jobs:
       - name: Keep the archive in the feed-archive branch
         # (Update 83) once a day (the 07:00 UTC check, or any run started by hand or by a merge): the last 28 days
         # (Dec 6: Blizzard's API terms), in one commit replaced each time, so no older copy stays in the branch.
-        if: steps.archive.outputs.skip != '1' && inputs.dry != 'true'
+        if: steps.archive.outputs.skip != '1' && inputs.dry != 'true' && env.HELD != '1'
         env:
           GH_TOKEN: ${{ secrets.ROBOT_DATA_TOKEN }}
           HAD: ${{ steps.archive.outputs.had || '0' }}
@@ -302,7 +347,7 @@ jobs:
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/PetcoWoW/WolfRobot.git" feed-archive
 
       - name: Package the addon with the feed
-        if: steps.feed.outputs.changed != 'false'
+        if: steps.feed.outputs.changed != 'false' && env.HELD != '1'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: PetcoWoW/Wolf
@@ -402,8 +447,21 @@ jobs:
           cat dist/release.json; echo
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - name: Does the game's Lua take the files?
+        # (Dec 27, 2026) News, Intel, the web and the events are glued onto the price file above: one broken line and the
+        # game drops all of it (tools/feed/loads.py in WolfRobot runs the files as the game does)
+        id: loads
+        if: steps.feed.outputs.changed != 'false' && env.HELD != '1'
+        run: |
+          pip install -q --break-system-packages lupa || true
+          code=0; python3 tools/feed/loads.py dist/WolfOfBootyBay/Data/Feed.lua /tmp/den/Prices.lua > /tmp/loads.txt || code=$?
+          cat /tmp/loads.txt
+          if [ "$code" = 3 ]; then
+            echo "HELD=1" >> "$GITHUB_ENV"; echo "why=$(sed -n 2p /tmp/loads.txt | cut -c1-300)" >> "$GITHUB_OUTPUT"
+          elif [ "$code" != 0 ]; then echo "::warning::The files' load check itself failed: this build went out without it"; fi
+
       - name: Publish the release
-        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true'
+        if: steps.feed.outputs.changed != 'false' && inputs.dry != 'true' && env.HELD != '1'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: PetcoWoW/Wolf
@@ -436,7 +494,7 @@ jobs:
         # prices only). (Update 122, Jay) no more hour's wait: every release goes to CurseForge at once, like the bigger
         # addons' instant updates; a version still marked from before goes on the next run
         id: cf
-        if: steps.feed.outputs.changed != 'false'
+        if: steps.feed.outputs.changed != 'false' && env.HELD != '1'
         run: |
           due=0; mark=0
           if [ "${{ inputs.curseforge }}" = "true" ]; then
@@ -450,7 +508,7 @@ jobs:
           echo "mark=$mark" >> "$GITHUB_OUTPUT"
 
       - name: Upload to CurseForge
-        if: steps.cf.outputs.due == '1' && inputs.dry != 'true'
+        if: steps.cf.outputs.due == '1' && inputs.dry != 'true' && env.HELD != '1'
         continue-on-error: true
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -528,7 +586,7 @@ jobs:
       # WolfDen folder (tools/den/pack.sh) with the prices built above, named by the day ("Wolf's Den 2026.12.09"),
       # with a one-line changelog (CurseForge's rules: every file says what changed). A failure here stops nothing.
       - name: Upload Wolf's Den to CurseForge
-        if: steps.den.outputs.due == '1' && inputs.dry != 'true'
+        if: steps.den.outputs.due == '1' && inputs.dry != 'true' && env.HELD != '1'
         continue-on-error: true
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -581,3 +639,21 @@ jobs:
         with:
           path: tools/feed/cache
           key: feed-cache-${{ github.run_id }}-cf
+
+      - name: Held - tell Jay
+        # a failed run is an email: once, not every 15 minutes while it lasts (a run that failed in the last 12 hours has
+        # told him); the health check counts the rest
+        if: env.HELD == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHY: ${{ steps.guard.outputs.why || steps.loads.outputs.why }}
+        run: |
+          echo "::warning::Prices held, the last good ones stay up"
+          echo "::notice::Why: $WHY"
+          if [ "${{ inputs.dry }}" = "true" ]; then exit 0; fi
+          SINCE=$(date -u -d '12 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          TOLD=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/robot.yml/runs?status=failure&created=%3E%3D$SINCE&per_page=1" --jq .total_count || echo 0)
+          if [ "$TOLD" = "0" ]; then
+            echo "::error::These prices look wrong, so they didn't go out: $WHY. Players keep the last good ones; it tries again in 15 minutes. If the prices are right, run \"Price robot\" with accept true"
+            exit 1
+          fi
