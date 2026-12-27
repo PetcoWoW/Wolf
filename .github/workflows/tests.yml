@@ -3,7 +3,7 @@
 # (tools/test/both.sh: both builds, a CurseForge player's logins with only the Den, memory, farming, the auction house).
 # Passed: that commit becomes the Wolf players get (tools/release/live.mjs, the "live" branch) and the robot publishes
 # it. Failed: a red run (an email to Jay), and players keep the version before, with fresh prices as always.
-# To release on CurseForge too: run this by hand with curseforge "true". A push to a branch named ops/... is only tested.
+# CurseForge gets a new version by itself an hour later (robot.yml); at once: run this by hand with curseforge "true". A push to a branch named ops/... is only tested.
 # (The recipe and item-source jobs' own commits don't start workflows: the doorbell starts this for them.)
 name: Release tests
 
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       curseforge:
-        description: "Once it passes, release it on CurseForge too"
+        description: "Urgent: once it passes, on CurseForge too, not an hour later"
         required: false
         default: "false"
 
@@ -40,6 +40,13 @@ jobs:
           node-version: 22
       - name: The release tools' own tests
         run: node tools/release/live.test.mjs && node tools/health/check.test.mjs
+      - name: Both changelogs tell of this version
+        # (Update 184) CurseForge showed Update 150's notes for 33 updates: nobody had added to its file
+        run: |
+          N=$(sed -n 's/^## Version: *[0-9]*\.\([0-9]*\).*/\1/p' WolfOfBootyBay.toc)
+          for f in CHANGELOG.md tools/curseforge/changelog.md; do
+            grep -m1 -oE "Update [0-9]+" "$f" | grep -qx "Update $N" || { echo "::error::$f doesn't start with Update $N"; exit 1; }
+          done
       - name: Every Wolf test
         # (some measure milliseconds, and GitHub's machines are shared: one more try before it counts as failed)
         # (the slowest login frame: 37 to 43 ms here for the same Wolf, so 60 on GitHub; 40 on our own machine as before)

@@ -1,3 +1,28 @@
+**Wolf - Update 184: problems report themselves**
+
+- When Wolf hits an error or your prices don't load, it tells Petco, who makes Wolf: a short hidden in-game message from
+  your character with what went wrong, your Wolf's version, and where its prices come from and how old they are. Never
+  your gold, items or chat. It works for Alliance on US PvP; elsewhere nothing is sent. Turn it off in Settings >
+  Exchange > Send problems to Wolf's maker.
+
+**Wolf - Update 183: always an auction price**
+
+- Every item the auction house trades has an auction price, even when it's sold out this hour or your realm's prices
+  didn't load. Black Lotus no longer shows a vendor's price.
+- Wolf's Den fixes itself: a folder that's turned off or didn't load is tried again, and Wolf says what's missing.
+- Farming sessions belong to one character and end when you log out for the evening.
+- Lighter while you farm, and no hitch when another Wolf asks for prices.
+
+**Wolf - Update 182: sell the mats raw, or craft them?**
+
+- The profession window compares selling the materials you carry with crafting them.
+- Wolf's record on dips counts the auction house's cut, and crafts that pay have a record too.
+
+**Wolf - Update 181: a better Wolf network**
+
+- Friends with Wolf find each other, only changed prices travel, and live prices reach more players.
+- Settings shows how many Wolf users you know and whose prices came last.
+
 **Wolf - Update 150: every realm type, and everything the full Wolf has**
 
 - Wolf's Den now has prices for every US WoW Forever realm type: Normal, PvP, RP and RP-PvP.

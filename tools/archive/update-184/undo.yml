@@ -1,0 +1,52 @@
+# The undo button (Dec 27, 2026, Jay): a bad Wolf is out - put the one before back. Actions > "Undo a release" > Run
+# workflow. The version before (or the one you name) becomes the Wolf players get and is published again with the prices
+# as they are now: the Companion's players have it within about 20 minutes, CurseForge's once CurseForge passes it.
+# Prices keep coming every hour. The undone version can't come back by itself: the fix is the next number.
+name: Undo a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Go back to this version (like 182). Empty: the one before"
+        required: false
+        default: ""
+      curseforge:
+        description: "On CurseForge too"
+        required: false
+        default: "true"
+      dry:
+        description: "Only say what it would do"
+        required: false
+        default: "false"
+
+concurrency:
+  group: release-undo
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  undo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: The version before is the one players get
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          DRY: ${{ inputs.dry == 'true' && '1' || '' }}
+        run: node tools/release/live.mjs undo "$VERSION"
+      - name: Publish it
+        if: inputs.dry != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/robot.yml/dispatches" -f ref=main \
+            -f "inputs[only_new]=false" -f "inputs[curseforge]=${{ inputs.curseforge == 'true' && 'true' || 'false' }}"

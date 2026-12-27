@@ -207,3 +207,303 @@ FT.On("FT_READY", function()
         end
     end
 end)
+
+---------------------------------------------------------------------------
+-- (Update 184, Jay: "anytime there's an error on someone else's Wolf, it automatically just sends me the report of it")
+-- Wolf tips: a Wolf with a problem tells Wolf's maker, by hidden whisper. Friends rarely say when something's off, and a
+-- friend's Den that didn't load (Update 183) was found by luck.
+--   what     an error Wolf caught; prices that don't load, and why; prices over 3 days old; well-known materials with
+--            no auction price. Each with Wolf's version, where its prices come from and how old they are. Never gold,
+--            items owned, or anything said in chat
+--   to       the maker's characters only (MAKER): Alliance, US PvP. Kept until one of them has answered "got it"
+--   how much each problem once per version (again after two weeks); never in a fight or an instance
+--   off      Settings > Exchange > Send problems to Wolf's maker; and with Share prices off nothing goes out either
+-- On the maker's own Wolf: one chat line a new problem (ten people with the same one are one tip), and /wolf tips.
+-- A guildmate, friend or Wolf Pack member shows by name; anyone else is "a Wolf user", and their name isn't kept.
+---------------------------------------------------------------------------
+do
+    local P = {}
+    FT.Tips = P
+    local PREFIX, PROTO = "WOLFTIPS", "1"
+    local MAKER = { "Petco Forever", "Aggrend Greenfield", "Bank Petco" }
+    local AGAIN, OUT_MAX, GOT_MAX, GOT_DAYS = 14 * 86400, 10, 60, 30
+    local PROBE, PART, BODY_MAX = 1800, 190, 540
+    local OLD_PRICES = 3 * 86400
+    -- the materials everyone trades: none of them is ever without an auction price (RULE R14 stands on it)
+    local KNOWN = { 13468, 12359, 12360, 14047, 4338, 4306, 14344, 13463, 13465, 12363, 8170, 2589 }
+    local L = FT.L
+
+    local function Key(name)
+        if type(name) ~= "string" or (FT.Secret and FT.Secret(name)) then return "" end
+        return (name:gsub("%-.*$", ""):gsub("%s+", " "):lower())
+    end
+    local maker = {}
+    for _, n in ipairs(MAKER) do maker[Key(n)] = n end
+    local function Me() return FT.Crew and FT.Crew.Me and Key(FT.Crew.Me()) or Key(UnitName("player")) end
+    -- a character with the same name on the other side or another realm isn't the maker
+    local function MakersHouse()
+        local F = FT.Feed
+        return UnitFactionGroup and UnitFactionGroup("player") == "Alliance" and F and F.Ruleset() == "pvp"
+            and (F.RegionID() or 1) == 1
+    end
+    function P.IsMaker() return maker[Me()] ~= nil and MakersHouse() and true or false end
+    local function Sharing()
+        local s = FT.S
+        return s and s.shareTips ~= false and s.sharePrices ~= false and s.net ~= false
+    end
+    local function DB()
+        local d = FT.db.tips
+        if type(d) ~= "table" then d = {}; FT.db.tips = d end
+        d.out, d.sent, d.got = d.out or {}, d.sent or {}, d.got or {}
+        return d
+    end
+    local function Locked() return FT.Net and FT.Net.ChatLocked and FT.Net.ChatLocked() end
+
+    -- plain words only: no colors, links or line breaks (it's shown in the maker's chat)
+    local function Plain(s, max)
+        s = tostring(s or ""):gsub("|", "/"):gsub("[%c~]", " "):gsub("%s+", " ")
+        return s:sub(1, max)
+    end
+    -- the same problem said with other numbers is the same problem (an error's file and line stay)
+    local function Same(kind, text)
+        local at, rest = text:match("^([%w_%-/\\]+%.lua:%d+:)(.*)$")
+        return kind .. (at or "") .. (rest or text):gsub("%d+", "#"):sub(1, 120)
+    end
+    local function Hash(s)
+        local h = 5381
+        for i = 1, #s do h = (h * 33 + s:byte(i)) % 4294967296 end
+        return string.format("%08x", h)
+    end
+
+    -- where this Wolf's prices come from, and how old they are (hours; -1: none)
+    local function Prices()
+        local F = FT.Feed
+        local src = not F.Loaded() and "none" or FT.FEED.daily and "Den" or FT.Companion and FT.Companion.Note() and "Companion" or "file"
+        local t = F.On() and F.Time and F.Time()
+        return src, t and math.max(0, math.floor((time() - t) / 3600)) or -1
+    end
+
+    -----------------------------------------------------------------------
+    -- A Wolf with a problem
+    -----------------------------------------------------------------------
+    local lastTry, target, targetAt = -PROBE, nil, 0
+    local function Send(text, to)
+        if FT.Share and FT.Share.NoteWhisper then FT.Share.NoteWhisper(to) end -- ("no such player" stays out of chat)
+        FT.NoteCall("msg")
+        pcall(C_ChatInfo.SendAddonMessage, PREFIX, text, "WHISPER", to)
+    end
+    local function Oldest()
+        local id, e
+        for k, x in pairs(DB().out) do if not e or x.t < e.t then id, e = k, x end end
+        return id, e
+    end
+    -- the oldest one, to the character that answered or was heard this last hour; else to each of the three, at most
+    -- every half hour. Its "got it" (below) crosses it off and sends the next
+    function P.Try(now)
+        if not (FT.db and Sharing() and MakersHouse()) or P.IsMaker() or Locked() then return false end
+        local id, e = Oldest()
+        if not id then return false end
+        local to = target and GetTime() - targetAt < 3600 and { target } or nil
+        if not to then
+            if not now and GetTime() - lastTry < PROBE then return false end
+            to = MAKER
+        end
+        lastTry = GetTime()
+        local src, age = Prices()
+        local body = table.concat({ e.kind, FT.Net.VerTag() or "?", src, age, e.n, e.text }, "~"):sub(1, BODY_MAX)
+        local parts = math.ceil(#body / PART)
+        local k = 0
+        for _, name in ipairs(to) do
+            for i = 1, parts do
+                local text = table.concat({ "T", PROTO, id, i .. "/" .. parts, body:sub((i - 1) * PART + 1, i * PART) }, "\t")
+                C_Timer.After(k * 1.2, function() if not Locked() then Send(text, name) end end)
+                k = k + 1
+            end
+        end
+        return true
+    end
+
+    function P.Note(kind, text)
+        if not (FT.db and Sharing()) or P.IsMaker() then return end
+        text = Plain(text, 420):gsub("^.*WolfOfBootyBay[/\\]", "", 1)
+        local d = DB()
+        local id = Hash(Same(kind, text) .. tostring(FT.Net.VerTag()))
+        if d.sent[id] and time() - d.sent[id] < AGAIN then return end
+        local e = d.out[id]
+        if e then e.n = e.n + 1 return end
+        d.out[id] = { kind = kind, text = text, n = 1, t = time() }
+        local n = 0
+        for _ in pairs(d.out) do n = n + 1 end
+        if n > OUT_MAX then d.out[(Oldest())] = nil end
+        if P.checked then FT.Debounce("tipsTry", 20, P.Try) end
+    end
+
+    -- what can be wrong with no error at all: looked at once a login, after the Den's own tries (two minutes)
+    function P.Check()
+        local F = FT.Feed
+        P.checked = true
+        if not (FT.db and F) or (FT.S and FT.S.useFeed == false) then return end
+        for _, e in ipairs(type(FT.db.errors) == "table" and FT.db.errors or {}) do
+            if e.ver == FT.VERSION and not e.quiet and not tostring(e.msg):find("secret %a+ value") then P.Note("E", e.msg) end
+        end
+        if F.WhyOff() then
+            local why = not F.Loaded() and "no price file" or not F.RegionID() and "no prices for this region"
+                or not F.Ruleset() and ("realm type unknown: " .. tostring(GetRealmName and GetRealmName() or "?"))
+                or ((F.PieceName and F.PieceName() or "auction house") .. ": " .. tostring(F.pieceWhy or "not in the file"))
+            P.Note("D", why)
+        else
+            local t = F.Time()
+            if t and time() - t > OLD_PRICES then P.Note("O", math.floor((time() - t) / 86400) .. " days old") end
+        end
+        local none = {}
+        for _, id in ipairs(KNOWN) do if not FT.Price(id) then none[#none + 1] = id end end
+        if #none > 0 then P.Note("P", #none .. " of " .. #KNOWN .. " common materials: items " .. table.concat(none, ", ")) end
+        P.Try()
+    end
+
+    -----------------------------------------------------------------------
+    -- The maker's Wolf
+    -----------------------------------------------------------------------
+    local SAY = { E = "hit an error", D = "prices aren't loading", O = "prices are old", P = "items without an auction price" }
+    local SRC = { none = true, Den = true, Companion = true, file = true }
+    local parts, count, fresh = {}, {}, {}
+
+    local function KnownName(sender)
+        local key = Key(sender)
+        if FT.Pack and FT.Pack.Friends then for n in pairs(FT.Pack.Friends()) do if Key(n) == key then return true end end end
+        if FT.Crew and FT.Crew.Members then for _, n in ipairs(FT.Crew.Members()) do if Key(n) == key then return true end end end
+        if IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo then
+            for i = 1, GetNumGuildMembers() or 0 do if Key((GetGuildRosterInfo(i))) == key then return true end end
+        end
+        return false
+    end
+    -- "Sarge Stone", "Sarge Stone and 2 more", "3 Wolf users"
+    local function Who(g)
+        local names, n = {}, 0
+        for k, v in pairs(g.who) do n = n + 1; if v ~= true then names[#names + 1] = v end end
+        table.sort(names)
+        if #names == 0 then return n == 1 and "a Wolf user" or n .. " Wolf users" end
+        return n == 1 and names[1] or names[1] .. " and " .. (n - 1) .. " more"
+    end
+    local function Line(g, max)
+        local text = g.text
+        if max and #text > max then text = text:sub(1, max) .. "..." end
+        return Who(g) .. ": " .. SAY[g.kind] .. " (" .. text .. ")  ·  " .. g.ver
+    end
+    local function Flush()
+        if #fresh == 0 or Locked() then return end
+        local g = fresh[1]
+        local open = FT.ChatLink("tip", "details", "/wolf tips", g.id)
+        if #fresh == 1 then FT.Tell(FT.C("accent", "Wolf tip") .. "  " .. Line(g, 110) .. "  " .. open)
+        else FT.Tell(FT.C("accent", "Wolf tips") .. "  " .. #fresh .. " new problems, the first: " .. Line(g, 80) .. "  ·  /wolf tips") end
+        wipe(fresh)
+    end
+    P.Flush = Flush
+
+    -- another Wolf's report, whole
+    local function Take(sender, body)
+        local kind, ver, src, age, n, text = strsplit("~", body, 6)
+        if not (SAY[kind or ""] and text and text ~= "") then return false end
+        text, ver = Plain(text, 420), tostring(ver):match("^v%d+%.%d+$") or "?"
+        local d = DB()
+        local id = Hash(Same(kind, text))
+        local g
+        for _, x in ipairs(d.got) do if x.id == id then g = x break end end
+        if not g then
+            g = { id = id, kind = kind, text = text, first = time(), who = {}, n = 0 }
+            table.insert(d.got, 1, g)
+            while #d.got > GOT_MAX do table.remove(d.got) end
+            fresh[#fresh + 1] = g
+            FT.Debounce("tipsSay", 6, Flush)
+        end
+        local w = Hash(Key(sender))
+        g.who[w] = KnownName(sender) and Plain((sender:gsub("%-.*$", "")), 40) or g.who[w] or true
+        g.n = g.n + math.min(1000, math.max(1, tonumber(n) or 1))
+        g.last, g.ver, g.src, g.age = time(), ver, SRC[src] and src or "?", tonumber(age) or -1
+        return true
+    end
+
+    function P.Details(id)
+        for _, g in ipairs(DB().got) do
+            if g.id == id then
+                local names = {}
+                for _, v in pairs(g.who) do names[#names + 1] = v == true and "a Wolf user" or v end
+                table.sort(names)
+                local text = string.format("Wolf tip %s: %s: %s | %s, prices from %s%s | %s | %d times, first %s, last %s", g.id, SAY[g.kind], g.text,
+                    g.ver, g.src, g.age >= 0 and " (" .. g.age .. " h old)" or "", table.concat(names, ", "), g.n, date("%b %d %H:%M", g.first), date("%b %d %H:%M", g.last))
+                FT.ShowLink("Wolf tip", Who(g) .. ": " .. SAY[g.kind], (text:gsub("|", "·")))
+                return text
+            end
+        end
+    end
+    -- /wolf tips (the maker's Wolf only: anywhere else it's the window, as any other word)
+    function P.Report(rest)
+        if not P.IsMaker() then return false end
+        local d = DB()
+        if rest == "clear" then wipe(d.got); wipe(fresh); FT.Print("Wolf tips emptied.") return end
+        for i = #d.got, 1, -1 do if time() - (d.got[i].last or 0) > GOT_DAYS * 86400 then table.remove(d.got, i) end end
+        if #d.got == 0 then FT.Print("No Wolf tips: nobody's Wolf has reported a problem.") return end
+        table.sort(d.got, function(a, b) return a.last > b.last end)
+        FT.Print(string.format("%d Wolf tip%s, newest first (/wolf tips clear empties the list):", #d.got, #d.got == 1 and "" or "s"))
+        for i = 1, math.min(12, #d.got) do
+            local g = d.got[i]
+            FT.Print("  " .. Line(g, 90) .. FT.C("dim", "  ·  " .. FT.Ago(g.last)) .. "  " .. FT.ChatLink("tip", "details", "", g.id))
+        end
+        wipe(fresh)
+    end
+
+    -----------------------------------------------------------------------
+    -- The wire
+    -----------------------------------------------------------------------
+    FT.On("CHAT_MSG_ADDON", function(prefix, text, channel, sender)
+        if type(text) ~= "string" or type(sender) ~= "string" then return end
+        if prefix ~= PREFIX then
+            -- the maker is on (any message of their Wolf): what's waiting goes in a moment, not all Wolfs at once
+            if (prefix == "WOLFNET1" or prefix == "WOLFBBD") and maker[Key(sender)] and FT.db and next(DB().out) and Sharing() and not P.IsMaker()
+                and not (target and GetTime() - targetAt < 600) then
+                target, targetAt = maker[Key(sender)], GetTime()
+                C_Timer.After(5 + math.random() * 55, P.Try)
+            end
+            return
+        end
+        if channel ~= "WHISPER" then return end
+        local kind, proto, id, part, chunk = strsplit("\t", text)
+        if proto ~= PROTO or type(id) ~= "string" or not id:match("^%x%x%x%x%x%x%x%x$") then return end
+        if kind == "A" then
+            -- "got it", from the maker only: crossed off, the next one
+            if not (maker[Key(sender)] and FT.db and DB().out[id]) then return end
+            DB().out[id], DB().sent[id] = nil, time()
+            for k, t in pairs(DB().sent) do if time() - t > AGAIN then DB().sent[k] = nil end end
+            target, targetAt = maker[Key(sender)], GetTime()
+            C_Timer.After(3, P.Try)
+        elseif kind == "T" and FT.db and P.IsMaker() then
+            local key = Key(sender)
+            local c = count[key]
+            if not c or GetTime() - c.at > 3600 then c = { at = GetTime(), n = 0 }; count[key] = c end
+            local i, m = tostring(part):match("^(%d)/(%d)$")
+            i, m = tonumber(i), tonumber(m)
+            if not (chunk and i and i >= 1 and i <= m and m <= 3) or c.n >= 30 then return end -- (30 messages an hour each)
+            c.n = c.n + 1
+            local slot = key .. id
+            local p = parts[slot]
+            if not p or p.m ~= m or GetTime() - p.at > 60 then p = { m = m, at = GetTime() }; parts[slot] = p end
+            p[i] = chunk
+            for k = 1, m do if not p[k] then return end end
+            parts[slot] = nil
+            if Take(sender, table.concat(p, "", 1, m)) then
+                local to = sender:gsub("%-.*$", "")
+                C_Timer.After(1, function() Send(table.concat({ "A", PROTO, id }, "\t"), to) end)
+            end
+        end
+    end)
+    FT.On("FT_LOGIN", function()
+        if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then pcall(C_ChatInfo.RegisterAddonMessagePrefix, PREFIX) end
+    end)
+    FT.On("FT_READY", function()
+        FT.ChatAction("tip", P.Details)
+        C_Timer.After(150, P.Check)
+        FT.Ticker(PROBE + 5, function() P.Try() end)
+    end)
+    FT.On("PLAYER_REGEN_ENABLED", function() if #fresh > 0 then FT.Debounce("tipsSay", 6, Flush) end end)
+    FT.On("PLAYER_ENTERING_WORLD", function() if #fresh > 0 then FT.Debounce("tipsSay", 6, Flush) end end)
+end
