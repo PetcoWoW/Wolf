@@ -38,6 +38,11 @@ ap.add_argument("--budget-peak", type=int, default=0, help="KB Wolf may reach wh
 # or another addon's: the same list), the sniper on an item for a minute, closed at 120 s - and the memory every 5 s
 ap.add_argument("--budget-made", type=int, default=0, help="with --made: MB Wolf may make (allocate) in the whole run (0: report only)")
 ap.add_argument("--ah", type=int, default=0, help="visit the auction house this many times: 90 s each, every 150 s from 30 s (a full scan each, prices moved, the sniper)")
+# (Update 183, Jay: "slight lag when I hit a node and loot... Wolf is running at 125 mb solid") a farming run: a session of
+# 45 kinds of loot already in it, on screen, then a node looted every 12 s from 40 s on (its loot window, its lines, the
+# bags): each loot's frames (the loot's own and the 4 s after) timed apart
+ap.add_argument("--farm", type=int, default=0, help="loot this many nodes, one every 12 s from 40 s")
+ap.add_argument("--budget-loot", type=float, default=0, help="with --farm: ms the slowest frame after a loot may take (0: report only)")
 a = ap.parse_args()
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -199,6 +204,50 @@ if a.transfer:
           Next()
         end
         C_Timer.After(5, Done)
+      end)
+    end''')(ns)
+if a.farm:
+    lua.execute("mock.farmNodes = %d; mock.lootAt = {}" % a.farm)
+    lua.eval('''function(FT)
+      IsResting = function() return false end
+      GetRealZoneText = function() return "Silithus" end
+      LOOT_ITEM_SELF = "You receive loot: %s."
+      LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %sx%d."
+      local ids = {}
+      FT.Hist.EachItem(function(id) if type(id) == "number" then ids[#ids + 1] = id end end)
+      table.sort(ids)
+      local carry = {}
+      local realCount = GetItemCount
+      local function Say(id, n)
+        carry[id] = (carry[id] or 0) + n
+        local link = "|cffffffff|Hitem:" .. id .. "::::::::60:::::|h[Item " .. id .. "]|h|r"
+        mock.fire("CHAT_MSG_LOOT", n > 1 and ("You receive loot: " .. link .. "x" .. n .. ".") or ("You receive loot: " .. link .. "."))
+      end
+      -- what the bags hold: the test's own bags, and what was looted
+      local C = C_Container
+      local slots = function() local t = {}; for id, n in pairs(carry) do t[#t + 1] = { id, n } end; table.sort(t, function(x, y) return x[1] < y[1] end); return t end
+      C.GetContainerNumSlots = function(b) return (b >= 0 and b <= 4) and 16 or 0 end
+      C.GetContainerItemInfo = function(b, i)
+        local x = slots()[b * 16 + i]
+        return x and { itemID = x[1], stackCount = x[2], hyperlink = "|Hitem:" .. x[1] .. "::|h[x]|h", quality = 1, isBound = false } or nil
+      end
+      C.GetContainerItemID = function(b, i) local x = slots()[b * 16 + i]; return x and x[1] or nil end
+      C.GetContainerItemLink = function(b, i) local x = slots()[b * 16 + i]; return x and ("|Hitem:" .. x[1] .. "::|h[x]|h") or nil end
+      C_Timer.After(30, function()
+        FT.db.session = nil
+        FT.Session.Start(true)
+        local s = FT.db.session
+        for k = 1, 45 do local id = ids[k * 97 % #ids + 1]; s.items[id] = k; carry[id] = k end
+        s.loots, s.secs = 200, 3600
+        FT.Session.SetOnScreen(true)
+        for i = 1, mock.farmNodes do
+          C_Timer.After(12 * i, function()
+            mock.lootAt[i] = mock.now
+            mock.fire("LOOT_READY"); mock.fire("LOOT_OPENED")
+            Say(10620, 2); Say(ids[(i * 31) % 45 * 97 % #ids + 1], 1)
+            mock.fire("BAG_UPDATE", 0); mock.fire("BAG_UPDATE_DELAYED"); mock.fire("LOOT_CLOSED")
+          end)
+        end
       end)
     end''')(ns)
 if a.ah:
@@ -383,6 +432,21 @@ print("  login events           %7.0f ms  (loaded %.0f, login %.0f, world %.0f)"
 print("  peak while running     %7d KB  at %.0f s (garbage included)" % (peak - m0, peak_at))
 print("  held after login       %7d KB  (after a full collect)" % (m_after - m0))
 slow = sorted(frames, reverse=True)
+worstLoot = 0
+if a.farm:
+    at = [x - lua.eval("mock.t0") for x in lua.eval("mock.lootAt").values()]
+    near = [[f for f in frames if x - 0.03 <= f[1] <= x + 4] for x in at]
+    per = [max(n) for n in near if n]
+    if per:
+        worstLoot = max(p[0] for p in per)
+        print("  a loot (%d): slowest frame %.0f ms (typical %.0f), Wolf's work in the 4 s after it %.0f ms typical" % (len(per), worstLoot,
+            sorted(p[0] for p in per)[len(per) // 2], sorted(sum(f[0] for f in n) for n in near if n)[len(per) // 2]))
+        # where in those 4 seconds the work falls
+        by = {}
+        for x, n in zip(at, near):
+            for ms, tt in n:
+                if ms > 2: by.setdefault(round(tt - x, 1), []).append(ms)
+        print("  work after a loot by moment: " + ", ".join("+%.1fs %.0f ms x%d" % (k, sum(v) / len(v), len(v)) for k, v in sorted(by.items())))
 print("  slowest frames: " + ", ".join("%.0f ms @%.1fs" % f for f in slow[:8]))
 for ms, at, top in profiles:
     print("  frame %.0f ms @%.1fs:" % (ms, at))
@@ -477,6 +541,7 @@ if errs:
 bad = []
 if a.budget_held and m_after - m0 > a.budget_held: bad.append("held %d KB > %d" % (m_after - m0, a.budget_held))
 if a.budget_peak and peak - m0 > a.budget_peak: bad.append("peak %d KB > %d" % (peak - m0, a.budget_peak))
+if a.budget_loot and worstLoot > a.budget_loot: bad.append("a loot's frame %.0f ms > %.0f" % (worstLoot, a.budget_loot))
 if a.budget_frame and slow[0][0] > a.budget_frame: bad.append("slowest frame %.0f ms > %.0f" % (slow[0][0], a.budget_frame))
 if a.made and a.budget_made and marks and marks[-1][1] / 1024 > a.budget_made: bad.append("made %d MB > %d" % (marks[-1][1] / 1024, a.budget_made))
 if bad:
