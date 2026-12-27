@@ -122,29 +122,23 @@ local base, baseAt = {}, nil
 -- (Update 145) this file's own read of the groups (what a Wolf passes on), and the read Wolf goes by: a newer one
 -- from the Wolf network when it has come (Sources\Feed.lua, F.Overlay), else this file's
 local STATE_OF = { f = "falling", w = "watching", s = "settling", q = "quiet" }
-local function FileGroups()
+-- (Update 185) one item into its group's numbers; and the numbers into the groups' states
+local function Gather(acc, id)
     local F = FT.Feed
-    local h = F and F.House and F.House()
-    local at = h and h.t or 0
-    if baseAt == at then return base end
-    baseAt = at
-    base = {}
-    if not h then return base end
-    local acc = {}
-    for id in pairs(F.ReadIDs()) do
-        local g = Group(id)
-        local r = g and ((F.Overlay and F.Overlay() and F.BaseRead) or F.Read)(id)
-        if r then
-            local a = acc[g]
-            if not a then a = { day = {}, p24 = {}, l24 = {}, p6 = {}, fell = {}, sample = id }; acc[g] = a end
-            if r.vwap then a.day[#a.day + 1] = r.vwap / r.usual end
-            if r.p24 and r.l24 then
-                a.p24[#a.p24 + 1], a.l24[#a.l24 + 1] = r.p24, r.l24
-                if r.p6 then a.p6[#a.p6 + 1] = r.p6 end
-                if r.fell then a.fell[#a.fell + 1] = r.fell end
-            end
-        end
+    local g = Group(id)
+    local r = g and ((F.Overlay and F.Overlay() and F.BaseRead) or F.Read)(id)
+    if not r then return end
+    local a = acc[g]
+    if not a then a = { day = {}, p24 = {}, l24 = {}, p6 = {}, fell = {}, sample = id }; acc[g] = a end
+    if r.vwap then a.day[#a.day + 1] = r.vwap / r.usual end
+    if r.p24 and r.l24 then
+        a.p24[#a.p24 + 1], a.l24[#a.l24 + 1] = r.p24, r.l24
+        if r.p6 then a.p6[#a.p6 + 1] = r.p6 end
+        if r.fell then a.fell[#a.fell + 1] = r.fell end
     end
+end
+local function Settle(acc)
+    local out = {}
     for g, a in pairs(acc) do
         local s = { name = groupName[g], state = "quiet", sample = a.sample }
         if #a.day >= 3 then s.day = Med(a.day) end
@@ -156,9 +150,46 @@ local function FileGroups()
             elseif s.l24 >= G_FLOOD and s.p24 >= G_FLAT then s.state = "watching"
             elseif s.fell and s.fell <= G_FALL and s.p6 and math.abs(s.p6 - 1) <= G_STILL and s.l24 <= G_EASED then s.state = "settling" end
         end
-        base[g] = s
+        out[g] = s
     end
+    return out
+end
+local warming = nil -- the hour whose groups are being worked out in the background
+local function FileGroups()
+    local F = FT.Feed
+    local h = F and F.House and F.House()
+    local at = h and h.t or 0
+    if baseAt == at or (warming == at and at > 0) then return base end
+    baseAt = at
+    base = {}
+    if not h then return base end
+    local acc = {}
+    for id in pairs(F.ReadIDs()) do Gather(acc, id) end
+    base = Settle(acc)
     return base
+end
+-- (Update 185) an hour that came in while you play: its groups worked out a little each frame (all at once was 30 ms, one
+-- frame of the game), the hour before's standing until then; done() either way
+function E.WarmGroups(done)
+    local F = FT.Feed
+    local h = F and F.House and F.House()
+    if not h or baseAt == h.t then return done() end
+    local at, acc, ids = h.t, {}, {}
+    for id in pairs(F.ReadIDs()) do ids[#ids + 1] = id end
+    warming = at
+    local over = false
+    local function Over()
+        if over then return end
+        over = true
+        if warming == at then warming = nil end
+        done()
+    end
+    FT.Job("engine:groups", #ids, function(k) Gather(acc, ids[k]) end, function()
+        local now = F.House()
+        if now and now.t == at then base, baseAt, groupsAt = Settle(acc), at, nil end
+        Over()
+    end)
+    C_Timer.After(20, Over) -- (never left waiting)
 end
 E.RobotGroups = FileGroups
 local function GroupStates()

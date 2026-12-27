@@ -1122,7 +1122,7 @@ function F.Typical(itemID)
 end
 
 -- (Update 185) hour: a newer hour just read (F.HourTick) - its prices go into the history first, and only then does the
--- feed turn to it and everything hear of it, once: nothing works with half of each. done(): the prices are in
+-- feed turn to it and everything hear of it, once: nothing works with half of each. done(said): the prices are in, said() tells everyone
 local takingAt = 0
 function F.Taking() return taking and GetTime() - takingAt < 120 end
 local function Taken() taking = false end
@@ -1165,10 +1165,9 @@ function F.Take(hour, done, gone)
         end
     end, function()
         FT.Scanner.SaveSummary(sum, h.t, "feed", function(items)
-            Taken()
             FT.Debug("feed: taken", items, "items of", FT.Ago(h.t))
-            if done then done() end
-            FT.Fire("FT_SCAN_DONE", "feed")
+            local function Said() Taken(); FT.Fire("FT_SCAN_DONE", "feed") end
+            if done then done(Said) else Said() end
         end, Mine)
     end)
     return true
@@ -1365,7 +1364,7 @@ do
     end
 
     -- in the history (or a newer scan of yours stands): the feed turns to it, and everything hears of it
-    local function Turn(o, hid, built, quiet)
+    local function Turn(o, hid, built, said)
         local was = FT.Fresh and FT.Fresh.Before and FT.Fresh.Before() or nil
         hours[hid] = o
         if parsed[hid] then Lay(parsed[hid], hid) end
@@ -1378,8 +1377,11 @@ do
         F.hourAt = Now()
         if FT.Fresh and FT.Fresh.After then FT.Fresh.After(was, o.t) end
         Say("in: " .. o.n .. " items of " .. date("%H:%M", o.t))
-        FT.Fire("FT_READ_CHANGED", o.t)
-        if quiet then FT.Fire("FT_PRICES_CHANGED", "read") end
+        local function Tell()
+            FT.Fire("FT_READ_CHANGED", o.t)
+            if said then said() else FT.Fire("FT_PRICES_CHANGED", "read") end
+        end
+        if FT.Engine and FT.Engine.WarmGroups then FT.Engine.WarmGroups(Tell) else Tell() end
     end
 
     -- read a little each frame, then into the history
@@ -1404,8 +1406,8 @@ do
                 end
                 st.reading = nil
                 Wait(true)
-                local function In() Turn(o, hid, built) end
-                local function Gone() Turn(o, hid, built, true) end -- (another house on screen: laid over this one all the same)
+                local function In(said) Turn(o, hid, built, said) end
+                local function Gone() Turn(o, hid, built) end -- (another house on screen: laid over this one all the same)
                 -- the neutral house on screen, or a newer scan of yours or another Wolf's: nothing for the history
                 if F.HouseID(FT.house) == hid and F.Take(o, In, Gone) then return end
                 Gone()

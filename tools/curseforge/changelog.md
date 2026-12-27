@@ -1,3 +1,11 @@
+**Wolf - Update 185: fresh prices from other Wolfs**
+
+- Prices get to you sooner: the first Wolf on your server and side with a new hour of prices passes it on to its guild
+  and other Wolf users, dips and buy calls included. No /reload needed.
+- /wolf share now says "You're up to date" when nobody has anything newer.
+- Fixed: an item that just sold out could still show a buy call, and a price you just saw could be undone by an older
+  list.
+
 **Wolf - Update 184: problems report themselves**
 
 - When Wolf hits an error or your prices don't load, it tells Petco, who makes Wolf: a short hidden in-game message from

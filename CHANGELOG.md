@@ -1,5 +1,22 @@
 # Wolf
 
+## Update 185 - New prices with no /reload
+
+Jay: "we should make it so no one has to reload if they don't want to."
+
+- **New hourly prices load while you play.** With the Wolf prices companion, each hour's prices come in by themselves,
+  once you're out of a fight, an instance and the auction house (20 minutes there at most): prices, dips, buy calls and
+  alerts, the same as after a /reload. 24 hours of play before a /reload is needed; `/wolf build` says how many are
+  left. It starts after one full restart of the game (the companion puts 24 small folders beside Wolf, and the game
+  only sees new folders when it starts). A new version of Wolf itself still needs a /reload.
+- **Everyone else gets them from those Wolfs.** The first Wolf with a new hour tells your guild and up to 40 Wolf users;
+  a Wolf with older prices takes them. Prices over 80 minutes old are asked for every 10 minutes, not once an hour.
+  The dips come along from one Wolf when they fit your own prices; anything off still waits for a second Wolf.
+- **"You're up to date."** `/wolf share` says so when nobody has anything newer, instead of sounding like it failed.
+- **Fixed on the way:** an item that just sold out could still be a "cheap listing" buy call; a price or listing you saw
+  could be undone by an older hourly list; prices could land on the wrong auction house if you switched while they
+  came in; the craft list no longer rebuilds while you're at the auction house because an hour came in.
+
 ## Update 184 - Wolf tips: problems report themselves
 
 Jay: "anytime there's an error on someone else's Wolf, it automatically just sends me the report of it."
