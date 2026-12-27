@@ -16,6 +16,8 @@ A friend with only Wolf's Den saw Black Lotus at 10 silver (what a vendor pays) 
 - **Green materials are materials.** Wolf only trusted a sale, never a listing, for anything green or better: meant for
   gear and patterns, it caught Black Lotus, Arcanite Bars and flasks too (179 of 1,213 with no sales known).
 - **Nothing to buy when none is listed:** a sold-out item is never a BUY, and its last price isn't sent to other Wolfs.
+- **A session is one character's.** Logging in on another character ends it (it went on with whoever logged in next); one
+  you started yourself ends after an hour logged out, and a mistyped `/wolf session ...` no longer starts one.
 - **Old sessions end.** One from before a logout ends at the time you logged out, and opening a box no longer brings it
   back with its old hours. 15 minutes AFK ends a farming session. `/wolf sessions why` works like `/wolf session why`.
 - **Lighter while you farm.** The session window works out its rows when something changed, not every second (88 KB a second

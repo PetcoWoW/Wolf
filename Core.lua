@@ -1739,6 +1739,8 @@ Command("farm session", function(rest)
     if rest == "why" then return S.EndsReport() end -- (Update 166) why the last sessions ended
     if rest == "stop" or (rest == "" and S.Current()) then return S.Stop("you") end
     if rest == "pause" then return S.Pause() end
+    -- (Update 183) only "start" (or nothing) starts one: any other word did, and one of your own never ends by itself
+    if rest ~= "" and rest ~= "start" then return FT.Print("/wolf session: start, stop, pause, why") end
     S.Start()
 end)
 Command("reset", function()

@@ -14370,13 +14370,19 @@ step("network changes only", function()
   H.MarkScan("full", t1)
   X.Stop()
   X.SendScan("GUILD", 1, true, nil)
-  for _ = 1, 60 do if sent[1] then break end mock.run(0.5) end -- (Update 183: packed a little a frame)
-  local all = H.Dec(({ strsplit("\t", sent[1] or "") })[5] or "")
+  -- (Update 183: packed a little a frame; other messages may go out meanwhile)
+  local function Begin()
+    for _ = 1, 120 do
+      for _, m in ipairs(sent) do if m:sub(1, 2) == "C\t" then return m end end
+      mock.run(0.5)
+    end
+    return ""
+  end
+  local all = H.Dec(({ strsplit("\t", Begin()) })[5] or "")
   X.Stop()
   sent = {}
   X.SendScan("GUILD", 1, true, fileT)
-  for _ = 1, 60 do if sent[1] then break end mock.run(0.5) end
-  local f = { strsplit("\t", sent[1] or "") }
+  local f = { strsplit("\t", Begin()) }
   local count, whole = H.Dec(f[5] or ""), H.Dec(f[8] or "")
   X.Stop()
   C_ChatInfo.SendAddonMessage, FT.Ticker = keepSend, keepTicker
@@ -14636,7 +14642,7 @@ step("old session at login", function()
     local function Old(extra)
       db.session, db.sessions, db.lastDropped, db.parked = nil, {}, nil, nil
       local s = { start = left - 4 * 3600, secs = 12000, items = { [10620] = 100, [box] = 1 }, found = {}, money = 0,
-        zone = GetRealZoneText and GetRealZoneText() or "?", auto = true, lastAt = left - 60, loots = 100, resume = true, outAt = left }
+        zone = GetRealZoneText and GetRealZoneText() or "?", auto = true, lastAt = left - 60, loots = 100, resume = true, outAt = left, who = FT.charKey }
       for k, v in pairs(extra or {}) do s[k] = v end
       db.session = s
     end
@@ -14669,6 +14675,29 @@ step("old session at login", function()
     Ses.hopUntil = 0
     Ses.AutoTick(time() + 901); assert(db.session == nil, "15 minutes AFK: over")
     UnitIsAFK = realAFK
+    -- another character a minute later: over, ended when the first one left - farming, your own, and one set aside
+    for label, extra in pairs({ farming = {}, own = { auto = false }, parked = {} }) do
+      local gone = time() - 60
+      Old(extra)
+      local s = db.session
+      s.outAt, s.lastAt, s.who, s.start = gone, gone - 5, "Player-1-OTHER", gone - 4000
+      if s.auto == false then s.auto = nil end
+      if label == "parked" then db.session, db.parked = nil, s end
+      FT.Fire("FT_READY")
+      assert(db.session == nil and db.parked == nil and #db.sessions == 1, label .. ": another character's isn't yours")
+      assert(math.abs(db.sessions[1].stop - gone) <= 1 and (db.sessions[1].secs or 0) <= 12000, label .. ": ended when they left, no time added")
+    end
+    -- the same character straight back: it goes on; your own after 2 hours: over
+    Old(); db.session.outAt, db.session.lastAt = time() - 40, time() - 60
+    FT.Fire("FT_READY")
+    assert(db.session and not db.session.paused, "a quick relog goes on")
+    Old({ auto = false }); db.session.auto = nil; db.session.outAt = time() - 7200
+    FT.Fire("FT_READY")
+    assert(db.session == nil and #db.sessions == 1, "your own, 2 hours logged out: over")
+    -- a word that isn't one doesn't start a session
+    db.session = nil
+    SlashCmdList.WOLFOFBOOTYBAY("session whyy")
+    assert(db.session == nil, "a mistyped word starts nothing")
     -- the command, with an s too
     local n0 = #mock.prints
     SlashCmdList.WOLFOFBOOTYBAY("sessions why")

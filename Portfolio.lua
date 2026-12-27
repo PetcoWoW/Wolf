@@ -1314,7 +1314,8 @@ function Ses.Start(auto)
     end
     local inside, ikind = false, nil
     inside, ikind = FT.Instance()
-    FT.db.session = { start = time(), since = time(), secs = 0, items = {}, money = 0, zone = Zone(), auto = auto or nil,
+    -- (Update 183) who: a session is this character's (Ses.AtLogin)
+    FT.db.session = { who = FT.charKey, start = time(), since = time(), secs = 0, items = {}, money = 0, zone = Zone(), auto = auto or nil,
         lastAt = time(), loots = 0, instance = inside and ikind or nil,
         runZone = inside and (ikind == "party" or ikind == "raid") and Zone() or nil } -- (Update 160: its runs)
     if not auto then
@@ -1631,7 +1632,7 @@ end
 -- not counted. A backstop for whatever else ends one that shouldn't have ended.
 local TAKE_BACK = 900
 local FINAL = { you = true, hearth = true, flight = true, instance = true, ["your own session"] = true,
-    ["farming now"] = true, ["trading now"] = true, ["logged out"] = true, ["left the instance"] = true, ["parked too long"] = true }
+    ["farming now"] = true, ["trading now"] = true, ["logged out"] = true, ["another character"] = true, ["left the instance"] = true, ["parked too long"] = true }
 function Ses.TakeBack()
     if FT.db.session then return nil end
     local now, z = time(), Zone()
@@ -1831,7 +1832,8 @@ function Ses.ForBoxes()
     if FT.db.session then return FT.db.session end
     local last = FT.db.sessions and FT.db.sessions[1]
     -- (Update 183) never one from before a logout: opening a box brought Friday's session back, its hours and loot with it
-    if last and (last.stop or 0) >= time() - RESUME_WITHIN and last.endWhy ~= "logged out" then
+    if last and (last.stop or 0) >= time() - RESUME_WITHIN and last.endWhy ~= "logged out"
+        and (not last.who or last.who == FT.charKey) then
         local boxes = false
         for id in pairs(last.items or {}) do if Ses.IsBox(id) then boxes = true end end
         if boxes then
@@ -2315,8 +2317,40 @@ function Ses.FixDoubled()
     end
     FT.db.secsFix166 = true
 end
+-- (Update 183, Jay: "logged on a new character and tracker still shows old one") the saved data is the whole account's,
+-- and a session went on with whoever logged in next. It belongs to the character that started it: another one logging in
+-- ends it, at the time the first left. Your own (started by hand) ends too after an hour logged out - it never ended at
+-- all, and ran from Friday to Sunday. A quick relog of the same character still goes on. true: it was ended
+local OWN_OUT_END = 3600
+function Ses.AtLogin()
+    local function Old(s)
+        local last = s.outAt or s.lastAt or s.start or 0
+        -- (one from before Update 183 doesn't say whose it is: somewhere else than here, it isn't taken for yours)
+        if s.who and s.who ~= FT.charKey then return "another character", last end
+        if not s.who and s.zone ~= Zone() then return "logged out", last end
+        if not s.auto and time() - last > OWN_OUT_END then return "logged out", last end
+    end
+    -- (a farming session set aside for a dungeon run: the same, and saved, not brought back to someone else)
+    local p = FT.db.parked
+    local why, at = nil, nil
+    if p then why, at = Old(p) end
+    if why then
+        local s = FT.db.session
+        FT.db.session, FT.db.parked = p, nil
+        Ses.Stop(why, math.min(time(), at))
+        FT.db.session = s
+    end
+    local s = FT.db.session
+    if not s then return why ~= nil end
+    why, at = Old(s)
+    if not why then s.who = s.who or FT.charKey return false end
+    s.since, s.resume = nil, nil
+    Ses.Stop(why, math.min(time(), at))
+    return true
+end
 FT.On("FT_READY", function()
     Ses.FixDoubled()
+    Ses.AtLogin()
     local s = FT.db.session
     if s and s.auto then
         -- a farming session: a /reload goes straight on; longer away, the quiet time is taken off and it waits
