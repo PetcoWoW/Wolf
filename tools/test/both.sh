@@ -35,7 +35,7 @@ done
 # (Update 119) login memory and frames, as the game's memory list sees them: the peak with garbage, the slowest frame
 if [[ -z "$1" ]]; then
   ( python3 "$T/W/tools/test/memtest.py" "$T/W" "$T/hourly.lua" --seconds 120 --top 0 \
-      --budget-held 36000 --budget-peak 75000 --budget-frame 40 > "$T/outM" 2>&1; echo "exit $?" >> "$T/outM" ) &
+      --budget-held 36000 --budget-peak 75000 --budget-frame "${WOLF_FRAME:-40}" > "$T/outM" 2>&1; echo "exit $?" >> "$T/outM" ) &
   # (Update 183) a CurseForge player's login with only the Den, in every state it can be in; and a farming run (each
   # loot's frames, what Wolf makes)
   ( python3 "$T/W/tools/test/dentest.py" "$T/B" "$T/hourly.lua" > "$T/outD" 2>&1; echo "exit $?" >> "$T/outD" ) &

@@ -42,6 +42,9 @@ jobs:
         run: node tools/release/live.test.mjs && node tools/health/check.test.mjs
       - name: Every Wolf test
         # (some measure milliseconds, and GitHub's machines are shared: one more try before it counts as failed)
+        # (the slowest login frame: 37 to 43 ms here for the same Wolf, so 60 on GitHub; 40 on our own machine as before)
+        env:
+          WOLF_FRAME: "60"
         run: bash tools/test/both.sh || { echo "::notice::Failed once - a second try, in case the machine was busy"; bash tools/test/both.sh; }
       - name: It's the Wolf players get now
         id: live
