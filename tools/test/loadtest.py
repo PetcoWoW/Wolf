@@ -14755,6 +14755,94 @@ step("days read once", function()
   end)
   assert(n > 50, "items read: " .. n)
 end)
+step("wolf tips", function()
+  -- (Update 184) a Wolf with a problem tells the maker's by hidden whisper; both ends played here, on one Wolf
+  if mock.reloaded then return end
+  local P, F, X = FT.Tips, FT.Feed, FT.Crew
+  local keep = { me = X.Me, rs = F.Ruleset, reg = F.RegionID, fac = UnitFactionGroup, send = C_ChatInfo.SendAddonMessage, tell = FT.Tell, print = FT.Print,
+    after = C_Timer.After, tips = FT.db.tips, share = FT.S.shareTips, guild = IsInGuild, num = GetNumGuildMembers, info = GetGuildRosterInfo, link = FT.ShowLink, locked = FT.Net.ChatLocked, checked = P.checked }
+  local me, sent, said, locked, now = "Sarge Stone", {}, {}, false, {}
+  X.Me = function() return me end
+  F.Ruleset = function() return "pvp", "name" end
+  F.RegionID = function() return 1 end
+  UnitFactionGroup = function() return "Alliance", "Alliance" end
+  C_ChatInfo.SendAddonMessage = function(p, t, k, to) if p == "WOLFTIPS" then sent[#sent + 1] = { t, k, to } end return true end
+  FT.Tell = function(t) said[#said + 1] = t end
+  FT.Print = FT.Tell
+  C_Timer.After = function(_, fn) now[#now + 1] = fn end
+  FT.Net.ChatLocked = function() return locked end
+  P.checked = false -- (nothing goes by itself in here)
+  local function Run() for _ = 1, 40 do local f = table.remove(now, 1) if not f then break end f() end end
+  local function Hear(from, list) for _, m in ipairs(list) do mock.fire("CHAT_MSG_ADDON", "WOLFTIPS", m[1], "WHISPER", from) end end
+  local ok, err = pcall(function()
+    FT.db.tips, FT.S.shareTips = nil, true
+    local long = "Interface/AddOns/WolfOfBootyBay/Sources/Feed.lua:812: attempt to index |cffff0000field|r 'x7' ~ " .. ("why "):rep(90)
+    P.Note("E", long); P.Note("E", (long:gsub("x7", "x9")))
+    local n, id = 0, nil
+    for k, e in pairs(FT.db.tips.out) do n, id = n + 1, k; assert(e.n == 2 and e.text:find("^Sources/Feed.lua:812:"), e.text) end
+    assert(n == 1, "the same error with another number is one problem: " .. n)
+    locked = true; assert(not P.Try(true), "nothing in a fight or an instance"); locked = false
+    FT.S.shareTips = false; assert(not P.Try(true), "off: nothing goes out"); P.Note("E", "off.lua:1: x"); FT.S.shareTips = true
+    F.Ruleset = function() return "normal" end; assert(not P.Try(true), "another realm type: kept, not whispered to a stranger")
+    F.Ruleset = function() return "pvp" end
+    assert(P.Try(true)); Run()
+    local to = {}
+    for _, m in ipairs(sent) do to[m[3]] = (to[m[3]] or 0) + 1; assert(m[2] == "WHISPER" and #m[1] <= 250, "size " .. #m[1]) end
+    assert(to["Petco Forever"] == 3 and to["Aggrend Greenfield"] == 3 and to["Bank Petco"] == 3, "three characters, three parts each")
+    assert(FT.db.tips.out[id], "kept until it's answered")
+    local first = { sent[1], sent[2], sent[3] }
+    -- a stranger's "got it" does nothing
+    Hear("Some One", { { "A\t1\t" .. id } }); assert(FT.db.tips.out[id])
+    local sender = FT.db.tips
+    -- the maker's Wolf
+    me, FT.db.tips, sent = "Petco Forever", nil, {}
+    IsInGuild = function() return true end
+    GetNumGuildMembers = function() return 1 end
+    GetGuildRosterInfo = function() return "Sarge Stone" end
+    assert(P.IsMaker())
+    Hear("Sarge Stone", first); Run()
+    assert(#sent == 1 and sent[1][1] == "A\t1\t" .. id and sent[1][3] == "Sarge Stone", "answered")
+    Hear("Un Known", first); Hear("Un Known", first); Run()
+    assert(#FT.db.tips.got == 1, "ten people with it: one tip")
+    local g = FT.db.tips.got[1]
+    local people, named = 0, 0
+    for _, v in pairs(g.who) do people = people + 1 if v ~= true then named = named + 1 end end
+    assert(people == 2 and named == 1, "a guildmate by name, a stranger without")
+    said = {}; P.Flush()
+    local once = table.concat(said, "\n")
+    assert(once:find("Sarge Stone and 1 more", 1, true) and not once:find("Un Known", 1, true) and not once:find("|cffff0000", 1, true), once)
+    local before = #said; P.Flush(); assert(#said == before, "said once")
+    local box; FT.ShowLink = function(_, _, t) box = t end
+    P.Details(g.id); assert(box and box:find("Feed.lua:812", 1, true) and not box:find("|", 1, true), tostring(box))
+    said = {}; assert(P.Report("") ~= false and #said == 2, "the list: " .. #said)
+    -- junk
+    for _, m in ipairs({ "T\t1\tzz\t1/1\tE~v0.1~Den~1~1~x", "T\t1\t00000001\t1/9\tE~a~b~c~d~e", "T\t1\t00000002\t1/1\tQ~v0.1~Den~1~1~x", "T\t1\t00000003\t2/1\tx", "T" }) do Hear("Bad One", { { m } }) end
+    for i = 1, 60 do Hear("Bad One", { { string.format("T\t1\t%08x\t1/1\tE~v0.1~Den~1~1~%s", i, string.char(64 + i % 26):rep(i)) } }) end
+    assert(#FT.db.tips.got <= 31, "one Wolf can't fill the list: " .. #FT.db.tips.got)
+    P.Report("clear"); assert(#FT.db.tips.got == 0)
+    -- back on the sender: the maker's answer crosses it off, and it isn't sent again
+    me, FT.db.tips = "Sarge Stone", sender
+    assert(P.Report("") == false, "not the maker: no list")
+    Hear("Petco Forever", { { "A\t1\t" .. id } })
+    assert(not next(FT.db.tips.out) and FT.db.tips.sent[id]); P.Note("E", long); assert(not next(FT.db.tips.out), "told already")
+    -- the login's look: prices that don't load
+    local why, price = F.WhyOff, FT.Price
+    F.WhyOff = function() return "x" end; F.pieceWhy = "disabled"
+    FT.Price = function(i) if i == 13468 then return nil end return 5 end
+    local errs = FT.db.errors; FT.db.errors = {}
+    P.Check()
+    F.WhyOff, FT.Price, FT.db.errors, F.pieceWhy = why, price, errs, nil
+    local kinds = {}
+    for _, e in pairs(FT.db.tips.out) do kinds[e.kind] = e.text end
+    assert(kinds.D and kinds.D:find("disabled") and kinds.P and kinds.P:find("13468"), "the Den's state and the material without a price")
+  end)
+  X.Me, F.Ruleset, F.RegionID, UnitFactionGroup, C_ChatInfo.SendAddonMessage = keep.me, keep.rs, keep.reg, keep.fac, keep.send
+  FT.Tell, FT.Print, C_Timer.After, FT.db.tips, FT.S.shareTips = keep.tell, keep.print, keep.after, keep.tips, keep.share
+  IsInGuild, GetNumGuildMembers, GetGuildRosterInfo, FT.ShowLink, FT.Net.ChatLocked, P.checked = keep.guild, keep.num, keep.info, keep.link, keep.locked, keep.checked
+  assert(ok, err)
+  print("wolf tips: sent, answered, listed")
+end)
+
 step("logout", function() mock.fire("PLAYER_LOGOUT") end)
 '''
 lua.execute('return function(...) ' + script + ' end')(FT)

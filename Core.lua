@@ -59,7 +59,7 @@ function FT.Error(err, quiet)
     if found then
         found.n, found.t = found.n + 1, time()
     else
-        table.insert(log, 1, { msg = msg, n = 1, t = time(), first = time(), ver = FT.VERSION })
+        table.insert(log, 1, { msg = msg, n = 1, t = time(), first = time(), ver = FT.VERSION, quiet = quiet and true or nil })
         while #log > 30 do table.remove(log) end
     end
     local now = GetTime and GetTime() or 0
@@ -67,6 +67,7 @@ function FT.Error(err, quiet)
     -- (Update 156) a value the game hid from addons (in a dungeon, mostly): kept in Wolf's own log (/wolf errors), not
     -- popped up - Wolf skips what it can't read, and the player can't do anything about it
     if quiet or (type(msg) == "string" and msg:find("secret %a+ value")) then return end
+    if FT.Tips then pcall(FT.Tips.Note, "E", msg) end -- (Update 184) told to Wolf's maker (Extra\Logic23.lua)
     forwarded[msg] = (forwarded[msg] or 0) + 1
     if forwarded[msg] > 2 or minuteN >= 5 then return end
     minuteN = minuteN + 1
@@ -399,6 +400,7 @@ FT.DEFAULTS = {
     holdTrends = true,      -- a steady climb is held (HODL / sell half) rather than sold the day it's above average
     net = true,             -- the Wolf network: live prices, sales, farm rates and deal calls with guild and group
     shareUsage = true,      -- (Update 69) page counts, no names, to the guild's Wolfs once a day
+    shareTips = true,       -- (Update 184) this Wolf's own problems (an error, prices that don't load), to Wolf's maker
     meme = false,           -- the meme layer (off since v0.42: the six verdicts): TO THE MOON / RUG PULL banners, whale alerts, APE IN
     simple = true,          -- Simple view: the key numbers only, one clean chart (after a reload)
     showCraft = false,      -- the Craft tab (after a reload)
@@ -1784,6 +1786,7 @@ Command("errors", function(rest)
         FT.ErrorReport()
     end
 end)
+Command("tips", function(rest) return FT.Tips.Report(rest) end) -- (Update 184) other Wolfs' problems (the maker's Wolf)
 -- a part of Wolf that may not be in this build: its report, when it is
 local function Report(part)
     return function()

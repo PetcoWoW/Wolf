@@ -496,8 +496,12 @@ jobs:
         # Jay: "stop doing 6-hour updates... start doing 1-hour updates to CurseForge" - the 6 hours stay for the Den's
         # prices only). (Update 122, Jay) no more hour's wait: every release goes to CurseForge at once, like the bigger
         # addons' instant updates; a version still marked from before goes on the next run
+        # (Dec 27, 2026, Jay: "CurseForge should be an hour out from the Companion") a new version goes by itself on the
+        # first run an hour or more after the Companion's players got it (live.json); by hand: now
         id: cf
         if: steps.feed.outputs.changed != 'false' && env.HELD != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           due=0; mark=0
           if [ "${{ inputs.curseforge }}" = "true" ]; then
@@ -506,11 +510,14 @@ jobs:
             due=1
             echo "::notice::$(cat tools/feed/cache/.cf-pending), marked before Update 122, goes to CurseForge now"
             rm -f tools/feed/cache/.cf-pending; mark=1
-          fi
+          elif node tools/release/live.mjs cf > /tmp/cf.txt 2>&1; then
+            cat /tmp/cf.txt; grep -q "is due on CurseForge" /tmp/cf.txt && due=1
+          else echo "::warning::Couldn't tell whether Wolf is due on CurseForge"; fi
           echo "due=$due" >> "$GITHUB_OUTPUT"
           echo "mark=$mark" >> "$GITHUB_OUTPUT"
 
       - name: Upload to CurseForge
+        id: cfup
         if: steps.cf.outputs.due == '1' && inputs.dry != 'true' && env.HELD != '1'
         continue-on-error: true
         env:
@@ -584,6 +591,14 @@ jobs:
           fi
           if [ "$code" != "200" ]; then echo "::warning::CurseForge upload failed (HTTP $code)"; exit 1; fi
           echo "::notice::Uploaded Wolf $LNAME (v$LV) to CurseForge (it shows once their review passes it)"
+          echo "sent=$(echo "$LV" | cut -d. -f1,2)" >> "$GITHUB_OUTPUT"
+
+      - name: CurseForge has this version
+        if: steps.cfup.outputs.sent != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/release/live.mjs cf-sent "${{ steps.cfup.outputs.sent }}"
 
       # (Wolf's Den) Wolf Beta's daily prices and every recipe, its own CurseForge project (1862624): packed from Wolf's
       # WolfDen folder (tools/den/pack.sh) with the prices built above, named by the day ("Wolf's Den 2026.12.09"),

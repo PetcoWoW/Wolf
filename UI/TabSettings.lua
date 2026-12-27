@@ -235,6 +235,9 @@ local SETTINGS = {
     -- (Update 69) which pages get used, counted with no names: helps decide what Wolf keeps and what it folds away
     shareUsage = { "check", "Share which pages I use",
         tip = "Once a day, how many times each Wolf page was opened goes to the Wolf users in your guild - no names, no prices, no items. /wolf usage shows what your guild's Wolfs use." },
+    -- (Update 184, Jay: "it automatically just sends me the report of it")
+    shareTips = { "check", "Send problems to Wolf's maker",
+        tip = "When your Wolf hits an error or its prices don't load, Petco (who makes Wolf) gets a short hidden message from your character: what went wrong, your Wolf's version, and where its prices come from and how old they are. Never your gold, your items or your chat. Off: nothing is sent." },
     keepDaily = { "choice", "Keep day candles for", options = DayOptions({ 7, 14, 21, 28 }),
         tip = "Every item seen on the auction house keeps one candle a day. Up to 28 days: Blizzard's terms (Dec 2026) allow auction data kept no longer." },
     trackAll = { "check", "Intraday history for every item",
@@ -515,7 +518,7 @@ local SECTIONS = {
     { "Prices", "left", rows = { "cheapestWay" } },
     { "Signals", "right", rows = { "ahBudget", "mandate", "goldFloor", "minProfit", "minMargin", "sellAbove", "buyBelow", "avgDays", "holdTrends",
         "spikeGuard", "spikeAbove", "fallBelow", "floodAbove", "dealBelow", "dealMin" } },
-    { "Exchange", "right", rows = { "sharePrices", "netRealm", "shareUsage", AskRow } },
+    { "Exchange", "right", rows = { "sharePrices", "netRealm", "shareUsage", "shareTips", AskRow } },
     { "Data", "right", rows = { "keepDaily", "trackAll", "keepDays", FootprintRow, UnseenRow, ReloadRow } },
 }
 

@@ -12,9 +12,9 @@ on:
         required: false
         default: ""
       curseforge:
-        description: "On CurseForge too"
+        description: "On CurseForge too: auto (when the bad version went there), true or false"
         required: false
-        default: "true"
+        default: "auto"
       dry:
         description: "Only say what it would do"
         required: false
@@ -38,6 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - name: The version before is the one players get
+        id: undo
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
@@ -49,4 +50,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/robot.yml/dispatches" -f ref=main \
-            -f "inputs[only_new]=false" -f "inputs[curseforge]=${{ inputs.curseforge == 'true' && 'true' || 'false' }}"
+            -f "inputs[only_new]=false" -f "inputs[curseforge]=${{ (inputs.curseforge == 'true' || (inputs.curseforge == 'auto' && steps.undo.outputs.oncf == '1')) && 'true' || 'false' }}"

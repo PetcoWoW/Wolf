@@ -1,0 +1,63 @@
+# Wolf's release tests (Dec 27, 2026, Jay: "yes" to testing every release by itself). Update 182 went out with a Den login
+# that failed in all six states, because the tests only ran when somebody ran them. Every push to main runs them all
+# (tools/test/both.sh: both builds, a CurseForge player's logins with only the Den, memory, farming, the auction house).
+# Passed: that commit becomes the Wolf players get (tools/release/live.mjs, the "live" branch) and the robot publishes
+# it. Failed: a red run (an email to Jay), and players keep the version before, with fresh prices as always.
+# To release on CurseForge too: run this by hand with curseforge "true". A push to a branch named ops/... is only tested.
+# (The recipe and item-source jobs' own commits don't start workflows: the doorbell starts this for them.)
+name: Release tests
+
+on:
+  push:
+    branches: [main, "ops/**"]
+  workflow_dispatch:
+    inputs:
+      curseforge:
+        description: "Once it passes, release it on CurseForge too"
+        required: false
+        default: "false"
+
+concurrency:
+  group: release-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+      - name: The release tools' own tests
+        run: node tools/release/live.test.mjs && node tools/health/check.test.mjs
+      - name: Every Wolf test
+        # (some measure milliseconds, and GitHub's machines are shared: one more try before it counts as failed)
+        # (the slowest login frame: 37 to 43 ms here for the same Wolf, so 60 on GitHub; 40 on our own machine as before)
+        env:
+          WOLF_FRAME: "60"
+        run: bash tools/test/both.sh || { echo "::notice::Failed once - a second try, in case the machine was busy"; bash tools/test/both.sh; }
+      - name: It's the Wolf players get now
+        id: live
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/release/live.mjs pass "$GITHUB_SHA"
+      - name: Publish it
+        if: github.ref == 'refs/heads/main' && (steps.live.outputs.moved == '1' || inputs.curseforge == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # (only_new: the robot builds when Wolf's own files changed or there are new prices; a CurseForge release always)
+          CF=${{ inputs.curseforge == 'true' && 'true' || 'false' }}
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/robot.yml/dispatches" -f ref=main \
+            -f "inputs[only_new]=$([ "$CF" = true ] && echo false || echo true)" -f "inputs[curseforge]=$CF"

@@ -1,5 +1,20 @@
 # Wolf
 
+## Update 184 - Wolf tips: problems report themselves
+
+Jay: "anytime there's an error on someone else's Wolf, it automatically just sends me the report of it."
+
+- **Wolf tells its maker when something's wrong.** An error, prices that don't load (and why), prices over 3 days old, or
+  a well-known material without an auction price: a short hidden message to Petco's characters - what went wrong,
+  Wolf's version, where its prices come from and how old they are. Never your gold, items or chat. Each problem once
+  a version, never in a fight or an instance, kept until it's been received. Settings > Exchange > Send problems to
+  Wolf's maker turns it off.
+- **On the maker's Wolf:** one chat line for a new problem, however many have it, and `/wolf tips` for the list, each
+  with details to copy. Guildmates, friends and Wolf Pack members by name; anyone else is "a Wolf user".
+- **Reaches Alliance on US PvP**, where Petco plays: the game's whispers stay on one server and side. Elsewhere nothing
+  is sent.
+- **CurseForge's notes are up to date** again (they had stopped at Update 150), and the release tests check them.
+
 ## Update 183 - Always an auction price; the Den fixes itself; sessions, memory and lag
 
 Jay: "There should always be an auction house price" / "You shouldn't need the companion app to make this function."
