@@ -315,7 +315,9 @@ local function FromCalls(out, p)
     for id in pairs(F.ReadIDs()) do
         local r = F.Read(id)
         local now = r and FT.Price(id)
-        if r and now and (now <= r.usual * 0.8 or (r.vwap and r.vwap <= r.usual * 0.85)) then
+        local C = FT.Calls
+        local engine = C and C.On()
+        if r and now and ((engine and C.Fresh() and (C.Score(id, now) or 0) > 0) or (not engine and (now <= r.usual * 0.8 or (r.vwap and r.vwap <= r.usual * 0.85)))) then
             local c = Eng.Call(id)
             if c and c.verdict == "BUY" and c.market then
                 local rate = FT.Sales.Rate(id)
@@ -348,6 +350,40 @@ local function FromCrafts(out, p)
     local list = FT.Craft.ProfitCrafts and FT.Craft.ProfitCrafts()
     if not list then return end
     local held = FT.Port.Holdings()
+    -- (Update 187) the call engine's crafts: what you can make and sell for 12%+ after the fees, its materials bought if you
+    -- don't have them. As many as really sell for one player, and not the same ones for every Wolf (FT.Calls.Mine)
+    local C = FT.Calls
+    if C and C.On() then
+        local mine = {}
+        for _, c in ipairs(list) do
+            local r = c.recipe
+            local k = c.known and c.call and c.mode == "sell" and C.Craft(r, nil, c.perDay, p and p.spend)
+            if k and k.n >= 1 and k.expected >= 1000 and not (FT.Craft.TimerOf and FT.Craft.TimerOf(c.id)) then mine[#mine + 1] = { id = c.id, c = c, k = k } end
+        end
+        table.sort(mine, function(a, b) if a.k.expected ~= b.k.expected then return a.k.expected > b.k.expected end return a.id < b.id end)
+        for i, x in ipairs(C.Mine(mine)) do
+            if i > 8 then break end
+            local r, k = x.c.recipe, x.k
+            local qty = r.outputQty or 1
+            local who = FT.Craft.KnownByText(r) or ""
+            local have = true
+            for _, rg in ipairs(r.reagents or {}) do
+                if rg.itemID and not FT.VendorOnly(rg.itemID) and ((held[rg.itemID] and held[rg.itemID].total) or 0) < (rg.qty or 1) * k.n then have = false end
+            end
+            local sell = FT.Money(math.floor(k.sell), "short")
+            out[#out + 1] = {
+                id = x.id, kind = "CRAFT", label = L["CRAFT IT"], gold = k.expected, who = who, sure = "likely", cost = have and 0 or k.cost * k.n,
+                text = string.format(L["Make %s %s"], Thousand(k.n * qty), Link(x.id)),
+                why = string.format(have and L["%s knows it, and you have the materials. Each costs %s and sells for %s."] or L["%s knows it. Materials cost %s each, and it sells for %s."],
+                    who ~= "" and who or L["A character of yours"], FT.Money(math.floor(k.cost / qty), "short"), sell)
+                    .. " " .. string.format(L["%s is what really sells for one player in a day."], Thousand(k.n * qty)),
+                value = "+" .. FT.Money(math.floor(k.expected), "short"),
+                head = string.format(L["Make %s %s"], Thousand(k.n * qty), FT.Name(x.id) or "?"),
+                short = string.format(L["Costs %s, sells for %s"], FT.Money(math.floor(k.cost / qty), "short"), sell),
+            }
+        end
+        return
+    end
     for _, c in ipairs(list) do
         local r = c.recipe
         local who = r and FT.Craft.KnownByText(r) or ""
@@ -407,9 +443,12 @@ function E.MovesNow(n)
         return a.gold > b.gold
     end)
     local kept, seen = {}, {}
+    -- (Update 187) small bets: what's worth a card goes by your gold (half a hundredth of it), 10 silver at the least
+    local C = FT.Calls
+    local least = C and C.On() and math.max(1000, math.min(MIN_GOLD, C.Gold() * 0.005)) or MIN_GOLD
     for _, m in ipairs(out) do
         local key = m.from or m.id
-        if (m.warn or m.gold >= MIN_GOLD) and not seen[key] and not seen[m.id] then
+        if (m.warn or m.gold >= least) and not seen[key] and not seen[m.id] then
             seen[key], seen[m.id] = true, true
             kept[#kept + 1] = m
             if n and #kept >= n then break end

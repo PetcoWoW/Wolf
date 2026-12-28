@@ -31,7 +31,9 @@ local E = {}
 FT.EventPicks = E
 
 local DAY = 86400
-local AHEAD = 21          -- days before an event its picks show
+local AHEAD = 28          -- days before an event its picks show
+local BUY_LAST = 14       -- (Update 187) ...and the last day to buy for it, before its window: bought 2 to 4 weeks ahead, the first
+                          -- raids' goods made 28% on average (sold as they opened); bought in the last 10 days, nothing
 local PER_EVENT = 12      -- picks an event, the busiest
 local INPUTS = 5          -- of them at most this many inputs (what goes into the event's items)
 local MIN_PER_DAY = 10    -- sells at least this many a day
@@ -344,6 +346,7 @@ local function Call(p, ev)
     local en = EventName(ev)
     if p.tag == "SKIP" then
         if p.skip == "fell" then return FellText(p) end
+        if p.skip == "late" then return L["Too late to buy for it. What pays is buying 2 to 4 weeks ahead."] end
         if p.skip == "falling" then return L["Its market is falling. No buys until it settles."] end
         return string.format(L["Up %d%% on its usual already. Wolf doesn't buy into a rise that's already happened."], math.floor((p.now / p.usual - 1) * 100 + 0.5))
     end
@@ -445,6 +448,8 @@ function E.Picks(now)
                     p.tag = "HOLD"
                 elseif usual and c.now >= usual * SPIKED then
                     p.tag, p.skip = "SKIP", "up"
+                elseif ws - today < BUY_LAST then
+                    p.tag, p.skip = "SKIP", "late"
                 else
                     local call = FT.Engine and FT.Engine.Call and FT.Engine.Call(id)
                     local tag = FT.Invest and FT.Invest.Tag and FT.Invest.Tag(call)

@@ -96,6 +96,11 @@ function I.Why(c, tag)
     if tag == "BUY" then
         -- (Update 187) how its own kind of buy has done (it said "7 times in 10" on every dip, whatever its record)
         local r = c and c.record
+        if c and c.score then
+            -- (Update 187) the call engine's: why, then what calls like it made in gold
+            local g = c.gold
+            return c.plain .. (g and ("  ·  " .. string.format(L["buys like this: 100g in, %dg back"], g.per100)) or "")
+        end
         local how = r and ("  ·  " .. string.format(L["right %d of %d these 4 weeks"], r.right, r.n)) or ""
         if c and c.tag == "snipe" then return L["a cheap listing: it sells at its normal price"] .. how end
         return L["a clean dip: it fell on its own"] .. how
@@ -156,6 +161,9 @@ function I.FreshSeen() if fresh and fresh.ended then fresh.endedShown = true end
 -- (By the gold it should make, big piles of the busiest items led - and the first one was right 43% of the time.
 -- Replayed evening by evening, Dec 13-23: this way 80%, the first three 72%)
 function I.Better(a, b)
+    -- (Update 187) the call engine's: the one that makes the most on its gold first
+    local sa, sb = a.c and a.c.score, b.c and b.c.score
+    if sa and sb and sa ~= sb then return sa > sb end
     -- (a kind with few graded counts for less: 20 middling ones are added to each)
     local function Rate(x)
         local r = x.c and x.c.record
@@ -174,6 +182,13 @@ function I.BuyMath(x)
     local gold = GetMoney and GetMoney() or 0
     local budget = gold * (FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5)
     if not (E and x and x.now and x.now > 0 and x.usual) then return nil end
+    -- (Update 187) the call engine's plan: how many, what to sell at, when to get out
+    local C = FT.Calls
+    if C and C.On() then
+        local p = C.Plan(x.id, x.now, x.perDay, budget, x.c and x.c.score)
+        if not p then return nil end
+        return { n = p.n, spend = p.spend, budget = budget, rate = x.c and x.c.gold and x.c.gold.rate or nil, expected = p.expected, plan = p }
+    end
     local n = E.BuyCount(x.id, x.now, x.perDay, budget)
     if n < 1 then return nil end
     local expected, rate = E.ExpectedGold(x.c, x.now, x.usual, n, x.id, E.MinGold(budget))
@@ -189,6 +204,18 @@ function I.Buys(fn)
     for _, x in ipairs(acc.buys) do
         local m = I.BuyMath(x)
         if m and m.expected > 0 then x.m = m; out[#out + 1] = x end
+    end
+    -- (Update 187, Jay: spread the calls) the ones that are this player's today, as many as the plan's rules hold at once,
+    -- and no more than Wolf's share of the gold together
+    local C = FT.Calls
+    if C and C.On() then
+        local mine, left, keep = C.Mine(out), GetMoney and GetMoney() * (FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5) or 0, {}
+        local most = C.Rules().most
+        for _, x in ipairs(mine) do
+            if #keep >= most then break end
+            if x.m.spend <= left then left = left - x.m.spend; keep[#keep + 1] = x end
+        end
+        out = keep
     end
     return out, acc
 end
@@ -241,7 +268,15 @@ local function Run()
                 -- (Update 187) a clean dip or a cheap listing (left out until now, and right more often than any dip),
                 -- on an item that sells every day, at the price it's listed for (it was what it sold for)
                 local now, _, _, _, gone = FT.Price(id)
-                if now and not gone and (now <= r.usual * 0.8 or (r.vwap and r.vwap <= r.usual * DIP)) then
+                local C = FT.Calls
+                local try
+                if C and C.On() then
+                    -- (Update 187) what the call engine backs, whatever it looks like
+                    try = now and not gone and C.Fresh() and (C.Score(id, now) or 0) > 0
+                else
+                    try = now and not gone and (now <= r.usual * 0.8 or (r.vwap and r.vwap <= r.usual * DIP))
+                end
+                if try then
                     local c = E.Call(id)
                     if c and c.verdict == "BUY" and (c.tag == "dip" or c.tag == "snipe") then
                         local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)

@@ -441,8 +441,8 @@ end
 -- robot's count, else a tenth of what's listed), no more than 60% of what sells in a day, and what the gold buys.
 -- Deeper into the pile the price climbs and the gain is gone (graded: the cheapest one +6%, the cheapest quarter 0%)
 local UP_NEAR, UP_SHARE, DAY_SHARE = 1.02, 0.10, 0.6
-function E.BuyCount(id, now, perDay, budget)
-    if not (id and now and now > 0) then return 0 end
+function E.UpAt(id, now)
+    if not (id and now and now > 0) then return nil end
     local up
     local H = FT.Hist
     local b = H and H.Book and H.Book(id)
@@ -461,6 +461,17 @@ function E.BuyCount(id, now, perDay, budget)
         local _, _, _, listed = FT.Price(id)
         up = listed and listed > 0 and math.ceil(listed * UP_SHARE) or nil
     end
+    return up
+end
+function E.BuyCount(id, now, perDay, budget)
+    if not (id and now and now > 0) then return 0 end
+    -- (Update 187) the call engine's plan says how many (small bets, many of them)
+    local C = FT.Calls
+    if C and C.On() then
+        local p = C.Plan(id, now, perDay, budget)
+        return p and p.n or 0
+    end
+    local up = E.UpAt(id, now)
     local n = math.max(1, math.floor((perDay or 1) * DAY_SHARE + 0.5))
     if up then n = math.min(n, up) end
     if budget then n = math.min(n, math.floor(budget / now)) end
@@ -497,6 +508,13 @@ E.MIN_GOLD, E.MIN_MARGIN = 5000, 0.10
 function E.MinGold(budget) return math.max(500, math.min(E.MIN_GOLD, math.floor((budget or 1e9) * 0.02))) end
 function E.ExpectedGold(c, now, usual, n, id, floor)
     if not (now and now > 0 and usual and n and n > 0) then return 0, 0 end
+    -- (Update 187) the call engine's: what it makes after the cut, the undercut and the deposits it'll likely lose
+    local C = FT.Calls
+    if C and C.On() then
+        local sc = C.Score(id or (c and c.id), now)
+        if not (sc and sc > 0) then return 0, 0 end
+        return n * now * (math.exp(sc) - 1), c and c.record and c.record.rate or nil
+    end
     local rate = c and c.record and c.record.rate or E.DIP_RATE
     local typical = c and c.record and c.record.typical
     id = id or (c and c.id)
@@ -523,6 +541,30 @@ local QUIET_SAY = {
 }
 -- the record on a call: strong, plain or quiet (a quiet call becomes "nothing to do", with the reason)
 function E.Judge(id, c)
+    -- (Update 187) the call engine's buys: strong from a score that made 20% on average, their record in gold. Buys that
+    -- lose gold as a whole (50 or more, 3% and more lost after fees) go quiet until they don't
+    local C = FT.Calls
+    if C and C.On() and c.verdict == "BUY" then
+        local strong = (c.score or 0) >= C.STRONG
+        local rec = C.Record(strong and "strong" or "plain")
+        c.gold = rec
+        c.why = c.why or {}
+        c.why[#c.why + 1] = C.RecordText(strong and "strong" or "plain")
+        if rec and rec.n >= 50 and rec.per100 < 97 then
+            local say = string.format(L["buys like this have been losing gold lately (100g in, %dg back): I'm sitting this out"], rec.per100)
+            c.quiet, c.wasTag, c.wasVerdict = true, c.tag, c.verdict
+            c.verdict, c.tag, c.rule = "HOLD", "quiet", "e_quiet"
+            c.plain, c.short = say, say
+            c.have, c.none = L["Keep"], L["Not now"]
+            c.say = L["Not now"] .. "  ·  " .. (c.where and (c.where .. "  ·  ") or "") .. say
+            c.size, c.act, c.strength = "", nil, 1
+        elseif strong then
+            c.strong, c.strength = true, 3
+            c.none = L["Strong buy"]
+            c.say = L["Strong buy"] .. c.say:sub(#L["Buy"] + 1)
+        end
+        return c
+    end
     local kind = RECORD_OF[c.tag or ""]
     local r = (c.tag == "dip" or c.tag == "snipe") and E.BuyRecord(id, c.tag, c.market and c.market.normal) or E.Record(kind)
     if not r then return c end
@@ -592,6 +634,10 @@ end
 
 -- the call, in the shape the pages already read (verdict BUY / WAIT / HOLD / SKIP, have / none / say / plain / why,
 -- market, strength, rule), plus trap, flags, group
+local function rateOf(id)
+    local r = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
+    return r and r.perDay or 0
+end
 function E.Call(id)
     if not id then return nil end
     local F = FT.Feed
@@ -606,6 +652,9 @@ function E.Call(id)
     end
     local x = E.Read(id)
     local gs = E.GroupState(id)
+    local C = FT.Calls
+    local engine = C and C.On() or false
+    local score = engine and C.Fresh() and (rateOf(id) >= C.BUSY) and C.Score(id, x.now) or nil
     -- (an item the robot doesn't read - it sells under 10 a day - has no market here: the pages skip it)
     local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
     local mk = x.usual and { now = x.now or x.vwap, normal = x.usual, typical = x.usual, vwap = x.vwap, dev = x.dev or 0, t = x.t,
@@ -619,6 +668,27 @@ function E.Call(id)
     elseif gs and (gs.state == "falling" or gs.state == "watching") then
         verdict, tag = "WAIT", "group_" .. gs.state
         plain = string.format(L[GROUP_SAY[gs.state]], gs.name or L["its group"])
+    elseif engine then
+        -- (Update 187) the call engine says what's a buy (Extra/UI1.lua): what still makes gold after the cut, the undercut
+        -- and the deposits. A dip or a cheap listing it doesn't back isn't one any more; how it looks is the reason said
+        if score and score > 0 and x.now and not x.gone and not NewsDown(id) then
+            verdict, tag = "BUY", x.cheap and "snipe" or "dip"
+            local under = math.floor((1 - x.now / x.usual) * 100 + 0.5)
+            plain = under >= 5 and string.format(L["%d%% under what it sells for, and still selling"], under) or L["its recent prices and the other auction houses say it's worth more"]
+        elseif x.dip and NewsDown(id) then
+            verdict, tag = "WAIT", "trap"
+            local story = NewsDown(id)
+            short = story and story.title and string.format(L["news: %s"], story.title) or L[FLAG_WORDS.news]
+            plain = L["falling for a reason"] .. ": " .. short
+        elseif x.dip and nn and nn.state == "moving" and nn.now < nn.old then
+            verdict, tag = "WAIT", "moving"
+            plain = string.format(L["still finding its price: down %d%% since %s"], math.floor((1 - nn.now / nn.old) * 100 + 0.5), (date("!%b %d", nn.since):gsub(" 0", " ")))
+            short = L["still finding its price"]
+        elseif x.dip or x.cheap then
+            verdict, tag = "HOLD", "bounced"
+            plain = C.Fresh() and L["cheaper than usual, but not by enough to pay for the fees"] or L["these prices are too old for a new buy: it needs a fresh hour"]
+            short = plain
+        end
     elseif x.cheap then
         verdict, tag = "BUY", "snipe"
         plain = string.format(L["a cheap listing, %d%% under what it sells for"], math.floor((1 - x.now / x.usual) * 100 + 0.5))
@@ -686,7 +756,7 @@ function E.Call(id)
         where = dev <= -0.03 and string.format(L["%d%% under its usual"], pc) or dev >= 0.03 and string.format(L["%d%% over its usual"], pc) or L["at its usual price"]
     end
     local HAVE = { BUY = L["Add more"], WAIT = (tag == "risky" or tag == "timing") and L["Keep"] or L["Falling: watch it"], HOLD = L["Keep"] }
-    local NONE = { BUY = L["Buy"], WAIT = tag == "risky" and L["Not now"] or tag == "timing" and L["Wait"] or L["Don't buy"], HOLD = L["Not now"] }
+    local NONE = { BUY = L["Buy"], WAIT = tag == "risky" and L["Not now"] or tag == "timing" and L["Wait"] or L["Not now"], HOLD = L["Not now"] }
     local verb = NONE[verdict]
     c = { verdict = verdict, tag = tag, size = verdict == "BUY" and "half" or "", act = verdict == "BUY" and mk and mk.now or nil,
         have = HAVE[verdict], none = NONE[verdict], plain = plain, short = short or plain, where = where, why = why, market = mk, t = x.t,
@@ -694,6 +764,7 @@ function E.Call(id)
         strength = verdict == "BUY" and 2 or (tag == "trap" or tag:sub(1, 6) == "group_") and 2 or 1,
         rule = "e_" .. tag, trap = tag == "trap" or nil, flags = x.flags, group = gs, dip = x.dip and plain or nil }
     c.id = id -- (Update 176: the buy's gold reads its listings)
+    c.score = verdict == "BUY" and score or nil -- (Update 187)
     E.Judge(id, c)
     cache[id] = c
     if c.verdict ~= "HOLD" then Log(id, c) end

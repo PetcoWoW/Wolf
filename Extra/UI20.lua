@@ -132,6 +132,7 @@ FT.SellAlerts = SA
 SA.SPIKE, SA.SALES, SA.OVER = 1.15, 0.8, 1.05
 SA.BACK, SA.UP, SA.STUCK, SA.STUCK_DAYS = 0.95, 1.10, 0.90, 3
 SA.MIN = 10000            -- 1g: what an alert must be worth
+SA.PLAN_MIN = 1000        -- (Update 187) 10s: the least a buy on a plan is watched for (small bets)
 SA.KEEP_DAYS = 14         -- a Wolf buy is remembered this long
 SA.SHOW, SA.FADE = 12, 1  -- seconds shown, seconds to fade (Update 170, T1: 12)
 local LIVE_AGE = 90 * 60
@@ -194,7 +195,15 @@ function SA.Bought(id, qty, unit)
     if not usual or usual <= 0 then return end
     local list = s.buys[id] or {}
     s.buys[id] = list
-    list[#list + 1] = { t = time(), q = qty, u = math.floor(unit), usual = math.floor(usual), tag = c.tag }
+    local b = { t = time(), q = qty, u = math.floor(unit), usual = math.floor(usual), tag = c.tag }
+    -- (Update 187, Jay: "alerts should tie in with Wolf's calls") the plan it's bought on, kept with it: what to sell at,
+    -- the last day, and which rules (small: under 200g of gold then)
+    local C = FT.Calls
+    if C and c.score then
+        local R = C.Rules()
+        b.last, b.sell, b.out, b.small = time() + C.DAYS * 86400, C.SellAt(unit, R), C.OutAt(unit), R == C.SMALL or nil
+    end
+    list[#list + 1] = b
 end
 
 -- the buys on record for an item, as one: how many, at what each, the usual then, the first one's time
@@ -203,17 +212,53 @@ local function Lot(id)
     local list = s and s.buys[id]
     if not list then return nil end
     local q, v, uv, t = 0, 0, 0, nil
+    local last, small, plan = nil, nil, 0
     local keep = {}
     for _, b in ipairs(list) do
         if time() - b.t <= SA.KEEP_DAYS * 86400 then
             keep[#keep + 1] = b
             q, v, uv = q + b.q, v + b.q * b.u, uv + b.q * b.usual
             t = t and math.min(t, b.t) or b.t
+            if b.last then plan = plan + b.q; last = last and math.min(last, b.last) or b.last; small = small or b.small end
         end
     end
     if #keep == 0 then s.buys[id] = nil return nil end
     s.buys[id] = keep
-    return { q = q, unit = v / q, usual = uv / q, t = t }
+    local out = { q = q, unit = v / q, usual = uv / q, t = t }
+    -- (187) on a plan when most of it was bought on one: one plan for the lot, at what was paid on average
+    local C = FT.Calls
+    if C and plan * 2 > q then
+        local R = small and C.SMALL or C.BIG
+        out.plan, out.last, out.small, out.sell, out.out = true, last, small, C.SellAt(v / q, R), C.OutAt(v / q)
+    end
+    return out
+end
+-- (Update 187) the plan something you hold was bought on: the item card, the tooltip and Holdings say the same one the
+-- alerts follow. { q, unit, t, sell, out, last, status ("sell" | nil), why (words), net } or nil
+local EXIT_SAY = {
+    profit = "it hit its sell price", top = "that's as good as it gets", down = "it's heading down",
+    time = "its week is up", stop = "it dropped too far: get out",
+}
+SA.EXIT_SAY = EXIT_SAY
+function SA.PlanOf(id)
+    local lot = id and Held(id) > 0 and Lot(id)
+    if not (lot and lot.plan) then return nil end
+    local C = FT.Calls
+    local cur = Live(id) or FT.Price(id)
+    local how, net = C.Exit(id, lot, cur)
+    local g = Group(id)
+    if not how and g and g.state == "falling" then how = "down" end
+    return { q = math.min(Held(id), lot.q), unit = lot.unit, t = lot.t, sell = lot.sell, out = lot.out, last = lot.last, how = how,
+        why = how and L[EXIT_SAY[how]] or nil, net = net, now = cur, lot = lot }
+end
+-- in one line: "Your plan: sell at 17s or more, out by Sunday" / "Sell now: it hit its sell price (+38% after the cut)"
+function SA.PlanLine(id)
+    local p = SA.PlanOf(id)
+    if not p then return nil end
+    if p.how then
+        return string.format(L["Sell now: %s"], p.why) .. (p.net and string.format(" (%+d%%)", math.floor(p.net * 100 + (p.net < 0 and -0.5 or 0.5))) or ""), p
+    end
+    return string.format(L["Your plan: sell at %s or more, out by %s"], FT.Money(p.sell, "short"), FT.Calls.By(p.last)), p
 end
 
 local function FromWolfBuy(id, held)
@@ -224,6 +269,17 @@ local function FromWolfBuy(id, held)
     local r = FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
     local cur = Live(id) or (r and r.vwap) or FT.Price(id)
     if not cur or cur <= 0 then return nil end
+    -- (Update 187) bought on a plan: the plan says when
+    if lot.plan then
+        local p = SA.PlanOf(id)
+        if not (p and p.how) then return nil end
+        local gain = (cur * (1 - FT.Cut()) - lot.unit) * q - LostDeposits(id, cur, q)
+        if lot.unit * q < SA.PLAN_MIN then return nil end
+        local words = L["bought at %s on Wolf's buy"]:format(Money(lot.unit)) .. "  ·  " .. L["now %s"]:format(Money(cur)) .. "  ·  " .. p.why
+        if gain > 0 then words = words .. "  ·  " .. L["+%s on your %s after the cut"]:format(Money(gain), FT.Num(q)) end
+        return { id = id, kind = "plan", how = p.how, gold = math.max(gain, 0), tag = L["SELL"], right = gain > 0 and ("+" .. Money(gain)) or L["get out"],
+            qty = q, held = held, worth = math.max(gain, lot.unit * q * 0.1), line = words }
+    end
     local net = cur * (1 - FT.Cut())
     local paid = L["bought at %s on Wolf's buy"]:format(Money(lot.unit))
     if cur >= lot.usual * SA.BACK or net >= lot.unit * SA.UP then
@@ -366,7 +422,7 @@ function SA.WolfBuys()
             local a = FromWolfBuy(id, held)
             out[#out + 1] = { id = id, qty = math.min(held, lot.q), unit = lot.unit, t = lot.t, now = cur,
                 pct = cur and lot.unit > 0 and (cur * (1 - FT.Cut()) / lot.unit - 1) or nil,
-                status = a and (a.kind == "bounced" and "SELL NOW" or "SELL?") or "KEEP", why = a and a.right or nil }
+                status = a and ((a.kind == "bounced" or a.kind == "plan") and "SELL NOW" or "SELL?") or "KEEP", why = a and a.right or nil, plan = lot.plan and SA.PlanLine(id) or nil }
         end
     end
     table.sort(out, function(a, b) return (a.t or 0) > (b.t or 0) end)
@@ -387,13 +443,14 @@ local function Changed(id, p)
     local s = Store()
     local was = s.calls[id]
     if not peeking then s.calls[id] = p and p.tag or nil end
-    return p and p.tag == "SKIP" and was ~= nil and was ~= "SKIP"
+    return p and p.tag == "SKIP" and p.skip ~= "late" and was ~= nil and was ~= "SKIP"
 end
 local function SkipWhy(p)
     if p.skip == "fell" then
         return p.cause == "news" and L["it fell after a story that week"] or (p.cause == "group" and L["its group's rush is over"] or L["it fell off its peak, and Wolf can't find why"])
     end
     if p.skip == "falling" then return L["its market is falling"] end
+    if p.skip == "late" then return L["it's too late to buy for it"] end
     return L["it's already up on its usual"]
 end
 local function FromPick(id, held, p)
@@ -440,12 +497,12 @@ function SA.For(id, picks)
         return nil
     end
     picks = picks or PickMap()
-    return FromWolfBuy(id, held) or FromPick(id, held, picks[id]) or FromSpike(id, held) or FromSellingOut(id, held) or FromEvent(id, held)
+    return FromWolfBuy(id, held) or SA.FromNews(id, held) or FromPick(id, held, picks[id]) or FromSpike(id, held) or FromSellingOut(id, held) or FromEvent(id, held)
 end
 
 -- (Update 170, the track record) a sell alert's kind graded like the calls it follows: a spike or a bounce is a "sell
 -- high" call, a dip that isn't bouncing a "trap" call. Quiet (under 55% right of 20+ graded) on your house: no alert
-SA.RANK = { undercut = 0, bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, sellout = 6.5, event = 7, buy = 8, strong = 9 }
+SA.RANK = { undercut = 0, plan = 0.5, news = 0.7, vendor = 7.5, bounced = 1, stuck = 2, changed = 3, closing = 4, window = 5, spike = 6, sellout = 6.5, event = 7, buy = 8, strong = 9 }
 local RECORD_OF_KIND = { spike = "high", bounced = "high", stuck = "trap" }
 function SA.Quiet(kind)
     local E = FT.Engine
@@ -468,12 +525,57 @@ local function StrongBuy(id)
     local q = E.BuyCount(id, c.market.now, per, budget)
     if q < 1 then return nil end
     local gain = E.ExpectedGold(c, c.market.now, c.market.normal, q, id) -- (Update 170: the one way, with the record)
-    if gain < SA.MIN then return nil end
+    local C = FT.Calls
+    local plan = C and C.On() and C.Plan(id, c.market.now, per, budget, c.score) or nil -- (187) small bets: 10s made is worth saying
+    if gain < (plan and 1000 or SA.MIN) then return nil end
     return { id = id, kind = "strong", buy = true, strong = true, tag = L["BUY"], right = Money(c.market.now), qty = q,
         held = Held(id), worth = gain, gold = gain,
-        line = (c.plain or "") .. ((c.record and E.RecordText) and ("  ·  " .. E.RecordText(c.record)) or "") }
+        line = plan and (C.PlanText(plan) .. "  ·  " .. (c.plain or "")) or (c.plain or "") .. ((c.record and E.RecordText) and ("  ·  " .. E.RecordText(c.record)) or "") }
 end
 SA.StrongBuy = StrongBuy
+
+-- (Update 187) listed for less than a vendor pays: no market to judge, a vendor buys them all. Only what's listed now (by
+-- prices 3 hours old at most), worth 10s or more together, the best three; the game's own vendor price, which Wolf has
+-- for items the game has loaded
+SA.VENDOR_MIN, SA.VENDOR_MOST = 1000, 3
+function SA.UnderVendor(into)
+    local F = FT.Feed
+    if not (F and F.ReadIDs and FT.SellPriceKnown) then return into end
+    local found = {}
+    for id in pairs(F.ReadIDs()) do
+        local pays = FT.SellPriceKnown(id)
+        if pays and pays > 0 then
+            local now, t, _, _, gone = FT.Price(id)
+            if now and now > 0 and now < pays and not gone and t and time() - t <= SA.OUT_AGE and not (FT.VendorItem and FT.VendorItem(id)) then
+                local up = FT.Engine and FT.Engine.UpAt and FT.Engine.UpAt(id, now) or 1
+                local n = math.min(up, math.floor((GetMoney and GetMoney() or 0) / now))
+                local gain = (pays - now) * n
+                if n >= 1 and gain >= SA.VENDOR_MIN then
+                    found[#found + 1] = { id = id, kind = "vendor", buy = true, tag = L["BUY"], right = Money(now), qty = n, held = Held(id), worth = gain, gold = gain,
+                        line = string.format(L["Listed at %s, and a vendor pays %s. Buy them and sell them to any vendor."], Money(now), Money(pays)) }
+                end
+            end
+        end
+    end
+    table.sort(found, function(a, b) if a.gold ~= b.gold then return a.gold > b.gold end return a.id < b.id end)
+    for i = 1, math.min(#found, SA.VENDOR_MOST) do into[#into + 1] = found[i] end
+    return into
+end
+
+-- (Update 187) news about something you hold: a story that says it goes down, the last 3 days. Once a story
+SA.NEWS_DAYS = 3
+local function FromNews(id, held)
+    local E, I = FT.Engine, FT.Intel
+    local e = E and E.NewsDown and E.NewsDown(id)
+    local seen = e and I and I.DayOf and I.DayOf(e.seen)
+    if not (e and seen and seen >= FT.Day() - SA.NEWS_DAYS) then return nil end
+    local price = Live(id) or FT.Price(id)
+    local q = SellQty(id, held)
+    if not price or price * held < SA.MIN then return nil end
+    return { id = id, kind = "news", tag = L["SELL?"], right = L["in the news"], qty = q, held = held, worth = price * held,
+        line = (e.title or L["A new story names it"]) .. "  ·  " .. (q < held and L["sell %s of your %s"]:format(FT.Num(q), FT.Num(held)) or L["sell your %s"]:format(FT.Num(held))) }
+end
+SA.FromNews = FromNews
 
 -- everything you hold worth an alert now (said or not), best first; then the strong buys
 function SA.All()
@@ -669,10 +771,13 @@ function SA.Check()
         local acc = FT.Invest and FT.Invest.Scan and FT.Invest.Scan(function() SA.Check() end)
         if FT.Invest and FT.Invest.Scan and not acc then return end
         local into = {}
-        for _, x in ipairs(acc and acc.buys or {}) do
+        -- (Update 187) the calls that are this player's (FT.Invest.Buys: not everyone gets the same ones)
+        local list = FT.Invest and FT.Invest.Buys and FT.Invest.Buys() or acc and acc.buys
+        for _, x in ipairs(list or {}) do
             local a = StrongBuy(x.id)
             if a then into[#into + 1] = a end
         end
+        SA.UnderVendor(into)
         strongBuys, buysAt = into, t
     end
     local day = Today()

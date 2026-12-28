@@ -338,6 +338,7 @@ local function Lay(p, hid)
         if o[key] then p.text[key], p[at] = o[key], o[at] end
     end
     p.rec = o.rec or p.rec
+    p.fc, p.fcOf, p.er = o.fc, nil, o.er or p.er -- (Update 187: a forecast is this hour's own, never an older hour's)
     return p
 end
 
@@ -366,7 +367,7 @@ local function Finish(st, hid)
     out = { t = h.t, firstDay = h.firstDay, items = items, raw = raw, count = st.n, seen = seen, est = h.est, own = h.own,
         text = { data = h.data, sold = h.sold, hourly = h.hourly, month = h.month, at = h.at, rd = h.rd, nn = h.nn, fr = h.fr, bt = h.bt },
         soldRaw = st.sold, soldFirst = h.soldFirst, hourRaw = st.hourly, hourFirst = h.hourFirst, monthRaw = st.month, pressRaw = st.press, atRaw = st.at, rdRaw = st.rd,
-        nnRaw = st.nn, frRaw = st.fr, btRaw = st.bt, rec = h.rec }
+        nnRaw = st.nn, frRaw = st.fr, btRaw = st.bt, rec = h.rec, fc = h.fc, er = h.er }
     return Lay(out, hid)
 end
 
@@ -599,6 +600,52 @@ function F.Record(kind, house)
     local n, r, e, w = text:match(kind .. "=(%w+),(%w+),(%w+),(%w+);")
     if not n then return nil end
     return { n = Dec(n) or 0, right = Dec(r) or 0, even = Dec(e) or 0, wrong = Dec(w) or 0 }
+end
+
+-- (Update 187) the call engine's read (the robot, tools/feed/engine.py): what an item's price will likely do in a day from
+-- this file's own price, a natural log (0.1: about +10%), and that price. nil: not read (it sells under 30 a day, a
+-- vendor sells it), or an older feed. The house's line of it (about 480 items) is read once, when first asked
+function F.Forecast(itemID, house)
+    local h = F.House(house)
+    if not (h and type(h.fc) == "string" and h.fc ~= "") then return nil end
+    if not h.fcOf then
+        local t = {}
+        for id, sign, v in h.fc:gmatch("(%w+)=(%-?)(%w+);") do
+            local n = Dec(v)
+            id = Dec(id)
+            if id and n then t[id] = (sign == "-" and -n or n) / 100 end
+        end
+        h.fcOf = t
+    end
+    local f = h.fcOf[itemID]
+    if not f then return nil end
+    local e = h.items[itemID]
+    return f, e and e.p or nil
+end
+-- when it was made (nil: none here)
+function F.ForecastT(house)
+    local h = F.House(house)
+    return h and type(h.fc) == "string" and h.fc ~= "" and h.t or nil
+end
+-- its own calls, graded in gold: { buy = { n, made, into, back }, craft (both this house's), strong, plain (every house of
+-- the region) }; nil: an older feed
+function F.EngineRecord(house)
+    local h = F.House(house)
+    if not (h and type(h.er) == "string") then return nil end
+    if h.erText ~= h.er then
+        local v = {}
+        for x in h.er:gmatch("%-?%d+") do v[#v + 1] = tonumber(x) end
+        local out = nil
+        if #v >= 16 then
+            out = {}
+            for i, k in ipairs({ "buy", "craft", "strong", "plain" }) do
+                local at = (i - 1) * 4
+                out[k] = { n = v[at + 1], made = v[at + 2], into = v[at + 3], back = v[at + 4] }
+            end
+        end
+        h.erText, h.erOf = h.er, out
+    end
+    return h.erOf
 end
 
 -- (Update 187) the buys' record by kind of item (the robot's tools/feed/buys.mjs: each buy graded at the listing that
@@ -1391,7 +1438,7 @@ do
         local x = w.houses[rid .. ":" .. hid]
         if type(x) ~= "table" then return nil, "not this auction house's" end
         if type(x.t) ~= "number" or type(x.data) ~= "string" or type(x.n) ~= "number" or #x.data ~= x.len then return nil, "cut short" end
-        for _, k in ipairs({ "rd", "nn", "fr", "bt", "rec" }) do if x[k] ~= nil and type(x[k]) ~= "string" then return nil, "broken " .. k end end
+        for _, k in ipairs({ "rd", "nn", "fr", "bt", "rec", "fc", "er" }) do if x[k] ~= nil and type(x[k]) ~= "string" then return nil, "broken " .. k end end
         if x.t > Now() + 3600 then return nil, "from the future" end
         local r = Region()
         local h = F.House("faction")
@@ -1436,7 +1483,7 @@ do
         ticker = FT.Ticker(0, function()
             if not ReadOn(rd, FT.Clock() + 3) then return end
             ticker:Cancel()
-            local o = { t = x.t, n = rd.n, data = x.data, raw = rd.raw, rec = x.rec }
+            local o = { t = x.t, n = rd.n, data = x.data, raw = rd.raw, rec = x.rec, fc = x.fc, er = x.er }
             for _, k in ipairs({ "rd", "nn", "fr", "bt" }) do
                 if x[k] then o[k], o[k .. "Raw"] = x[k], rd[k] end
             end
