@@ -358,9 +358,10 @@ end
 -- Levelers (R1: split view)
 ---------------------------------------------------------------------------
 local LV_PICKS = 5
-local LV_ORDER = { BUY = 1, HELD = 2, RISKY = 3, FALLING = 4 }
--- (Update 151) Levelers is information: an item under its normal shows blue (LOW), never a green buy
-local function LvColor(tag) if tag == "BUY" then return "blue" end return I.TAG_COLOR[tag] or "dim" end
+local LV_ORDER = { BUY = 1, LOW = 2, HELD = 3, RISKY = 4, FALLING = 5 }
+local LV_LOW = 0.05 -- LOW: this far under its normal price, and not a buy Wolf backs (it was left out, and the page said "every material is at its normal price")
+-- (Update 151) an item under its normal is information: blue (LOW). (Update 187) green is only what Wolf backs
+local function LvColor(tag) if tag == "LOW" then return "blue" end return I.TAG_COLOR[tag] or "dim" end
 
 -- the rows: what the leveling routes burn, each with the engine's tag; Normal ones aren't listed (the picture: what to
 -- act on first). prof: one profession, "yours", or "all" / nil (every route)
@@ -391,6 +392,7 @@ local function LevelRows(prof)
             local now = (mk and (mk.vwap or mk.now)) or FT.Price(id)
             local normal = mk and mk.normal
             local tag = I.Tag(c)
+            if tag == "NORMAL" and now and normal and normal > 0 and now / normal - 1 <= -LV_LOW then tag = "LOW" end
             if LV_ORDER[tag] and now and normal and normal > 0 and not FT.VendorSkip(id, now) then
                 local names = {}
                 for p in pairs(profs) do names[#names + 1] = L[p] or p end
@@ -424,7 +426,7 @@ local function Since(rows)
         local newBuys, turned = {}, {}
         for _, x in ipairs(rows) do
             local before = was.tags[x.id]
-            if x.tag == "BUY" and before ~= "BUY" then newBuys[#newBuys + 1] = FT.Name(x.id) or "?" end
+            if (x.tag == "BUY" or x.tag == "LOW") and before ~= "BUY" and before ~= "LOW" then newBuys[#newBuys + 1] = FT.Name(x.id) or "?" end
             if x.tag == "FALLING" and before and before ~= "FALLING" then turned[#turned + 1] = FT.Name(x.id) or "?" end
         end
         if #newBuys > 0 then
@@ -499,7 +501,7 @@ local function BuildLevelers(p)
             if row.SetBorderColor then row:SetBorderColor("accent", sel and 0.6 or 0) end
             if x.more then
                 row.dot:Hide()
-                row.name:SetText(FT.C("blue", string.format(L["%d under their normal: on the right"], x.more)) .. FT.C("dim", "  ›"))
+                row.name:SetText(FT.C("blue", string.format(L["%d worth buying: on the right"], x.more)) .. FT.C("dim", "  ›"))
                 row.price:SetText("")
                 row.pct:SetText("")
                 return
@@ -620,7 +622,7 @@ local function FillCard(card, x)
     card.icon:SetItem(x.id)
     card.name:SetText(FT.Name(x.id) or FT.ItemText(x.id, 30))
     card.prof:SetText(table.concat(x.profs or {}, ", "))
-    if x.tag == "BUY" then card.tag:Set("LOW", "blue") else card.tag:Set(x.tag) end
+    if x.tag == "LOW" then card.tag:Set("LOW", "blue") else card.tag:Set(x.tag) end
     card.cols[1]:SetText(FT.C(LvColor(x.tag), Money(x.now)))
     card.cols[2]:SetText(Money(x.normal))
     card.cols[3]:SetText(FT.Num(math.floor((x.perDay or 0) + 0.5)))
@@ -644,7 +646,7 @@ local function FillCard(card, x)
         card.chartLabel:SetText(L["ITS PRICE, LAST DAY"] .. FT.C("dim", "  ·  " .. L["no hourly prices for it yet"]))
     end
     -- (Update 151) information, not a call: Wolf's replays found leveling demand gave no edge on its own
-    local why = x.tag == "BUY" and L["Under its normal price today, and levelers buy it every day. That's information, not a buy call: in Wolf's tests leveling demand alone didn't move prices. Event picks are on Invest's home."]
+    local why = x.tag == "LOW" and L["Under its normal price today, and levelers buy it every day. That's information, not a buy call: in Wolf's tests leveling demand alone didn't move prices. Event picks are on Invest's home."]
         or I.Why(x.c, x.tag)
     card.why:SetText(why:gsub("^%l", string.upper))
     local held = FT.Port and FT.Port.Count and FT.Port.Count(x.id) or 0

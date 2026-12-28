@@ -49,13 +49,16 @@ function C.Gold() return GetMoney and GetMoney() or 0 end
 function C.Rules(gold) return (gold or C.Gold()) <= C.SMALL.upTo and C.SMALL or C.BIG end
 
 -- how many Wolf users are on your auction house: the ones heard from in the last three days (Share.lua), you among them. The
--- amounts are for ten; with more they shrink to match, so the same call for everybody doesn't buy it all out and then
--- undercut itself. (In the simulation: 100 people following every call lost 8% at the full amounts, made 29% this way)
-C.CROWD = 10
+-- amounts are for ten people on one call in the same hour; with more they shrink to match, so the same call for everybody
+-- doesn't buy it all out and then undercut itself. (In the simulation: 100 people following every call lost 8% at the full
+-- amounts, made 29% this way.) Hardly anybody heard from is on a given call that hour: one in twenty is what's counted.
+-- (Dec 28, Jay's screenshots: it counted every one of them. About 235 on his server cut each call to a 24th and hid most
+-- crafts: 45 down to 4)
+C.CROWD, C.CROWD_ACT = 10, 0.05
 function C.Crowd()
     local X = FT.Share
     local n = X and X.Count and X.Count(3) or 0
-    return math.max(1, (n + 1) / C.CROWD)
+    return math.max(1, (n * C.CROWD_ACT + 1) / C.CROWD)
 end
 -- what it could really be sold for: the lowest listing, but never over C.SILLY times what it sold for. (One listing at 99g on
 -- a 1s item said "sell now, +926,069%")

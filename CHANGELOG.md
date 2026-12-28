@@ -19,8 +19,11 @@ and said what made them take a call or pass on it.
   114g back (109g on his). On paper; real play makes less, with other people reading the same prices.
 - **Its buys go through while their market falls.** Wolf refused every buy in a falling market and said to sell what you'd just
   bought: graded, those buys did best (120g back for 100g, 113g in a calm market). A story that an item was nerfed still stops them.
-- **The same calls for everyone, and smaller where more Wolf users are around** (ten or more heard from on your auction house in
-  three days). A hundred people on the same calls at the full amounts lost gold; this way they made some.
+- **The same calls for everyone, and smaller where a lot of Wolf users are around** (over 200 heard from on your auction house
+  in three days; one in twenty is counted as on the same call). A hundred people on the same calls at the full amounts lost gold.
+- **Fixed the same day (Jay: "Is this supposed to be this empty"):** that rule first counted everybody heard from as on every
+  call. His server has about 235 of them, so each amount was cut to a 24th and most crafts went under the least worth showing.
+  And Levelers left out every material under its normal that Wolf didn't back, then said all were at their normal price.
 - **A buy is checked while you're at the auction house.** Wolf searches its buys first when you open it. The cheap ones gone:
   it's off the list. Fewer left: a smaller buy. Buy one past the price it's worth and the question says so. The listing
   fee is the auction house's own.

@@ -5683,12 +5683,13 @@ step("tag order", function()
   -- (Update 135) Invest's Levelers: buys, held, risky, falling - in that order (FT.Invest.LevelRows)
   FT.Show("signals"); FT.ShowSub("make", "levelmats")
   do
-    local order = { BUY = 1, HELD = 2, RISKY = 3, FALLING = 4 }
+    local order = { BUY = 1, LOW = 2, HELD = 3, RISKY = 4, FALLING = 5 }
     local last = 0
     for _, x in ipairs(FT.Invest.LevelRows("all") or {}) do
       assert(order[x.tag], "Levelers: no Normal rows (" .. tostring(x.tag) .. ")")
       assert(order[x.tag] >= last, "Levelers out of tag order at " .. tostring(x.id))
       last = order[x.tag]
+      if x.tag == "LOW" then assert(x.now <= x.normal * 0.95, "LOW is under its normal: " .. x.id) end
     end
   end
   -- a WAIT stays out of tooltips
@@ -6516,8 +6517,8 @@ step("call engine", function()
     -- the same call for everybody, smaller where more Wolf users are around
     do
       local count = FT.Share.Count
-      FT.Share.Count = function() return 8 end; assert(C.Crowd() == 1 and C.PlanFor(A).n == 200, "nine of you: the full amount")
-      FT.Share.Count = function() return 99 end; assert(C.Crowd() == 10 and C.PlanFor(A).n == 20, "a hundred: a tenth of it, " .. C.PlanFor(A).n)
+      FT.Share.Count = function() return 180 end; assert(C.Crowd() == 1 and C.PlanFor(A).n == 200, "181 of you, nine on a call: the full amount")
+      FT.Share.Count = function() return 380 end; assert(C.Crowd() == 2 and C.PlanFor(A).n == 100, "381 of you, 19 on a call: half of it, " .. C.PlanFor(A).n)
       FT.Share.Count = heard
       local side = FT.Side(); local was = side.peers
       side.peers = { a = { n = "a", t = time(), house = FT.houseKey }, b = { n = "b", t = time() - 9 * 86400, house = FT.houseKey }, c = { n = "c", t = time(), house = "elsewhere" } }
