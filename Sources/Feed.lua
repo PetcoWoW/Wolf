@@ -242,6 +242,8 @@ function F.WhyOff()
         local name = F.PieceName()
         if name and F.pieceWhy == "missing" then
             return string.format(L["Wolf's Den is missing its %s folder: install Wolf's Den again from the CurseForge app. Until then Wolf shows your region's typical prices."], name)
+        elseif name and F.pieceWhy == "reload" then
+            return L["Their folder was turned off in the game's AddOns list. Wolf turned it back on: type /reload once to load them. Until then Wolf shows your region's typical prices."]
         elseif name and F.pieceWhy then
             return string.format(L["Wolf's Den couldn't load its %s folder (%s): turn it on in the game's AddOns list, then /reload. Until then Wolf shows your region's typical prices."], name, F.pieceWhy)
         end
@@ -833,12 +835,23 @@ local function Info(name)
     if not ok then return nil end
     return known, loadable, reason
 end
+-- (Update 187, a player's tip: "WolfDen_US_PvP: disabled") Forever knows a character by its GUID: EnableAddOn with a
+-- name did nothing and said nothing, so 183's fix never turned anything on. By the GUID now, and when the game still
+-- calls it off, for the whole account. true: it's on
 local function TurnOn(name)
     local fn = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
     if not fn then return false end
-    local me = UnitName and UnitName("player")
-    if not (type(me) == "string" and not FT.Secret(me) and pcall(fn, name, me)) then return pcall(fn, name) and true or false end
-    return true
+    local state = C_AddOns and C_AddOns.GetAddOnEnableState
+    local me = UnitGUID and UnitGUID("player")
+    if FT.Secret(me) or type(me) ~= "string" then me = nil end
+    local function On()
+        if not state then return nil end
+        local ok, n = pcall(state, name, me)
+        return ok and type(n) == "number" and n > 0 or false
+    end
+    if me then pcall(fn, name, me) end
+    if not me or On() == false then pcall(fn, name) end
+    return On() ~= false
 end
 local function LoadPiece(r, hid)
     if not (r and hid) or (r.houses and r.houses[hid]) then return false end
@@ -858,12 +871,16 @@ local function LoadPiece(r, hid)
     local ok, got = pcall(den.LoadPiece, FT.FEED, rid, rs)
     if not (ok and got) then
         local _, _, reason = Info(name)
+        local wasOff = reason == "DISABLED" or den.woke == name
         if reason ~= "MISSING" and TurnOn(name) then
             if type(den.loaded) == "table" then den.loaded[name] = nil end
             ok, got = pcall(den.LoadPiece, FT.FEED, rid, rs)
+            _, _, reason = Info(name)
         end
         if not (ok and got) then
-            F.pieceWhy = reason == "MISSING" and "missing" or tostring(reason or "failed"):lower()
+            -- (it's on again, and the game only loads it after a reload)
+            F.pieceWhy = reason == "MISSING" and "missing" or wasOff and reason ~= "DISABLED" and "reload"
+                or tostring(reason or "failed"):lower()
             FT.Debug("feed: Wolf's Den piece didn't load:", name, F.pieceWhy)
             return false
         end

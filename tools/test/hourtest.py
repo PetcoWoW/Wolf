@@ -117,7 +117,8 @@ C_AddOns.GetAddOnInfo = function(n)
   if not i or not mock.slots[i] then return nil end
   return n, n, "", mock.slotOn[i] ~= false, mock.slotOn[i] == false and "DISABLED" or nil
 end
-C_AddOns.EnableAddOn = function(n) local i = Num(n) if i and not mock.noEnable then mock.slotOn[i] = nil end end
+-- (Update 187) as Forever does it: a character is its GUID, a name does nothing
+C_AddOns.EnableAddOn = function(n, c) if c ~= nil and c ~= UnitGUID("player") then return end local i = Num(n) if i and not mock.noEnable then mock.slotOn[i] = nil end end
 C_AddOns.LoadAddOn = function(n)
   local i = Num(n)
   if not i or not mock.slots[i] then return nil, "MISSING" end

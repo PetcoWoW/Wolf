@@ -122,7 +122,7 @@ open(f"{T}/pre.lua", "a").write('\nWolfTestBase = WolfDen.FEED.regions[1].base\n
 empty = f"{T}/empty.lua"
 open(empty, "w").write("local ADDON, FT = ...\nFT.FEED = nil\n")
 fail = False
-for mode in ("ok", "off", "offall", "late", "missing", "unknown", "soldout"):
+for mode in ("ok", "off", "offall", "reload", "late", "missing", "unknown", "soldout"):
     r = subprocess.run([sys.executable, os.path.join(here, "memtest.py"), root, empty, "--fresh", "--seconds", "45", "--top", "0"],
         env={**os.environ, "DEN_MODE": mode, "WOLF_PRE": f"{T}/pre.lua", "WOLF_POST": f"{T}/post.lua"}, capture_output=True, text=True)
     lines = [l for l in r.stdout.splitlines() if l.startswith("DEN ")]
