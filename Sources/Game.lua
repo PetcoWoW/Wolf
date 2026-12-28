@@ -1006,15 +1006,20 @@ local function Expires(daysLeft, now)
     return now + math.floor(d * 86400)
 end
 G.MailExpires = Expires
+local mailTries = 0
 function G.ScanMail()
     if not (FT.charKey and mailOpen and GetInboxNumItems and GetInboxItem) then return end
     local counts, lots, gold, from, now = {}, {}, 0, {}, time()
     local slots = ATTACHMENTS_MAX_RECEIVE or 12
     local shown, total = GetInboxNumItems()
+    local missing = false -- (Update 187) a letter whose words or things haven't come from the server yet
     for i = 1, shown or 0 do
+        local had, want = false, false
         local cod, exp = 0, now + MAIL_DAYS * 86400
         if GetInboxHeaderInfo then
             local _, _, sender, _, money, codAmount, daysLeft, itemCount = GetInboxHeaderInfo(i)
+            if daysLeft == nil then missing = true end
+            want = (tonumber(itemCount) or 0) > 0
             cod, exp = tonumber(codAmount) or 0, Expires(daysLeft, now)
             if sender then local who = sender:gsub("%-.*$", ""); from[who] = true; mailFrom[who] = true end
             if type(money) == "number" and money > 0 and not (cod > 0) then gold = gold + money end
@@ -1026,6 +1031,7 @@ function G.ScanMail()
             for j = 1, slots do
                 local itemID, count = InboxItem(i, j)
                 if type(itemID) == "number" and count and count > 0 then
+                    had = true
                     counts[itemID] = (counts[itemID] or 0) + count
                     local list = lots[itemID] or {}
                     lots[itemID] = list
@@ -1034,8 +1040,12 @@ function G.ScanMail()
                     if lot then lot[1] = lot[1] + count else list[#list + 1] = { count, exp } end
                 end
             end
+            if want and not had then missing = true end
         end
     end
+    -- read again in a second (three times at the most) until it's all there
+    mailTries = missing and mailTries + 1 or 0
+    if missing and mailTries <= 3 then C_Timer.After(1, G.ScanMail) end
     local inv = MyInv()
     inv.mail, inv.mailLots, inv.mailT, inv.mailGold = counts, lots, now, gold
     -- (Update 161) the game shows 50 letters at most: the rest weren't read (said on the hover; they come into view
@@ -1175,6 +1185,29 @@ FT.On("MAIL_SEND_SUCCESS", function()
 end)
 FT.On("MAIL_FAILED", function() sending = nil end)
 
+-- (Update 187) a letter you send back to one of yours: on its way there, as one you wrote
+if hooksecurefunc and type(ReturnInboxItem) == "function" then
+    pcall(hooksecurefunc, "ReturnInboxItem", function(i)
+        pcall(function()
+            if type(i) ~= "number" or not GetInboxHeaderInfo then return end
+            local _, _, sender, _, money, cod = GetInboxHeaderInfo(i)
+            local guid, c = OwnChar(sender)
+            if not guid or (tonumber(cod) or 0) > 0 then return end
+            local items, any = {}, (tonumber(money) or 0) > 0
+            for j = 1, ATTACHMENTS_MAX_RECEIVE or 12 do
+                local id, n = InboxItem(i, j)
+                if type(id) == "number" and type(n) == "number" and n > 0 then items[id], any = (items[id] or 0) + n, true end
+            end
+            if not any then return end
+            Taken(i); TakenGold(i)
+            FT.db.transit = FT.db.transit or {}
+            table.insert(FT.db.transit, { to = guid, toName = c.name, from = FT.charKey, fromName = (FT.db.chars[FT.charKey] or {}).name, side = FT.sideKey,
+                items = items, gold = tonumber(money) or 0, t = time() })
+            InvChanged()
+        end)
+    end)
+end
+
 -- (Update 187, Jay: "Holdings can be a bit bugged") what the auction house mails you - what you just bought, an auction taken
 -- off - is yours from that moment: on its way to this character until its mailbox is opened (its reading has it then).
 -- Before, 120g of bars bought made Holdings 120g poorer, bars nowhere. cost: what a buy cost each (nil: taken off)
@@ -1211,15 +1244,21 @@ FT.On("MAIL_INBOX_UPDATE", function()
     FT.Debounce("mailScan", 0.5, G.ScanMail)
 end)
 
-local function SaveMoney()
+-- (Update 187, as Goblinomics found) the game can say 0 for a moment after a log-in and while it logs out: a 0 where there was
+-- gold is asked again a few seconds later, never kept at once (that character showed as broke until its next visit)
+local function SaveMoney(sure)
     local c = FT.charKey and FT.db.chars[FT.charKey]
     if c then
+        if sure ~= true and (GetMoney() or 0) == 0 and (tonumber(c.money) or 0) > 0 then
+            C_Timer.After(5, function() SaveMoney(true) end)
+            return
+        end
         c.money = GetMoney()
         c.moneyT = time()
     end
 end
-FT.On("PLAYER_MONEY", SaveMoney)
-FT.On("FT_LOGIN", SaveMoney)
+FT.On("PLAYER_MONEY", function() SaveMoney() end)
+FT.On("FT_LOGIN", function() SaveMoney() end)
 
 ---------------------------------------------------------------------------
 -- Merchants: what a vendor really charges for a material

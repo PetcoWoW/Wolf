@@ -4037,6 +4037,13 @@ step("holdings stay true", function()
     assert(#(O.List()) == 0 and #(O.InMail()) == 1, "ended: waiting in the mail")
     Sums("ended")
     FT.db.inv[me].mailT = time(); assert(#(O.InMail()) == 0, "the mailbox read since: it knows")
+    -- the game says it ran out, or sold, wherever you are: at once; a stack sold in part waits for its letter
+    kept.at = time(); FT.db.inv[me].mailT = time() - 7900
+    O.Notice(991, true); assert(not kept.sold, "a stack of 10: some of it may have sold")
+    O.Notice(991, false); assert(kept.over and #(O.List()) == 0 and #(O.InMail()) == 1, "ran out: in the mail now")
+    kept.over, kept.qty = nil, 1
+    O.Notice(991, true); assert(kept.sold and #(select(2, O.InMail())) == 1, "one sold whole: its gold is on the way")
+    kept.sold, kept.qty = nil, 10
     -- sold: its gold after the cut, until the mailbox is read
     kept.sold, kept.at = true, time() - 60; FT.db.inv[me].mailT = time() - 7900
     local g, sold = P.InMail(); Near(sold, 10 * 200 * (1 - FT.Cut()), "sold: the gold on its way"); assert(g == 0)
@@ -4050,6 +4057,20 @@ step("holdings stay true", function()
     Sums("cancelled")
     -- sorting the table leaves everyone else's rows alone
     assert(T.SliceRows((P.Rows())) ~= P.Rows(), "the table's rows are its own")
+    -- the game's 0 gold right after a log-in isn't believed at once
+    do
+      local m0, c0 = mock.money, FT.db.chars[me].money
+      FT.db.chars[me].money, mock.money = 5000, 0
+      mock.fire("PLAYER_MONEY"); assert(FT.db.chars[me].money == 5000, "0 for a moment: not kept")
+      mock.money = 7000; mock.run(6, 1); assert(FT.db.chars[me].money == 7000, "then what it really is")
+      FT.db.chars[me].money, mock.money = c0, m0
+    end
+    -- a letter whose things haven't loaded yet: read again
+    mock.inbox = { { sender = "Bob", items = {}, itemCount = 1, days = 3 } }
+    mock.fire("MAIL_SHOW"); mock.fire("MAIL_INBOX_UPDATE"); mock.run(0.6, 0.1)
+    mock.inbox = { { sender = "Bob", items = { { S, 4 } }, days = 3 } }
+    mock.run(2, 0.2); assert((FT.db.inv[me].mail[S] or 0) == 4, "the late letter read a second later: " .. tostring(FT.db.inv[me].mail[S]))
+    mock.fire("MAIL_CLOSED"); mock.inbox = {}
     -- a share is of all you own
     FT.db.chars["Player-1-RICH"] = { name = "Rich", side = FT.sideKey, money = 1e9 }
     FT.Fire("FT_INVENTORY_CHANGED")
@@ -11987,7 +12008,8 @@ step("worth safeguards", function()
   local sum = 0
   for id, h in pairs(P.Holdings()) do local u = P.UnitValue(id); if u then sum = sum + u * h.total end end
   assert(math.abs(sum - items) < 1, "Holdings' items " .. items .. " = Today's " .. sum)
-  assert(math.abs(P.Worth() - (items + P.ListedWorth() + P.Gold())) < 1, "Today's worth is items, listings and gold")
+  local inMail, owed = P.InMail()
+  assert(math.abs(P.Worth() - (items + P.ListedWorth() + inMail + owed + P.Gold())) < 1, "Today's worth is items, listings, ended auctions and gold")
   for _, r in ipairs(rows) do assert(r.price == P.UnitValue(r.id), "each row at what it's worth") end
   -- no calls on Holdings
   FT.Show("portfolio"); FT.Tabs.portfolio.SetView("portfolio")

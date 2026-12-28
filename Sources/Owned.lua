@@ -45,7 +45,7 @@ function O.Busy() return cancelling ~= nil end
 -- expired, cancelled: O.Ended). Before, an auction long gone could still say "undercut".
 local BAND_MOST = Act.BAND_MOST
 local function Live(a, readT, now)
-    if a.ended then return false end
+    if a.ended or a.over then return false end
     local age = now - (a.at or readT or now)
     if a.seconds and a.seconds > 0 then return age < a.seconds end
     local most = a.timeLeft ~= nil and BAND_MOST[a.timeLeft]
@@ -99,7 +99,9 @@ function O.InMail()
             for _, a in ipairs(kept.list or {}) do
                 local from = a.at or kept.t or now
                 if a.itemID and not a.ended and now - from < 32 * 86400 then
-                    if a.sold then
+                    if a.over and not a.sold then
+                        if mailT < a.over then goods[#goods + 1] = { a = a, guid = guid } end
+                    elseif a.sold then
                         if a.unit and mailT < from + 3600 then sold[#sold + 1] = { a = a, guid = guid } end
                     elseif not Live(a, kept.t, now) then
                         local most = a.timeLeft ~= nil and BAND_MOST[a.timeLeft] or 172800
@@ -172,6 +174,29 @@ function O.Add(a)
     table.insert(list, 1, a)
     FT.Fire("FT_OWNED_CHANGED")
 end
+
+-- (Update 187, as Syndicator does it) the game says it when one of yours sells or runs out, wherever you are: gear is sold
+-- whole, so its gold is on the way; goods that stack can sell in part, so those wait for the letter. Run out: in the mail now
+local function Notice(auctionID, sold)
+    if type(auctionID) ~= "number" or auctionID <= 0 then return end
+    local hit = false
+    for _, l in ipairs(BothLists()) do
+        for _, a in ipairs(l) do
+            if a.auctionID == auctionID and not a.ended and not a.sold and not a.over then
+                if not sold then a.over, hit = time(), true
+                elseif (a.qty or 1) == 1 then a.sold, a.at, hit = true, time(), true end
+            end
+        end
+    end
+    if hit then FT.Fire("FT_OWNED_CHANGED") end
+end
+O.Notice = Notice
+FT.On("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", function(kind, _, auctionID)
+    local N = Enum and rawget(Enum, "AuctionHouseNotification")
+    if not N or kind == nil then return end
+    if kind == N.AuctionSold then Notice(auctionID, true) elseif kind == N.AuctionExpired then Notice(auctionID, false) end
+end)
+FT.On("AUCTION_HOUSE_AUCTIONS_EXPIRED", function(auctionID) Notice(auctionID, false) end)
 
 -- your lots up now: item -> unit price (rounded up) -> how many
 function O.Map()

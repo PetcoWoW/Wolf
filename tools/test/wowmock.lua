@@ -535,7 +535,7 @@ function GetInboxNumItems() return #(mock.inbox or {}), math.max(#(mock.inbox or
 function GetInboxHeaderInfo(i) local m = (mock.inbox or {})[i]; if m then
     local n = 0
     for _, it in pairs(m.items or {}) do if it then n = n + 1 end end
-    return nil, nil, m.sender, m.subject or "", m.money or 0, m.cod or 0, (m.expires and (m.expires - time()) / 86400) or m.days or 30, n > 0 and n or nil
+    return nil, nil, m.sender, m.subject or "", m.money or 0, m.cod or 0, (m.expires and (m.expires - time()) / 86400) or m.days or 30, m.itemCount or (n > 0 and n or nil)
 end end
 AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
 AUCTION_WON_MAIL_SUBJECT = "Auction won: %s"
