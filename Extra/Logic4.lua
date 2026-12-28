@@ -185,6 +185,26 @@ local function Back(st)
     return math.max(u * (1 - FT.Cut()), vendor or 0) * st.crafts
 end
 
+-- (Update 187) what the whole route's crafts bring back when they're sold (each step's share), and how often a craft of a step
+-- skills up (1: always)
+function Lv.BackOf(plan)
+    local total = 0
+    for _, row in ipairs(plan and plan.steps or {}) do
+        local st = row.st
+        local span = math.max(st.to - st.from, 1)
+        local frac = st.to - st.from <= 1 and 1 or ((row.to or st.to) - row.from) / span
+        -- (what a later step uses up isn't sold)
+        local used = false
+        for _, r2 in ipairs(plan.steps) do for _, m in ipairs(r2.st.mats) do if m.id == st.output then used = true end end end
+        if not used then total = total + Back(st) * frac end
+    end
+    return total
+end
+function Lv.Chance(st)
+    if not (st and st.crafts and st.crafts > 0) then return nil end
+    return math.min(1, math.max(st.to - st.from, 1) / st.crafts)
+end
+
 -- The route a way asks for, from `skill` to 300. key: whose recipes count as known (nil: the character you're on)
 function Lv.PlanWay(prof, way, skill, key, to)
     if way == nil or way == "guide" then

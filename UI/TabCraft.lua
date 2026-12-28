@@ -19,7 +19,7 @@ FT.Tabs.craft = T
 -- (Update 170, Jay's signed Craft mock-ups: "too many options ... so much minutia") two views, Make and Train; Make
 -- opens on what's best for this character right now
 local state = { prof = nil, view = "make", sells = true, pays = true, canMake = false, search = "", selected = nil,
-    way = "cheap", howMany = nil }
+    way = "cheap", howMany = nil, to = {} }
 local page, makeBox, growBox, cart
 local profChips = {}
 local PICK_SHARE = 0.40 -- (Update 135) the right side: four tenths of the panel
@@ -118,6 +118,14 @@ T.LearnLine = LearnLine
 -- them goes a little a frame (Warm, below) - not all in the frame Craft opens in
 local priced, stamp = {}, 0
 FT.On("FT_PRICES_CHANGED", function() stamp = stamp + 1 end)
+function T.CraftsADay(r, perDay)
+    local qty = math.max(1, r.outputQty or 1)
+    -- (gear sells a few a day: a third of them, up to one)
+    local n = math.max(math.min(1, perDay / 3), perDay * (FT.Calls and FT.Calls.DAY or 0.05)) / qty
+    local cd = FT.Craft.CooldownDays and FT.Craft.CooldownDays(r)
+    if cd then n = math.min(n, 1 / math.max(1, cd)) end
+    return n
+end
 function T.MakeRows()
     local prof = state.prof
     if prof then priced[prof] = stamp end
@@ -164,7 +172,10 @@ function T.MakeRows()
     end
     -- (Update 170, Jay's mock-up) by gold a day: a craft's profit times what sells a day (the market's two numbers,
     -- no guess at how many you'd sell); then by profit a craft for what has no sales yet
-    for _, x in ipairs(out) do x.day = (x.profit and x.perDay and x.profit > 0) and x.profit * x.perDay or nil end
+    -- (Update 187, the tab audit) what one player makes of it in a day: his share of the sales (5%, as every call counts it;
+    -- of what hardly sells a third), one when it has a cooldown. The whole market's sales said "11,006g a day" on Arcanite Bars - a
+    -- transmute, once a day - and put it on top of every alchemist's list
+    for _, x in ipairs(out) do x.day = (x.profit and x.perDay and x.profit > 0) and x.profit * T.CraftsADay(x.r, x.perDay) or nil end
     table.sort(out, function(a, b)
         local da, db = a.day or -math.huge, b.day or -math.huge
         if da ~= db then return da > db end
@@ -348,6 +359,19 @@ function T.ShowMenu(anchor)
         for _, d in ipairs(ROUTES) do
             items[#items + 1] = { (state.way == d[1] and (UI.TICK .. " ") or "") .. L[d[2]], function() state.way = d[1]; T.Refresh() end }
         end
+        -- (Update 187; Jay, 89.7: "pick what level you want to go") where to stop: each rank's end, and the next two tens
+        local prof, skill = state.prof, T.routePlan and T.routePlan.skill or 1
+        items[#items + 1] = { L["Stop at"], nil, "dim" }
+        local seen = {}
+        local first = (math.floor(skill / 10) + 1) * 10
+        local stops = { first, first + 10, 75, 150, 225, 300 }
+        table.sort(stops)
+        for _, to in ipairs(stops) do
+            if to > skill and to <= 300 and not seen[to] then
+                seen[to] = true
+                items[#items + 1] = { ((state.to[prof] or 300) == to and (UI.TICK .. " ") or "") .. to, function() state.to[prof] = to < 300 and to or nil; T.Refresh() end }
+            end
+        end
     else
         items[1] = { L["Show"], nil, "dim" }
         local cur = ShowKey()
@@ -368,6 +392,7 @@ local function FillFilters()
     if state.view == "grow" then
         for _, d in ipairs(ROUTES) do if d[1] == state.way then label = L["Route:"] .. " " .. L[d[2]]:lower() end end
         label = label or (L["Route:"] .. " " .. L["Cheapest today"]:lower())
+        if state.to[state.prof or ""] then label = label .. " " .. string.format(L["to %d"], state.to[state.prof]) end
     else
         local _, name = ShowKey()
         label = L["Show:"] .. " " .. L[name]:lower()
@@ -1194,6 +1219,9 @@ local function DrawStep(row, x)
     local color = x.done and "up" or (x.now and "accent" or (x.kind == "learn" and "orange" or (x.kind == "go" and "blue" or "line")))
     UI.SetTexColor(c.dot.dot, color, x.done and 1 or (x.now and 1 or 0.9))
     c.dot.range:SetText(FT.C(x.done and "up" or (x.now and "accent" or (x.kind == "learn" and "orange" or (x.kind == "go" and "blue" or "muted"))), x.range))
+    -- (Update 187) a line with nothing to pay has that room too (where to train a rank was cut short beside an empty column)
+    local cw = T.growCols and T.growCols[2]._w
+    if cw then c.what:SetWidth(cw + ((x.right == nil or x.right == "") and 116 or 0)) end
     UI.FitBits(c.what, x.done and FT.C("dim", x.what) or x.what)
     c.cost:SetText(x.right or "")
     -- a step done: struck through, as the signed picture has it
@@ -1272,10 +1300,21 @@ local function BuildTrainCard(p)
     c.shop = UI.Button(c, L["Shopping list"], 110, 26, "primary", function(self)
         FT.Shop.Click(self, L["Wolf: Level it up"], FT.Level and FT.Level.ShoppingAll(T.routePlan) or {})
     end)
-    c.shop:SetPoint("RIGHT", -16, 0)
+    c.shop:SetPoint("RIGHT", -16, 14)
+    -- (Update 187) the step's craft, from here: as many as your materials make; your profession window closed, it opens
+    c.make = UI.Button(c, L["Craft it"], 110, 22, "default", function(self)
+        if not self.x then return end
+        local r = { name = self.x.st.name, prof = state.prof }
+        if not (FT.MakeInGame and FT.MakeInGame(r, self.x.n) ~= "closed") then FT.OpenRecipeInGame(r) end
+    end)
+    c.make:SetPoint("TOPRIGHT", c.shop, "BOTTOMRIGHT", 0, -5)
+    c.make:SetTip(L["Craft it"], L["Makes this step's recipe, as many as your bags have the materials for. Your profession window has to be open: if it isn't, Wolf opens it at the recipe."])
     c.shop:SetTip(L["Shopping list"], L["What the route still needs that you don't hold (bags and bank) and doesn't make on the way, and the recipes it needs that the auction house has: on the auction house tab's Buy list, first, each with how many and the most to pay, counting down as you buy. With Auctionator installed, it's an Auctionator shopping list too."])
     c.total = UI.Text(c, 18, "text", "RIGHT")
-    c.total:SetPoint("RIGHT", c.shop, "LEFT", -20, 4)
+    c.total:SetPoint("RIGHT", c, "RIGHT", -146, 2)
+    -- (Update 187) what selling the crafts brings back
+    c.back = UI.Text(c, 10, "up", "RIGHT")
+    c.back:SetPoint("TOPRIGHT", c.total, "BOTTOMRIGHT", 0, -3)
     c.totalSub = UI.Text(c, 10, "dim", "RIGHT")
     c.totalSub:SetPoint("BOTTOMRIGHT", c.total, "TOPRIGHT", 0, 4)
     for _, t in ipairs({ c.name, c.line }) do
@@ -1391,6 +1430,7 @@ local function BuildGrow(p)
         { key = "what", title = "", width = "fill" },
         { key = "cost", title = "", width = 120, justify = "RIGHT" },
     }
+    T.growCols = cols
     left.list = UI.List(left, {
         rowHeight = 32, cols = cols, update = DrawStep,
         onClick = function(x)
@@ -1402,6 +1442,12 @@ local function BuildGrow(p)
             if x.id then UI.TipItem(row, x.id) else GameTooltip:SetOwner(row, "ANCHOR_RIGHT") end
             GameTooltip:AddLine(" ")
             if x.learn then UI.TipWords(string.format(L["Learn %s before the next step"], L[x.learn.name] or x.learn.name), true) end
+            -- (Update 187) how often it skills up, and what the count is made of
+            local up = x.st and not x.done and FT.Level.Chance and FT.Level.Chance(x.st)
+            if up then
+                UI.TipWords(up >= 1 and L["Every craft skills up here."]
+                    or string.format(L["About %d crafts in 10 skill up here. The count has a few spare: enough 9 times in 10."], math.max(1, math.floor(up * 10 + 0.5))), true)
+            end
             if x.st and FT.Level.Tip then
                 local tip = FT.Level.Tip(state.prof, x.st)
                 if tip then UI.TipWords(tip, true) end
@@ -1417,6 +1463,13 @@ local function BuildGrow(p)
     left.list:SetEmptyText(L["No route for this profession."])
 end
 
+-- the skill picked to stop at, while it's still ahead (nil: 300)
+function T.StopAt(prof, skill)
+    local to = state.to[prof or ""]
+    if to and to <= skill then state.to[prof] = nil return nil end
+    return to
+end
+
 -- the route for the profession: this character's if it has it, else your best other's, else from 1
 function T.RefreshGrow()
     if not growBox then return end
@@ -1428,7 +1481,7 @@ function T.RefreshGrow()
         local pick
         for _, c in ipairs(who) do if c.me then pick = c end end
         pick = pick or who[1]
-        plan = FT.Level.PlanWay(prof, state.way, pick and pick.skill or 1, pick and pick.key or nil, nil)
+        plan = FT.Level.PlanWay(prof, state.way, pick and pick.skill or 1, pick and pick.key or nil, T.StopAt(prof, pick and pick.skill or 1))
         check = plan and FT.Level.Checklist(plan)
     end
     T.routePlan, T.routeProf = plan, prof
@@ -1466,6 +1519,17 @@ function T.RefreshGrow()
         card.total:SetText(Gold(total))
         card.totalSub:SetText(string.format(L["to %d, today"], plan and plan.to or 300))
         card.shop:SetShown(plan ~= nil and not finished)
+        local back = plan and not finished and FT.Level.BackOf and FT.Level.BackOf(plan) or 0
+        card.back:SetText(back >= 1000 and total > 0 and string.format(L["about %s back, selling what you make"], FT.Money(math.floor(back), "short")) or "")
+        -- the craft, for a recipe this character knows
+        local mine = FT.Me and FT.Me.MyProfs and FT.Me.MyProfs() or {}
+        local known = plan and FT.Level.Known(FT.charKey, prof)
+        local st = nextStep and nextStep.row.st
+        local can = st and prof and mine[prof] and known and (known[st.name] or (st.recipe and known[st.recipe])) and plan.key == FT.charKey
+        card.make.x = can and { st = st, n = nextStep.makeN or nextStep.row.crafts } or nil
+        card.make:SetShown(can and true or false)
+        card.shop:ClearAllPoints()
+        card.shop:SetPoint("RIGHT", -16, can and 14 or 0)
     end
     T.FillBurn(plan, finished)
     -- (Update 135: no line over the panel - the route's own title says where you are, as the signed picture has it)

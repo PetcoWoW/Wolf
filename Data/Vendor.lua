@@ -46,17 +46,29 @@ local function Gathered(itemID)
     local g = FT.Where and FT.Where.Get and FT.Where.Get(itemID)
     return g and ((g.nodes and #g.nodes > 0) or (g.skin and #g.skin > 0)) or false
 end
+-- (Update 187, the tab audit) what's gathered is only ever a few at a time at a vendor (Kingsblood was "from a vendor" on
+-- the Alchemy route: 5,000 sell a day), whatever it costs there; and the same for what's crafted or disenchanted (Strange
+-- Dust, Enchanted Leather: an enchanting supplier has two) once the market pays three times the vendor's price
+local function Made(itemID)
+    if VENDOR_REAGENTS[itemID] then return false end
+    if not FT.ItemClass then return false end
+    local cls, sub = FT.ItemClass(itemID)
+    if cls == 7 and sub == 12 then return true end
+    return cls == 7 and FT.Craft and FT.Craft.RecipeFor and FT.Craft.RecipeFor(itemID) ~= nil or false
+end
 local function NotReallyVendor(itemID, estimate)
     local m = fakeMemo[itemID]
     if m == nil then
         m = false
-        if not Gathered(itemID) then fakeMemo[itemID] = false return false end
+        local gathered = Gathered(itemID)
+        local made = not gathered and Made(itemID)
+        if not (gathered or made) then fakeMemo[itemID] = false return false end
         local p = FT.Price and FT.Price(itemID)
         if not p then return false end -- no price yet (the feed still loading): ask again later
-        if estimate and p > estimate * 1.5 then
+        if gathered or (estimate and p > estimate * 3) then
             local rate = FT.Feed and FT.Feed.Rate and FT.Feed.Rate(itemID)
             local sold = rate and rate.perDay or (FT.Sales and FT.Sales.Rate(itemID) or {}).perDay or 0
-            m = sold >= 10
+            m = sold >= (gathered and 10 or 100)
         end
         fakeMemo[itemID] = m
     end
@@ -99,7 +111,7 @@ function FT.VendorItem(id)
         -- (Update 77) and the market agrees (see NotReallyVendor)
         if m then
             local _, _, _, sellPrice = FT.Item(id)
-            if sellPrice and sellPrice > 0 and NotReallyVendor(id, sellPrice * 4) then m = false end
+            if NotReallyVendor(id, sellPrice and sellPrice > 0 and sellPrice * 4 or nil) then m = false end
         end
         vendorMemo[id] = m and true or false
     end
