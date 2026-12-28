@@ -571,7 +571,7 @@ local function Open(k)
     return open[k]
 end
 local function Just(k, secs) return at[k] and GetTime() - at[k] <= (secs or 2) end
-local gold, waiting = nil, 0
+local gold = nil
 local NEAR = 0.4
 local function Judge(d, was)
     if d > 0 and at.questGold and Just("quest", 3) and at.questGold > 0 then

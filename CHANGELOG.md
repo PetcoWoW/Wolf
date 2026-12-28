@@ -24,6 +24,11 @@ and said what made them take a call or pass on it.
 - **Fixed the same day (Jay: "Is this supposed to be this empty"):** that rule first counted everybody heard from as on every
   call. His server has about 235 of them, so each amount was cut to a 24th and most crafts went under the least worth showing.
   And Levelers left out every material under its normal that Wolf didn't back, then said all were at their normal price.
+- **Fixed the same day: Holdings' total** (Jay: "the items I have don't add up to what it's saying I have"). Gold from sold auctions
+  was counted as waiting in the mail again after each visit to the auction house, though it was in your coins already. What the
+  total is made of is always said in full under it, and its hover names what sold.
+- **Sessions, tidied** (Jay, Dec 28): the best run in one small box with its text whole; no Sell button; a dash where nothing has
+  sold; no "rare find", "1 vein" or "from the veins"; long vein names whole.
 - **A buy is checked while you're at the auction house.** Wolf searches its buys first when you open it. The cheap ones gone:
   it's off the list. Fewer left: a smaller buy. Buy one past the price it's worth and the question says so. The listing
   fee is the auction house's own.

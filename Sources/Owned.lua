@@ -88,8 +88,16 @@ end
 -- (Update 187) auctions that ended with the mailbox not opened since: sold, the gold is there or on its way; run out, the
 -- goods are (or the gold, if somebody bought them last). Yours all the same: -> goods { auction, ... }, sold { auction, ... },
 -- each with guid. Out once that mailbox is read, or after the 30 days a letter lasts
+-- (Dec 28) and never what the journal has as sold and paid: a letter read before Wolf kept that with the auction
+local function Paid(a, from, used)
+    for _, e in ipairs(FT.Journal and FT.Journal.Events and FT.Journal.Events() or {}) do
+        if e.k == "S" and e.id == a.itemID and not used[e] and e.t >= from - 2 * 86400 and e.q == (a.qty or 1)
+            and math.abs(e.v - a.unit * e.q) <= math.max(e.q, e.v * 0.01) then used[e] = true return true end
+    end
+    return false
+end
 function O.InMail()
-    local now, goods, sold = time(), {}, {}
+    local now, goods, sold, used = time(), {}, {}, {}
     for key, kept in pairs(Saved()) do
         local guid = type(key) == "string" and (key:match("^(.-)@") or key)
         local char = guid and FT.db.chars[guid]
@@ -102,7 +110,8 @@ function O.InMail()
                     if a.over and not a.sold then
                         if mailT < a.over then goods[#goods + 1] = { a = a, guid = guid } end
                     elseif a.sold then
-                        if a.unit and mailT < from + 3600 then sold[#sold + 1] = { a = a, guid = guid } end
+                        local at = a.soldAt or from
+                        if a.unit and mailT < at + 3600 and not Paid(a, at, used) then sold[#sold + 1] = { a = a, guid = guid } end
                     elseif not Live(a, kept.t, now) then
                         local most = a.timeLeft ~= nil and BAND_MOST[a.timeLeft] or 172800
                         if mailT < from + ((a.seconds and a.seconds > 0) and a.seconds or most) then goods[#goods + 1] = { a = a, guid = guid } end
@@ -184,7 +193,7 @@ local function Notice(auctionID, sold)
         for _, a in ipairs(l) do
             if a.auctionID == auctionID and not a.ended and not a.sold and not a.over then
                 if not sold then a.over, hit = time(), true
-                elseif (a.qty or 1) == 1 then a.sold, a.at, hit = true, time(), true end
+                elseif (a.qty or 1) == 1 then a.sold, a.at, a.soldAt, hit = true, time(), time(), true end
             end
         end
     end
@@ -492,6 +501,17 @@ FT.On("OWNED_AUCTIONS_UPDATED", function()
     for i = 1, AH.GetNumOwnedAuctions() or 0 do
         local a = AH.GetOwnedAuctionInfo(i)
         if a and a.itemKey and a.itemKey.itemID then out[#out + 1] = FromServer(a, soldStatus) end
+    end
+    -- (Dec 28, Jay: "the items I have don't add up to what it's saying I have") what Wolf knew of each stays: its letter read
+    -- (its gold is in your coins already), and when it was first seen sold. The server's list goes on showing sold ones, and
+    -- each visit counted all their gold as on its way again
+    local was = {}
+    for _, l in ipairs(BothLists()) do for _, a in ipairs(l) do if a.auctionID then was[a.auctionID] = a end end end
+    local keptT = MyKey() and Saved()[MyKey()] and Saved()[MyKey()].t
+    for _, a in ipairs(out) do
+        local b = a.auctionID and was[a.auctionID]
+        if a.sold then a.soldAt = b and b.sold and (b.soldAt or b.at or keptT) or time() end
+        if b and b.ended and a.sold then a.ended = true end
     end
     list, readAt = out, time()
     FT.Debug("owned: the server sent", #out, "auctions")

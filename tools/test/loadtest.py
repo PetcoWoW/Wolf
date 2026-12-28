@@ -2104,7 +2104,7 @@ step("session nodes", function()
       assert(not t.out, "nothing past an edge: " .. p)
     end
     assert(#found == 0, "nothing overlaps")
-    assert(seen["2 nodes"] and seen["rare find"] and seen["1 vein"] and seen["1 drop"], "nodes, veins, a rare find and a drop are said")
+    assert(seen["2 nodes"] and not seen["rare find"] and not seen["1 vein"] and not seen["1 drop"] and not seen["Sell"], "nodes are counted; one of a thing says nothing (Jay, Dec 28), and no Sell button")
     local three = false
     for p in pairs(seen) do if p:find("^4 nodes, about %d+ an hour") then three = true end end
     assert(three, "how many nodes an hour")
@@ -4065,6 +4065,30 @@ step("holdings stay true", function()
     kept.sold, kept.at = true, time() - 60; FT.db.inv[me].mailT = time() - 7900
     local g, sold = P.InMail(); Near(sold, 10 * 200 * (1 - FT.Cut()), "sold: the gold on its way"); assert(g == 0)
     Sums("sold")
+    -- (Dec 28, Jay: "the items I have don't add up") its letter read, then the auction house again: the server still lists
+    -- it as sold, and its gold isn't on its way a second time
+    do
+      local enum = Enum.AuctionStatus and Enum.AuctionStatus.Sold or 1
+      local AH = C_AuctionHouse
+      local gn, gi = AH.GetNumOwnedAuctions, AH.GetOwnedAuctionInfo
+      AH.GetNumOwnedAuctions = function() return 1 end
+      AH.GetOwnedAuctionInfo = function() return { auctionID = 991, itemKey = { itemID = S }, quantity = 10, buyoutAmount = 200, status = enum } end
+      local function Visit() FT.ahOpen = true; mock.fire("OWNED_AUCTIONS_UPDATED"); FT.ahOpen = false; mock.fire("AUCTION_HOUSE_CLOSED") end
+      local t = mock.now
+      Visit(); assert(#(select(2, O.InMail())) == 1, "seen sold: on its way")
+      mock.now = t + 7200; FT.db.inv[me].mailT = time() - 60
+      assert(#(select(2, O.InMail())) == 0, "the mailbox read since: paid")
+      Visit(); assert(#(select(2, O.InMail())) == 0, "still in the server's list: not on its way again")
+      -- its letter read within the hour, the journal has it: not twice either
+      mock.now = t; FT.db.owned[me] = nil; FT.db.inv[me].mailT = time() - 7900; Visit()
+      assert(O.Ended(S, 10) == 10 and #(select(2, O.InMail())) == 0, "its letter read")
+      Visit(); assert(#(select(2, O.InMail())) == 0, "read, then the auction house again")
+      FT.db.owned[me] = nil; Visit(); assert(#(select(2, O.InMail())) == 1)
+      local ev = FT.Journal.Events; FT.Journal.Events = function() return { { k = "S", id = S, q = 10, v = FT.db.owned[me].list[1].unit * 10, t = time() - 600 } } end
+      assert(#(select(2, O.InMail())) == 0, "the journal has it as paid"); FT.Journal.Events = ev
+      AH.GetNumOwnedAuctions, AH.GetOwnedAuctionInfo = gn, gi
+      mock.now = t; FT.db.owned[me] = { t = time(), list = { kept } }; FT.Fire("FT_OWNED_CHANGED")
+    end
     -- taken off: on its way back
     kept.sold, kept.at = nil, time(); FT.db.transit = {}
     FT.ahOpen = true; O.Add({ auctionID = 992, itemID = S, qty = 7, unit = 200, seconds = 7200 }); O.Remove(992); O.Remove(992)
