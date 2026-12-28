@@ -14,7 +14,11 @@
 - Click a market on Today to open its card: what's going on, what moved most, what you hold in it.
 - Holdings: what you buy, cancel, list or sell keeps counting while it's in the mail or on the auction house, and the
   totals add up everywhere.
-- Farm shows spots for the level of the character you're on.
+- Every tab checked and fixed. Craft: gold a day for one player, where to stop leveling, and a Craft it button. Sales: what
+  you craft now costs what its materials did. Market: the whole market day by day. Sessions: repair costs. Sell list: what
+  to sell now comes first.
+- Fixed: items tagged FALLING while their price was up, and herbs or cloth sent to a vendor.
+- Farm shows spots for the level of the character you're on, and what to pick up while you're too low for them.
 - Ready for patch 1.60.2.
 
 **Wolf - Update 186: Craft tab fix**

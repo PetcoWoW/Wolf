@@ -34,6 +34,22 @@ the same: on his house the old buys turned 500g into 317g. Everything below was 
   Wolf's buys. The same for auctions you take off, ones that run out and ones that sold. What you've listed stays in the table
   ("40 listed"), so the table, the left side and your characters all add up to the same total. Posting and closing the
   auction house at once no longer loses the listing. "% of your worth" counts your other characters' gold.
+- **Every tab checked** (Jay: "go to each individual tab, make sure it's doing what it's supposed to do"), as a rich, a middling
+  and a brand-new player, beside about twenty open-source add-ons of the same kinds:
+  - **Craft:** "gold a day" is what one maker really sells, not the whole auction house (Arcanite said 11,006g a day). Train says where to stop, what selling
+    the results brings back, the chance of a skill-up, and has a Craft it button. Herbs and dust are no longer "from a vendor".
+  - **Sales:** what you make costs what its materials cost you (an elixir from bought herbs was all profit). Opening a full
+    mailbox writes each letter once, not the last 90 days again for every one.
+  - **Sell list and Yours:** what to sell now stands first, and Yours has the alerts' sell calls ("nothing to do" stood beside
+    a STRONG SELL). A stack that sells every day isn't sent to a vendor for less.
+  - **Raiders, Levelers, Yours:** FALLING only for what is falling: a tip like "usually cheaper Monday" was tagged FALLING at +35%.
+  - **Dips:** the red WIDE DROP banner needs a quarter of the market down, not 100 items.
+  - **Market:** no full scans of your own: the chart is the whole market day by day, not one dot. Most traded leaves out
+    vendor goods and one odd price, and "today" is measured against everything you own.
+  - **Farm and Invest for new characters:** under the first farms it lists what's worth picking up at your level.
+  - **Sessions:** what a run cost in repairs.
+  - **Notices:** sold and expired auctions count wherever you are, not only at the auction house.
+  - One craft call is 200 crafts at most (one said "Make 568" for 3g).
 - **"Not now"** in place of "Don't buy".
 - **Sessions, best runs first** (Jay's pick S1). Your best run on top; every run with what it got; click one for each herb
   and vein - how many nodes, how many you got, the gold - the nodes an hour, the time in each zone, how it did against

@@ -2131,14 +2131,13 @@ step("session nodes", function()
     GetRepairAllCost = function() return lost * 30, true end
     FT.db.repairRate = nil
     FT.db.session = { who = FT.charKey, start = time(), since = time(), secs = 0, items = {} }
-    mock.fire("PLAYER_ENTERING_WORLD"); FT.db.session = { who = FT.charKey, start = time(), since = time(), secs = 0, items = {} }
     mock.fire("UPDATE_INVENTORY_DURABILITY"); lost = 10; mock.fire("UPDATE_INVENTORY_DURABILITY")
     assert(FT.db.session.wear == 10 and FT.Session.Repairs(FT.db.session) == nil, "10 points lost; no price seen yet")
     mock.fire("MERCHANT_SHOW"); assert(FT.Session.Repairs(FT.db.session) == 300, "at 30c a point: " .. tostring(FT.Session.Repairs(FT.db.session)))
     lost = 0; mock.fire("UPDATE_INVENTORY_DURABILITY"); lost = 4; mock.fire("UPDATE_INVENTORY_DURABILITY")
     assert(FT.db.session.wear == 14, "repaired, then worn again: 14 in all, " .. tostring(FT.db.session.wear))
     FT.db.session.paused = true; lost = 9; mock.fire("UPDATE_INVENTORY_DURABILITY"); assert(FT.db.session.wear == 14, "paused: not counted")
-    mock.fire("MERCHANT_CLOSED")
+    mock.fire("MERCHANT_CLOSED"); mock.run(1) -- (loot counts again 0.6 seconds after a vendor)
     FT.db.session, GetInventoryItemDurability, GetRepairAllCost, FT.db.repairRate = keep, kd, kc, kr
   end
 end)
