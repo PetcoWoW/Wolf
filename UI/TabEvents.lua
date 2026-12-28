@@ -276,7 +276,7 @@ end
 local LIST_ROW = 26
 -- the list's columns, right to left from the Buy button: { key, header, width, justify }
 local COLS = { { "buy", "", 52 }, { "rec", "Right", 62 }, { "gain", "If you buy", 78 }, { "per", "Sells/day", 56 },
-    { "under", "Under", 44 }, { "usual", "Usual", 72 }, { "now", "Now", 72 }, { "call", "Call", 108, "LEFT" } }
+    { "under", "Under", 44 }, { "sell", "Sell at", 72 }, { "now", "Now", 72 }, { "call", "Call", 108, "LEFT" } }
 local COL_GAP = 10
 local function PlaceCols(row, cells, header)
     local right = -10
@@ -374,7 +374,7 @@ function H.BuildHome(parent)
     f.listLab:SetPoint("TOPLEFT", 2, -top)
     f.listHint = UI.Text(f, 11, "dim")
     f.listHint:SetPoint("LEFT", f.listLab, "RIGHT", 12, 0)
-    f.listHint:SetText(L["best chance first · scroll for more"])
+    f.listHint:SetText(L["best first · scroll for more"])
     -- Show: all · strong only · what you can afford
     f.show = "all"
     f.showBtns = {}
@@ -440,12 +440,12 @@ function H.BuildHome(parent)
             row.icon:SetItem(x.id)
             UI.FitBits(row.name, FT.Name(x.id) or FT.ItemText(x.id, 30))
             local strong = c and c.strong
-            row.cells.call:SetText(FT.C("up", strong and L["STRONG BUY"] or L["BUY"]) .. " " .. FT.C("dim", c and c.tag == "snipe" and L["cheap listing"] or L["clean dip"]))
+            row.cells.call:SetText(FT.C("up", strong and L["STRONG BUY"] or L["BUY"]) .. " " .. FT.C("dim", c and c.tag == "snipe" and L["cheap listing"] or x.now <= x.usual * 0.95 and L["clean dip"] or L["good price"]))
             row.cells.now:SetText(Money(x.now))
-            row.cells.usual:SetText(FT.C("dim", Money(x.usual)))
-            row.cells.under:SetText(FT.C("up", math.floor((1 - x.now / x.usual) * 100 + 0.5) .. "%"))
+            row.cells.sell:SetText(FT.C("dim", Money(m.plan and m.plan.sell or x.usual))) -- (Update 187) what to sell it at, not its usual
+            row.cells.under:SetText(x.now < x.usual * 0.995 and FT.C("up", math.floor((1 - x.now / x.usual) * 100 + 0.5) .. "%") or FT.C("dim", "-"))
             row.cells.per:SetText(FT.C("dim", FT.Num(math.floor((x.perDay or 0) + 0.5))))
-            row.cells.gain:SetText(FT.C("up", "+" .. FT.Money(math.floor(m.expected), "gold")))
+            row.cells.gain:SetText(FT.C("up", "+" .. FT.Money(math.floor(m.expected), m.expected >= 100000 and "gold" or "short")))
             row.cells.rec:SetText(FT.C("dim", c and c.record and string.format(L["%d of %d"], c.record.right, c.record.n) or "-"))
             row.cells.buy.x = x
             row.cells.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(x.id) and L["On list"] or L["Buy"])
@@ -460,12 +460,16 @@ function H.BuildHome(parent)
             if x.c and x.c.record and E and E.RecordText then GameTooltip:AddLine(E.RecordText(x.c.record), 0.6, 0.64, 0.7, true) end
             GameTooltip:AddLine(string.format(L["Buy %s (%s): if it does what calls like it did, +%s after the cut"], FT.Num(x.m.n),
                 FT.Money(math.floor(x.m.spend), "short"), FT.Money(math.floor(x.m.expected), "short")), 0.25, 0.81, 0.43, true)
+            if x.m.plan then
+                GameTooltip:AddLine(" ")
+                for _, l in ipairs(FT.Calls.PlanLines(x.m.plan)) do GameTooltip:AddLine(l, 1, 0.82, 0, true) end
+            end
             GameTooltip:Show()
         end,
     })
     f.list:SetPoint("TOPLEFT", 0, -24)
     f.list:SetPoint("BOTTOMRIGHT", 0, 2)
-    f.list:SetEmptyText(L["No other buy Wolf backs right now: nothing else fell on its own while selling well."])
+    f.list:SetEmptyText(L["No other buy worth it right now. New prices come in every hour."])
     return f
 end
 
@@ -485,22 +489,23 @@ function H.FillHome(f)
     for _, w in ipairs({ hero.icon, hero.tag, hero.kind, hero.name, hero.figs, hero.rec, hero.side, hero.buy, hero.watch }) do w:SetShown(x ~= nil) end
     hero.empty:SetShown(x == nil)
     if not x then
-        hero.empty:SetText(acc and L["No buy Wolf backs right now: nothing fell on its own while selling well. The sections above have the rest; Wolf's alert bar tells you when one comes up."]
+        hero.empty:SetText(acc and L["No buy worth it right now: nothing is cheap enough to pay for the fees and still make gold. Prices come in every hour, and Wolf's alert bar tells you when one comes up."]
             or L["Reading the market..."])
     else
         local m, c = x.m, x.c
         hero.n = m.n
         hero.icon:SetItem(x.id)
         hero.tag:Set(c and c.strong and L["STRONG BUY"] or L["BUY"], "up")
-        hero.kind:SetText(L["Wolf's best buy right now"] .. "  ·  " .. (c and c.tag == "snipe" and L["a cheap listing"] or L["a clean dip"]))
+        hero.kind:SetText(L["Wolf's best buy right now"] .. "  ·  " .. (c and c.tag == "snipe" and L["a cheap listing"] or x.now <= x.usual * 0.95 and L["a clean dip"] or L["a good price"]))
         UI.FitBits(hero.name, FT.Name(x.id) or FT.ItemText(x.id, 40))
         local dot = "      "
         hero.figs:SetText(FT.C("dim", L["now"] .. " ") .. Money(x.now) .. dot .. FT.C("dim", L["usual"] .. " ") .. Money(x.usual)
-            .. dot .. FT.C("dim", L["under"] .. " ") .. FT.C("up", math.floor((1 - x.now / x.usual) * 100 + 0.5) .. "%")
+            .. dot .. FT.C("dim", (x.now <= x.usual and L["under"] or L["over"]) .. " ") .. FT.C("up", math.floor(math.abs(1 - x.now / x.usual) * 100 + 0.5) .. "%")
             .. dot .. FT.C("dim", L["sells a day"] .. " ") .. FT.Num(math.floor((x.perDay or 0) + 0.5)))
-        local E = FT.Engine
+        local E, CL = FT.Engine, FT.Calls
         hero.rec:SetText(c and c.record and E and E.RecordText and E.RecordText(c.record) or L["No track record on your server yet: Wolf grades every call 3 days later."])
-        hero.side:SetText(string.format(L["Buy %s (%s) · if it does what buys like it did:"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"))
+        -- (Update 187) the whole plan: how many, what to sell at, the last day
+        hero.side:SetText(m.plan and (CL.PlanText(m.plan) .. "  ·  " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short"))) or string.format(L["Buy %s (%s) · if it does what buys like it did:"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"))
             .. " " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short")))
         hero.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(x.id) and L["On the Buy list"] or string.format(L["Buy %s"], FT.Num(m.n)))
         hero.watch:SetLabel(FT.Market and FT.Market.IsWatched and FT.Market.IsWatched(x.id) and L["Watching"] or L["Watch it instead"])

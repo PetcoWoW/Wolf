@@ -241,7 +241,9 @@ local EXIT_SAY = {
 }
 SA.EXIT_SAY = EXIT_SAY
 function SA.PlanOf(id)
-    local lot = id and Held(id) > 0 and Lot(id)
+    local st = id and Store()
+    if not (st and st.buys[id]) then return nil end
+    local lot = Held(id) > 0 and Lot(id)
     if not (lot and lot.plan) then return nil end
     local C = FT.Calls
     local cur = Live(id) or FT.Price(id)

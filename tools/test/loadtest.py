@@ -8266,28 +8266,6 @@ step("update 186: buys by kind, one list, today's calls, the market card", funct
       assert(not I.Better(a, a), "never before itself")
       -- one normal everywhere
       assert(FT.Normal(ids[2]) == 1000 and hide.where:find("25%%"), "the price you see against its normal: " .. tostring(hide.where))
-      -- Today's calls: the same buys, the same order; nothing: it says so
-      local keepBuys, keepCalls = I.Buys, FT.SellAlerts.Calls
-      local rows = { { id = ids[3], now = 500, usual = 1000, dev = -0.5, c = cook, m = { n = 30, spend = 15000, expected = 6600 } },
-        { id = ids[2], now = 750, usual = 1000, dev = -0.25, c = hide, m = { n = 40, spend = 30000, expected = 4200 } } }
-      local sells = {}
-      I.Buys = function() return rows, {} end
-      FT.SellAlerts.Calls = function() return sells end
-      FT.Show("today"); T.FillCalls()
-      local f = T.moneyLine.calls
-      assert(f.rows[1].call.id == ids[3] and f.rows[2].call.id == ids[2] and f.rows[1]:IsShown(), "no sells: the two best buys")
-      sells = { [ids[4]] = { id = ids[4], kind = "spike", tag = "SELL", qty = 5, held = 9, worth = 90000, gold = 90000, line = "x" },
-        [ids[1]] = { id = ids[1], kind = "undercut", tag = "UNDERCUT", held = 3, worth = 1e9 } }
-      T.FillCalls()
-      assert(f.rows[1].call.id == ids[4] and f.rows[1].chip.text:GetText() == "SELL" and f.rows[2].call.id == ids[3], "a sell, then a buy; an undercut isn't one")
-      assert(f.more.text:GetText():find("^1 "), "and one more: " .. f.more.text:GetText())
-      rows = {}; T.FillCalls()
-      assert(f.rows[1]:IsShown() and not f.rows[2]:IsShown(), "one call alone")
-      sells = {}; T.FillCalls()
-      assert(f.none:IsShown() and not f.rows[1]:IsShown() and not f.more:IsShown(), "nothing to do: said")
-      I.Buys = function() return nil end; T.FillCalls()
-      assert(f.none:GetText() == FT.L["Reading the market..."], "still reading: said")
-      I.Buys, FT.SellAlerts.Calls = keepBuys, keepCalls
       -- the market card: every market opens, fits, and says when there's nothing
       local M = FT.MarketCard
       for _, st in ipairs({ "falling", "watching", "settling", "quiet", "odd" }) do

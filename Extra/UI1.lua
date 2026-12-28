@@ -141,6 +141,13 @@ function C.PlanText(p)
     if not p then return nil end
     return string.format(L["Buy %s at %s  ·  sell at %s or more  ·  out by %s"], FT.Num(p.n), FT.Money(Round(p.unit), "short"), FT.Money(p.sell, "short"), C.By(p.last))
 end
+-- what this character would do with a BUY on it now: its plan (nil: not a buy, or too little gold for one)
+function C.PlanFor(id)
+    local E = FT.Engine
+    local c = id and C.On() and E and E.Call and E.Call(id)
+    if not (c and c.verdict == "BUY" and c.score) then return nil end
+    return C.Plan(id, c.market and c.market.now, nil, nil, c.score), c
+end
 -- and the rest of it, for the hovers
 function C.PlanLines(p)
     return {

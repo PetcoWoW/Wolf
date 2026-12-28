@@ -531,6 +531,7 @@ end
 -- the record in words, for the hover lines: "Calls like this: right 25 of 34 these 4 weeks"
 function E.RecordText(r)
     if not r then return nil end
+    if r.text then return r.text end -- (Update 187) in gold
     if r.name then return string.format(L["Buys like this on %s: right %d of %d these 4 weeks (%d wrong)"], r.name, r.right, r.n, r.wrong) end
     return string.format(L["Calls like this: right %d of %d these 4 weeks (%d wrong)"], r.right, r.n, r.wrong)
 end
@@ -548,6 +549,7 @@ function E.Judge(id, c)
         local strong = (c.score or 0) >= C.STRONG
         local rec = C.Record(strong and "strong" or "plain")
         c.gold = rec
+        c.record = rec and { n = rec.n, right = rec.made, even = 0, wrong = rec.n - rec.made, rate = rec.rate, per100 = rec.per100, text = C.RecordText(strong and "strong" or "plain") } or nil
         c.why = c.why or {}
         c.why[#c.why + 1] = C.RecordText(strong and "strong" or "plain")
         if rec and rec.n >= 50 and rec.per100 < 97 then

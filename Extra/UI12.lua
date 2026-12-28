@@ -300,6 +300,13 @@ end
 -- plain sentence: what to do, how many, at what price, and why
 function C.Sentence(call)
     if not call then return "" end
+    -- (Update 187) one plan everywhere: what you bought on Wolf's call says its own, a buy says all of it
+    local SA, CL = FT.SellAlerts, FT.Calls
+    local mine = call.id and SA and SA.PlanLine and SA.PlanLine(call.id)
+    if mine then return mine end
+    local plan, pc = nil, nil
+    if call.id and CL then plan, pc = CL.PlanFor(call.id) end
+    if plan then return CL.PlanText(plan) .. FT.C("dim", " - ") .. FT.C("muted", pc.plain or "") end
     local b = call.brain
     local why = b and b.plain
     local function M(v) return v and FT.Money(math.floor(v), "short") or nil end

@@ -658,6 +658,17 @@ local function TipLines(itemID, detail)
         second = string.format(L["Disenchants into %s"], FT.Name(Into(itemID)) or "?")
     end
     if second then out[#out + 1] = { second } end
+    -- (Update 187, Jay: every buy with its sell) what you bought on Wolf's call: its plan, or that it's time to sell. A buy
+    -- you don't hold yet: how many, and what to sell them at
+    local PL = FT.SellAlerts and FT.SellAlerts.PlanOf and FT.SellAlerts.PlanOf(itemID)
+    if PL and PL.how then
+        out[#out + 1] = { FT.C("up", L["Sell now"]), PL.why }
+    elseif PL then
+        out[#out + 1] = { L["Your plan"], string.format(L["sell at %s, by %s"], FT.Money(PL.sell, "short"), FT.Calls.By(PL.last)) }
+    elseif FT.Calls then
+        local p = FT.Calls.PlanFor(itemID)
+        if p then out[#out + 1] = { string.format(L["Buy up to %s"], FT.Num(p.n)), string.format(L["sell at %s, by %s"], FT.Money(p.sell, "short"), FT.Calls.By(p.last)) } end
+    end
     -- (Update 170) a recipe for it none of your characters knows, worth learning: where, and how many crafts pay it back
     local learn = recipe and FT.Craft.LearnCall and FT.Craft.LearnCall(recipe)
     if learn then
