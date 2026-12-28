@@ -1,80 +1,72 @@
 ![Wolf](https://raw.githubusercontent.com/PetcoWoW/Wolf/main/tools/curseforge/banner.png)
 
-# Wolf: your personal gold manager
+# Wolf: buy and sell calls for the WoW Forever auction house
 
-Other auction house addons give you numbers. **Wolf manages your gold.** It watches every market on your server,
-knows what you own, and tells you what to do tonight: buy this dip, sell that stack, craft this for profit, farm
-there. Every call comes with the why, how sure it is and the worst case, in plain words.
+Most auction house addons hand you prices and leave the thinking to you. **Wolf gives you an answer.** It follows your
+auction house every hour, knows what your characters own, and tells you in plain words: buy this dip, sell
+that stack, craft this for a profit.
 
-Think of it as a money manager who lives in your game, never sleeps, and works for free.
+Then it shows you its score. Hover a call and you'll see something like this:
 
-**Wolf is free. All of it.** No paid version, nothing locked. Open it with `/wolf` or the wolf by your minimap.
+> Calls like this: right 25 of 34 these 4 weeks (9 wrong)
 
----
+When a kind of buy call misses too often, Wolf stops making it until it recovers. If nothing is worth buying right now,
+Wolf tells you that too.
 
-## New in Wolf
-
-- **Reputation, mapped out.** The supply camps' road to Exalted as one clear path: where you are, today's cheapest
-  writs, what each step costs in gold and days, and Waylaid Crates in the same place.
-- **Every camp recipe, priced.** Pick a profession and see each recipe the camp sells under the standing it needs:
-  what it's worth, the Favor it costs, how many crafts it takes to pay for itself, and which ones you already know.
-- **Train in the right order.** Leveling a profession, your shopping list now runs in the order the route uses it, so
-  you buy what you need first.
-- **Raid recipes, placed.** Barrow Deeps patterns and plans, Hyjal's ammo schematics: Wolf says where each one drops.
-- **Honest net worth.** Your gray junk counts at what a vendor pays, not at someone's silly 30g listing. Wolf only
-  counts what really sells.
+**Wolf is free, all of it.** Open it with `/wolf` or the wolf by your minimap.
 
 ---
 
-## What Wolf does for your gold
+## What Wolf does for you
 
-- **Today:** your money, what moved while you were away, the herb, leather and metal markets at a glance, and the
-  news that actually moved prices. Some nights there are three good moves, some nights none, and Wolf says so.
-- **Invest:** dips worth buying (and the crashes to stay out of), what levelers will need, what raiders buy and on
-  which weekday, what your own items are worth now, and the best farm spots for your level.
-- **Craft:** which of your recipes make a profit today, the batch to make, and every profession from 1 to 300 with the
-  trainer, the vendor goods and one click to craft each step.
-- **Raid & PvP:** your role's raid night kit as a plan: what to buy, what's cheaper to craft, what you already have.
-- **Snipe:** type an item and the most you'll pay; Wolf watches the listings and a press of Buy takes what's at your
-  price.
-- **Holdings:** everything you own across all your characters, and what it's really worth.
-- **Proof, not hype:** "31 of 40 sold at 4g 80s or more this week." Wolf keeps score of its own calls, misses
-  included, so you decide how much to trust it.
-- **A gold floor:** set the gold you always keep, and no buy Wolf suggests ever dips under it.
-- **Where everything comes from:** every item's drops, vendors and quests, one click from its card.
+- **Buy the dip, skip the trap.** Wolf looks for items under their usual price that still sell well. When a whole market
+  is falling, you get a warning instead of a buy call.
+- **Know what to sell.** Wolf looks through your bags, banks and mail on every character and points out what's worth
+  selling now. It also shows how many really sold at that price this week.
+- **Craft what pays.** See which recipes make a profit at today's prices, and when your materials are worth more sold raw.
+- **Level a profession for less.** Follow a route from 1 to 300, with a shopping list at today's prices.
+- **Catch cheap listings.** Pick an item and the most you'll pay. Wolf watches the auction house, and you press Buy.
+- **Get more from farming.** Find spots for your level, then track your gold per hour and what to do with the loot.
+- **Look up any item.** See what it sells for, what it's used in and where it comes from.
+- **Protect your gold.** Set the amount you always want to keep, and Wolf never suggests a buy that goes under it.
+
+---
+
+## Prices from day one, no scanning needed
+
+- **Every US and EU WoW Forever auction house** is covered, refreshed every hour with Blizzard's own data.
+- **Wolf's Den** brings those prices and installs with Wolf. Update it in the CurseForge app like any addon, then `/reload`.
+- **Your own scans count.** Wolf uses them whenever they're newer, and it reads Auctionator's scans too.
+- **Wolf users share prices** on the same server and side, so they stay fresh between updates.
+
+**On US PvP Alliance or US Normal Horde?** The free
+[Wolf prices helper for Windows](https://github.com/PetcoWoW/Wolf/releases/download/companion/WolfPricesSetup.exe)
+loads each new hour while you play, with no `/reload`. It's optional.
 
 ---
 
 ## Getting started
 
-1. **Install Wolf** with the CurseForge app, then **restart the game fully** the first time (new addons load at
-   launch, not on `/reload`). Wolf's Den (prices) and Wolf Data (where items come from) come with it.
-2. **Prices from day one.** Wolf's Den brings every US and EU WoW Forever auction house's prices, refreshed every hour. Keep
-   it updated in the CurseForge app.
-3. **Scan when you want.** Wolf never scans by itself: press **Scan** at the auction house. Your own scans win when
-   they're newer, and Wolf reads Auctionator's scans too.
-4. **Everyone's scans, shared.** When any Wolf user on your server and side scans, everyone's prices get fresher.
-
-Want prices the moment Blizzard posts them, without waiting on the CurseForge app? The free
-**[Wolf prices helper for Windows](https://github.com/PetcoWoW/Wolf/releases/download/companion/WolfPricesSetup.exe)**
-checks every 15 minutes, loads them with one click at the auction house, and keeps Wolf up to date. Optional: the Den
-already covers most players.
+1. **Install Wolf** with the CurseForge app. Wolf's Den (prices) and Wolf Data (where items come from) come with it.
+2. **Close the game fully and start it again.** New addons don't show up on a `/reload`.
+3. **Type `/wolf`.** Your prices are already there.
 
 ---
 
-## Safe on stream
+## Good to know
 
-No pop-ups, no sounds, nothing in chat unless you ask, and no auction house scans unless you press Scan.
+- **You make every trade.** Wolf never buys or posts auctions on its own.
+- **It stays out of your way.** There are no sounds. When new prices bring something worth acting on, one slim bar shows
+  at the top of your screen, never in combat or a dungeon. You can move it or turn it off in Settings.
+- **A call is not a promise.** The score comes from testing Wolf's rules on the last four weeks of prices. Some calls
+  will miss, so only put in gold you're fine waiting on.
 
 ---
 
-## Support Wolf
+## Tell us what you think
 
-The best support costs nothing: **leave a comment below and give the project a like.** That's also where to tell us
-what you'd like next, or anything that's off.
-
-If Wolf made you some gold and you'd like to say thanks, you can mail a few gold to **Petco Forever** (Alliance, PvP
-realm). Totally optional, and you don't get anything extra for it.
+**Leave a comment** with anything that's off or that you'd like next, and **give Wolf a like** if it made you some gold.
+Want to say thanks in game? Mail a few gold to **Petco Forever** (Alliance, PvP realm). It's optional and unlocks nothing.
 
 ---
 
