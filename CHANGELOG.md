@@ -1,5 +1,31 @@
 # Wolf
 
+## Update 187 - Buys that earn their place, calls on Today, a card for every market
+
+The check-up (Jay: "be thorough"): Wolf's #1 buy was right 43% of the time for a player with 800 gold.
+
+- **Every buy is scored by its own kind of item.** Dips on herbs and dips on cooking materials used to share one score.
+  The robot now grades each kind on its own, at the listing that was really there when Wolf showed it (it used the
+  day's average price), and Wolf's own rules do the rest: a kind right 70% or more (50 graded) is STRONG, one under 55%
+  goes quiet until it recovers. Replayed evening by evening (Dec 13-23, only with what was known then), the first buy
+  was right 78% of the time, the first three 70%.
+- **Cheap listings are on Invest.** An item that sells at its normal price with a listing 25%+ under it: right 75% of the
+  time, and never listed there before (only dips were).
+- **No buy where there's nothing cheap to buy.** An item that sold cheap yesterday but is listed back up was still a
+  BUY: right 22% of the time. It says so now.
+- **How many is what's really up at that price** (4,462 of an item with 676 listed, before), 60% of a day's sales at
+  most, within Wolf's share of your gold. The gold it says counts the times such buys lose.
+- **One list everywhere.** Invest, Dips, Today and the alert bar show the same buys in the same order: the kind that's
+  right most often first. A character with 2 gold gets a list too.
+- **One normal price everywhere.** An item's page said "24% under" and "5% under" at once.
+- **Today says what to do** (Jay's pick B): the top sell and the top buy on the money card, and the way to the rest.
+- **A card for every market** (Jay: "make a card to open up when they click one of these markets"): what its state means,
+  its line for a day or a week, what moved most, what you hold in it, Wolf's buys in it.
+- **Farm follows your level.** "For your levels" showed level 56 farms to a level 12. A bank alt under 10 sees your
+  highest character's.
+- **Ready for patch 1.60.2:** Wolf, Wolf's Den and Wolf Data say they run on it, so the game won't call them out of date.
+  CurseForge files carry the versions Wolf runs on (they had the test realm's only).
+
 ## Update 186 - Craft opens without stalling
 
 - **"TabCraft.lua:442: script ran too long"** (a player's Wolf tip, Dec 27). Opening Craft right after new prices worked
