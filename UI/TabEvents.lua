@@ -275,7 +275,7 @@ end
 -- on Wolf's calls and the More ways tiles went: the section bar above is the way to the rest
 local LIST_ROW = 26
 -- the list's columns, right to left from the Buy button: { key, header, width, justify }
-local COLS = { { "buy", "", 52 }, { "rec", "Right", 62 }, { "gain", "If you buy", 66 }, { "per", "Sells/day", 56 },
+local COLS = { { "buy", "", 52 }, { "rec", "Right", 62 }, { "gain", "If you buy", 78 }, { "per", "Sells/day", 56 },
     { "under", "Under", 44 }, { "usual", "Usual", 72 }, { "now", "Now", 72 }, { "call", "Call", 108, "LEFT" } }
 local COL_GAP = 10
 local function PlaceCols(row, cells, header)

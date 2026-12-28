@@ -2657,7 +2657,7 @@ step("tooltip d1", function()
     assert(t == FT.C(c[4] and "orange" or "dim", c[3]), (c[4] and "orange" or "grey") .. ": " .. c[3])
   end
   -- the word on the Wolf line
-  local SA, keepAll, keepStats = FT.SellAlerts, FT.SellAlerts.All, FT.An.Stats
+  local SA, keepAll, keepStats, keepNormal = FT.SellAlerts, FT.SellAlerts.All, FT.An.Stats, FT.Normal
   local id
   for _, r in ipairs(FT.Market.Rows()) do if FT.Price(r.id) and (FT.VendorSell(r.id) or 0) > 0 and not FT.Craft.ByOutput(r.id) then id = r.id break end end
   local ok, err = pcall(function()
@@ -2666,10 +2666,11 @@ step("tooltip d1", function()
       for _, l in ipairs(FT.TooltipLines(id, false) or {}) do if l.kind == "auction" then return l end end
     end
     local st = keepStats(id)
-    FT.An.Stats = function(i) if i ~= id then return keepStats(i) end local c = {} for k, v in pairs(st) do c[k] = v end c.fair = c.price * 1.02 return c end
+    -- (Update 186: the one normal every page says, FT.Normal)
+    FT.Normal = function(i, x) if i == id then return st.price * 1.02 end return keepNormal(i, x) end
     local l = WolfLine()
     assert(l and l[1] == "Wolf" and P(l.word) == "about normal", "fair: about normal (" .. P(l and l.word) .. ")")
-    FT.An.Stats = function(i) if i ~= id then return keepStats(i) end local c = {} for k, v in pairs(st) do c[k] = v end c.fair = c.price / 0.88 return c end
+    FT.Normal = function(i, x) if i == id then return st.price / 0.88 end return keepNormal(i, x) end
     l = WolfLine()
     assert(P(l.word) == "12% under normal", "under: " .. P(l.word))
     FT.An.Stats = keepStats
@@ -2683,7 +2684,7 @@ step("tooltip d1", function()
     assert(P(l.word) == "SELL your 20", "selling all: " .. P(l.word))
     assert(P(l[2]):find("·", 1, true), "the price, then where from: " .. P(l[2]))
   end)
-  SA.All, FT.An.Stats = keepAll, keepStats
+  SA.All, FT.An.Stats, FT.Normal = keepAll, keepStats, keepNormal
   FT.Fire("FT_INVENTORY_CHANGED"); SA.Calls()
   FT.TooltipCacheClear()
   assert(ok, err)
@@ -5886,10 +5887,12 @@ step("news guard and bounced dips", function()
     seenAt, src, nowP = time() - 60, "peer", 970
     c = Call()
     assert(c.verdict == "HOLD" and c.tag == "bounced", "back at its usual live: no buy (" .. c.verdict .. "/" .. c.tag .. ")")
+    nowP = 860
+    assert(Call().tag == "dip", "listed 8% over what it sold for: still a dip")
+    -- (Update 186) it sold cheap, but its listings are back up (10%+ over what it sold for): nothing cheap to buy there
     nowP = 900
-    assert(Call().tag == "dip", "still 10% under: still a dip")
-    nowP, seenAt = 970, time() - 3 * 3600
-    assert(Call().tag == "dip", "a live price 3 hours old doesn't end it")
+    c = Call()
+    assert(c.verdict == "HOLD" and c.tag == "bounced" and c.plain:find("back up", 1, true), "listings back up: no buy (" .. c.verdict .. "/" .. c.tag .. ")")
     h.t = keepT
   end)
   F.Read, FT.Price, FT.FEED.intel = saveRead, savePrice, saveFeed
@@ -6344,8 +6347,8 @@ step("sell alerts", function()
     E.Call = function() return { verdict = "BUY", tag = "dip", strong = true, market = { normal = 10000, now = 7000 }, plain = "a clean dip",
       record = { n = 30, right = 24, wrong = 6, rate = 0.8 } } end
     local sb = SA.StrongBuy(9991004)
-    local want = (10000 * (1 - FT.Cut()) - 7000) * 10 * 0.8
-    assert(sb and sb.buy and sb.qty == 10 and math.abs(sb.gold - want) < 1, "a strong buy, its gold on a day's sales: " .. tostring(sb and sb.gold) .. " vs " .. want)
+    local want = (10000 * (1 - FT.Cut()) - 7000) * 6 * 0.8 -- (Update 186: 60% of a day's sales; the deposits it'll likely lose off it)
+    assert(sb and sb.buy and sb.qty == 6 and sb.gold <= want and sb.gold > want * 0.98, "a strong buy, its gold on what's worth buying: " .. tostring(sb and sb.gold) .. " vs " .. want)
     E.Call = function() return { verdict = "BUY", tag = "dip", market = { normal = 10000, now = 7000 } } end
     assert(SA.StrongBuy(9991004) == nil, "a plain BUY: no alert")
     E.Call = function() return { verdict = "BUY", tag = "dip" } end
@@ -8191,6 +8194,139 @@ end)
 -- (Update 160, Jay: "the lines on the right hand big card are not smoothed out compared to the chart bars") the
 -- smooth curve: through every point, never past them (no bump above a peak or below a dip), and the shade under the
 -- card's line the same curve
+step("update 186: buys by kind, one list, today's calls, the market card", function()
+  local E, F, I = FT.Engine, FT.Feed, FT.Invest
+  local T = FT.Tabs.today
+  -- the record by kind, read from the robot's text; nonsense in it is left out
+  local keepHouse = F.House
+  local house = {}
+  for k, v in pairs(keepHouse() or {}) do house[k] = v end
+  local function Rec(text) house.rec = text end
+  F.House = function() return house end
+  local keepPrice, keepRead, keepRate, keepBook, keepMoney, keepGroup = FT.Price, F.Read, FT.Sales.Rate, FT.Hist.Book, GetMoney, C_Item.GetItemInfoInstant
+  local ids = { 993001, 993002, 993003, 993004 }
+  local ok, err = pcall(function()
+    -- herbs (709): 60 graded, 12 right, typical -20%; bd 100: 63 right, typical +14%; a broken one, one that doesn't add up
+    Rec("dip=2s,1r,0,11;bd709a=1o,c,0,1c,m8;bda=2s,1r,0,11,vo;bd=2s,1r,0,11,vo;bd706a=k,k;bd707a=1o,1o,1,1,vo;bc=2s,24,0,o,10e;")
+    local r = F.BuyRecord("d", 709, 500)
+    assert(r and r.kind == true and r.n == 60 and r.right == 12 and math.abs(r.typical + 0.2) < 1e-9, "herbs have their own record")
+    r = F.BuyRecord("d", 706, 500)
+    assert(r and r.kind == false and r.n == 100 and math.abs(r.typical - 0.14) < 1e-9, "a broken kind: its price band's")
+    r = F.BuyRecord("d", 707, 500)
+    assert(r and r.kind == false, "a kind whose numbers don't add up isn't used")
+    assert(F.BuyRecord("d", 709, 20000).n == 100, "1g or more each: another band, none graded, so every dip's")
+    Rec("dip=2s,1r,0,11;"); assert(F.BuyRecord("d", 709, 500) == nil, "an older feed has none")
+    Rec(nil); assert(F.BuyRecord("d", 709, 500) == nil, "no record at all")
+    -- four items: a herb dip (its kind loses), a leather dip, a cheap cooking listing, a dip whose listings are back up
+    Rec("bd709a=1o,c,0,1c,m8;bda=2s,1r,0,11,vo;bd=2s,1r,0,11,vo;bc708a=2s,2i,0,a,140;bca=2s,24,0,o,10e;bc=2s,24,0,o,10e;")
+    local grp = { [ids[1]] = 9, [ids[2]] = 6, [ids[3]] = 8, [ids[4]] = 6 }
+    C_Item.GetItemInfoInstant = function(id) if grp[id] then return id, "Trade Goods", "Group " .. grp[id], "", 1, 7, grp[id] end return keepGroup(id) end
+    local rd = { [ids[1]] = { usual = 1000, vwap = 750, swing = 0.2, thru = 0.7, salesx = 1, low = 40 },
+      [ids[2]] = { usual = 1000, vwap = 750, swing = 0.2, thru = 0.7, salesx = 1, low = 40 },
+      [ids[3]] = { usual = 1000, vwap = 1000, swing = 0.2, thru = 0.7, salesx = 1, low = 30 },
+      [ids[4]] = { usual = 1000, vwap = 750, swing = 0.2, thru = 0.7, salesx = 1, low = 40 } }
+    local px = { [ids[1]] = 750, [ids[2]] = 750, [ids[3]] = 500, [ids[4]] = 950 }
+    F.Read = function(id, ...) return rd[id] or keepRead(id, ...) end
+    FT.Price = function(id) if px[id] then return px[id], time() - 60, "feed", 400 end return keepPrice(id) end
+    FT.Sales.Rate = function(id) if px[id] then return { perDay = 1000 } end return keepRate(id) end
+    FT.Hist.Book = function(id) if px[id] then return nil end return keepBook(id) end
+    local keepLow = FT.Hist.RecentDays
+    FT.Hist.RecentDays = function(id, n) if px[id] then local o = {} for d = 1, 7 do o[d] = { day = FT.Day() - d, l = 900, v = 400 } end return o end return keepLow(id, n) end
+    local ok2, err2 = pcall(function()
+      E.Forget()
+      local herb, hide, cook, back = E.Call(ids[1]), E.Call(ids[2]), E.Call(ids[3]), E.Call(ids[4])
+      assert(herb.verdict == "HOLD" and herb.tag == "quiet" and herb.plain:find(select(2, E.Group(ids[1])) or "?", 1, true), "herb dips have been losing: no buy, and it says so: " .. tostring(herb.plain))
+      assert(hide.verdict == "BUY" and hide.tag == "dip" and not hide.strong, "a leather dip: a buy")
+      assert(cook.verdict == "BUY" and cook.tag == "snipe" and cook.strong, "a cheap listing of a kind that's been right 90%: STRONG")
+      assert(E.RecordText(cook.record):find(select(2, E.Group(ids[3])) or "?", 1, true), "its record names the kind: " .. E.RecordText(cook.record))
+      assert(back.verdict == "HOLD" and back.tag == "bounced", "sold cheap, listed back up: no buy")
+      -- how many: what's up at that price, 60% of a day, the gold
+      assert(E.BuyCount(ids[2], 750, 1000, 1e9) == 40, "no more than what's up at that price")
+      assert(E.BuyCount(ids[2], 750, 20, 1e9) == 12, "no more than 60% of a day's sales")
+      assert(E.BuyCount(ids[2], 750, 1000, 7500) == 10, "no more than the gold buys")
+      assert(E.BuyCount(ids[2], 750, 1000, 700) == 0, "can't afford one: none")
+      rd[ids[2]].low = nil
+      assert(E.BuyCount(ids[2], 750, 1000, 1e9) == 40, "not known: a tenth of what's listed")
+      rd[ids[2]].low = 40
+      -- the gold: what its kind typically made, the losers counted; never more than its usual would bring
+      GetMoney = function() return 8000000 end
+      local m = I.BuyMath({ id = ids[2], now = 750, usual = 1000, perDay = 1000, c = hide })
+      assert(m.n == 40 and m.expected == 0, "40 at 7s 50c, +14%: 42s, under the 50 silver worth saying")
+      GetMoney = function() return 100000 end
+      m = I.BuyMath({ id = ids[2], now = 750, usual = 1000, perDay = 1000, c = hide })
+      assert(m.n == 40 and math.abs(m.expected - 40 * 750 * 0.14) < 1, "with 10 gold it is: " .. m.expected)
+      local mc = I.BuyMath({ id = ids[3], now = 500, usual = 1000, perDay = 1000, c = cook })
+      assert(mc.n == 30 and math.abs(mc.expected - 30 * 500 * 0.44) < 1, "the cheap listing: " .. mc.expected)
+      -- the order: the kind that's right most often first, then the deeper one
+      local a, b = { id = 1, dev = -0.25, c = hide }, { id = 2, dev = -0.2, c = cook }
+      assert(I.Better(b, a) and not I.Better(a, b), "the better kind first")
+      assert(I.Better({ id = 1, dev = -0.4, c = hide }, a), "then the one further under")
+      assert(not I.Better(a, a), "never before itself")
+      -- one normal everywhere
+      assert(FT.Normal(ids[2]) == 1000 and hide.where:find("25%%"), "the price you see against its normal: " .. tostring(hide.where))
+      -- Today's calls: the same buys, the same order; nothing: it says so
+      local keepBuys, keepCalls = I.Buys, FT.SellAlerts.Calls
+      local rows = { { id = ids[3], now = 500, usual = 1000, dev = -0.5, c = cook, m = { n = 30, spend = 15000, expected = 6600 } },
+        { id = ids[2], now = 750, usual = 1000, dev = -0.25, c = hide, m = { n = 40, spend = 30000, expected = 4200 } } }
+      local sells = {}
+      I.Buys = function() return rows, {} end
+      FT.SellAlerts.Calls = function() return sells end
+      FT.Show("today"); T.FillCalls()
+      local f = T.moneyLine.calls
+      assert(f.rows[1].call.id == ids[3] and f.rows[2].call.id == ids[2] and f.rows[1]:IsShown(), "no sells: the two best buys")
+      sells = { [ids[4]] = { id = ids[4], kind = "spike", tag = "SELL", qty = 5, held = 9, worth = 90000, gold = 90000, line = "x" },
+        [ids[1]] = { id = ids[1], kind = "undercut", tag = "UNDERCUT", held = 3, worth = 1e9 } }
+      T.FillCalls()
+      assert(f.rows[1].call.id == ids[4] and f.rows[1].chip.text:GetText() == "SELL" and f.rows[2].call.id == ids[3], "a sell, then a buy; an undercut isn't one")
+      assert(f.more.text:GetText():find("^1 "), "and one more: " .. f.more.text:GetText())
+      rows = {}; T.FillCalls()
+      assert(f.rows[1]:IsShown() and not f.rows[2]:IsShown(), "one call alone")
+      sells = {}; T.FillCalls()
+      assert(f.none:IsShown() and not f.rows[1]:IsShown() and not f.more:IsShown(), "nothing to do: said")
+      I.Buys = function() return nil end; T.FillCalls()
+      assert(f.none:GetText() == FT.L["Reading the market..."], "still reading: said")
+      I.Buys, FT.SellAlerts.Calls = keepBuys, keepCalls
+      -- the market card: every market opens, fits, and says when there's nothing
+      local M = FT.MarketCard
+      for _, st in ipairs({ "falling", "watching", "settling", "quiet", "odd" }) do
+        M.Open({ key = 709, name = "Herb", state = st, change = 0.01 })
+        for _, range in ipairs({ "1D", "1W" }) do
+          M.rangePick = range; M.Fill()
+          mock.layout.Settle(M.Frame())
+          local found, texts = mock.layout.Overlaps(M.Frame())
+          assert(#found == 0, "nothing overlaps on the card: " .. (found[1] and (found[1][1].text .. " x " .. found[1][2].text) or ""))
+          for _, t in ipairs(texts) do assert(not (t.cut or t.out), "the card's text fits: " .. t.text) end
+        end
+      end
+      M.rangePick = nil
+      M.Open({ key = 987654, name = "No such market", state = "quiet", change = 0 })
+      assert(M.Shown(), "a market with nothing in it opens too")
+      M.Open(nil); M.Open({})
+      M.Hide()
+      assert(not M.Shown(), "closed")
+      -- a click on a market opens its card
+      T.Refresh(); mock.run(0.5)
+      for _, row in ipairs(T.rightNow.side.rows) do
+        if row.key then row.goHit = false; row.__scripts.OnClick(row, "LeftButton"); row.goHit = true; assert(M.Shown(), "a click opens the card"); break end
+      end
+      M.Hide()
+      -- Farm's levels: the character you're on; a bank alt under 10: your highest
+      local keepLevel, keepFor, keepMain = UnitLevel, FT.db.farmFor, FT.Me.MainLevel
+      FT.db.farmFor = nil
+      UnitLevel = function() return 12 end
+      assert(I.FarmFor() == 12, "the character you're on")
+      for _, x in ipairs((I.FarmRows())) do assert(tonumber(x.sp.lv:match("^(%d+)")) <= 14, "nothing past a level 12: " .. x.sp.lv) end
+      UnitLevel = function() return 1 end; FT.Me.MainLevel = function() return 60 end
+      assert(I.FarmFor() == 60, "a bank alt: your highest")
+      UnitLevel, FT.db.farmFor, FT.Me.MainLevel = keepLevel, keepFor, keepMain
+    end)
+    FT.Hist.RecentDays = keepLow
+    assert(ok2, err2)
+  end)
+  F.House, FT.Price, F.Read, FT.Sales.Rate, FT.Hist.Book, GetMoney, C_Item.GetItemInfoInstant = keepHouse, keepPrice, keepRead, keepRate, keepBook, keepMoney, keepGroup
+  E.Forget()
+  assert(ok, err)
+end)
 step("smooth charts", function()
   local at = FT.UI.Monotone({ 2, 10, 10, 4, 4, 8 })
   for u = 1, 6, 0.05 do
@@ -8258,8 +8394,8 @@ step("invest a with buys", function()
       assert(home.hero.x and home.hero.name:IsShown(), "the best buy up top")
       -- (Update 176) a buy that brings under 50s, or under 10% on what it costs, isn't one: not listed
       local worth = 0
-      for _, x in ipairs(buys) do local m = FT.InvestHome.BuyMath(x); if m and m.expected > 0 then worth = worth + 1 end end
-      assert(worth >= 6 and #home.list.items == worth - 1, "every other buy worth it in the list: " .. #home.list.items .. " of " .. worth)
+      for _, x in ipairs(buys) do local m = FT.Invest.BuyMath(x); if m and m.expected > 0 then worth = worth + 1 end end
+      assert(worth >= 4 and #home.list.items == worth - 1, "every other buy worth it in the list: " .. #home.list.items .. " of " .. worth)
       local found, texts = mock.layout.Overlaps(WolfOfBootyBayFrame)
       local cut = 0
       for _, t in ipairs(texts) do if t.cut or t.spill or t.out then cut = cut + 1; print("invest a cut @" .. size .. ": " .. tostring(t.text):sub(1, 80)) end end

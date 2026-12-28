@@ -1,3 +1,14 @@
+**Wolf - Update 186: better buys, calls on Today, market cards**
+
+- Better buys: every buy is scored by its own kind of item, and the kinds that have been right most often come first.
+  Kinds that have been losing drop off the list until they recover.
+- New on Invest: cheap listings on items that still sell at their normal price.
+- Wolf never suggests more than is really listed, and an item whose cheap listings are gone is no longer a buy.
+- Today shows the top thing to sell and the top thing to buy, by name.
+- Click a market on Today to open its card: what's going on, what moved most, what you hold and what to buy in it.
+- Farm shows spots for the character you're on.
+- One normal price everywhere, and ready for patch 1.60.2.
+
 **Wolf - Update 185: fresh prices from other Wolfs**
 
 - Prices get to you sooner: the first Wolf on your server and side with a new hour of prices passes it on to its guild
