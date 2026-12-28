@@ -2,6 +2,8 @@
 
 - New call engine: Wolf only says buy when it should still make gold after the auction house cut, undercutting and listing
   fees. Some hours there's nothing worth buying, and Wolf says that.
+- Wolf reads about three times as many items for its calls, flasks, Mooncloth and Arcanite Bars included.
+- At the auction house Wolf checks its buys first. If the cheap ones are gone, the buy goes too.
 - Every buy tells you how many, what to sell them at and by when. Wolf's alert bar tells you when it's time to sell.
 - Crafts your characters can make now sit beside the buys on Invest, the most gold first.
 - Wolf's score is in gold now: what 100g put into calls like this came back as, after fees.

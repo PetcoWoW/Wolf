@@ -6,6 +6,8 @@
 --   * the robot reads every busy item once an hour and says what its price will likely do in a day (tools/feed/engine.py;
 --     FT.Feed.Forecast). A buy is one that still makes gold after the cut, the undercut and the deposits it'll likely
 --     lose - deposits alone ate half of what the old calls made
+--   * and never over 80% of what it really sold for (the lower of its week and yesterday): the robot sends the most to pay
+--     with every item that could be a buy. Replayed on the whole market (Dec 28): 100g came back as 117g, not 109g
 --   * small bets, many of them: 3% of your gold each (8% under 200g), 5% of what sells in a day, an eighth of what's up
 --   * every buy has its whole plan from the start: how many, the price to sell at, when to get out, the last day. What
 --     you bought keeps the plan it was bought on (Extra/UI20.lua)
@@ -20,10 +22,11 @@ FT.Calls = C
 
 C.FEE = 0.08              -- the cut, the undercut and paying a little over the lowest price
 C.DEPOSIT, C.LISTING = 8, 0.2 -- a deposit is a fifth of what a vendor pays; weighed 8 times (it's lost again and again)
+C.FEE_MIN = 100           -- a listing costs a silver at the least
 C.BUSY = 100              -- sells this many a day
 C.DAY, C.UP = 0.05, 0.125 -- at most 5% of a day's sales, an eighth of what's listed
 C.DAYS, C.STOP = 7, 0.60  -- a week at most; out when it's down 60%
-C.STRONG = 0.08           -- 20% made on average from here up
+C.STRONG = 0.08           -- 25% made on average from here up
 C.AGE = 8 * 3600          -- a forecast older than this makes no new buys
 C.RESERVE = 0.05          -- of your gold, kept back for the listing fees
 C.SMALL = { upTo = 2000000, bet = 0.08, profit = 0.80, keep = -0.05, run = 0.05, most = 12, craft = 0.20, least = 0.0005 }
@@ -37,8 +40,29 @@ local function PerDay(id)
     local r = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
     return r and r.perDay or 0
 end
--- a listing's deposit, each (nothing known: nothing)
-function C.Deposit(id) return (FT.SellPriceKnown and FT.SellPriceKnown(id) or FT.VendorSell and FT.VendorSell(id) or 0) * C.LISTING end
+-- a listing's deposit, each, and whether it's known: what the auction house itself says (C.AskFee, once you're there), else
+-- a fifth of what a vendor pays (the game's number, or the robot's with the forecast). (Dec 28: an item the game hadn't
+-- loaded yet counted as free to list, and looked like a better buy than it was.) sell: what it'll be listed at - with
+-- nothing known a vendor is guessed to pay a quarter of it, and the game is asked
+local fees = {}
+C.Fees = fees
+function C.Deposit(id, sell)
+    if fees[id] then return fees[id], true end
+    local v = FT.SellPriceKnown and FT.SellPriceKnown(id)
+    if not v and FT.Feed and FT.Feed.Forecast then v = select(4, FT.Feed.Forecast(id)) end
+    if v then return v * C.LISTING, true end
+    if FT.Cached and FT.Cached(id) then return 0, true end -- (loaded, and no vendor takes it: free but for the silver)
+    if FT.RequestItem then FT.RequestItem(id, true) end
+    return (sell or 0) * 0.25 * C.LISTING, false
+end
+-- the auction house's own fee for the shortest listing, asked of the game while you're there (an answer it has at once)
+function C.AskFee(id)
+    local AH = C_AuctionHouse
+    if fees[id] or not (FT.ahOpen and AH and AH.CalculateCommodityDeposit) then return end
+    if not (FT.Buy and FT.Buy.IsCommodity and FT.Buy.IsCommodity(id)) then return end
+    local ok, d = pcall(AH.CalculateCommodityDeposit, id, 1, 200)
+    if ok and type(d) == "number" and d > 0 then fees[id] = d / 200 end
+end
 
 ---------------------------------------------------------------------------
 -- What the price will likely do
@@ -72,12 +96,20 @@ function C.Ahead(id, now)
     if not (f and p0 and p0 > 0 and now and now > 0) then return nil end
     return f + math.log(p0 / now)
 end
+-- the most to pay for one: 80% of what it really sold for (the robot's). nil: it isn't one to buy at any likely price
+function C.Top(id)
+    local F = FT.Feed
+    return F and F.Forecast and select(3, F.Forecast(id)) or nil
+end
 -- what a buy at `now` makes, after everything it costs to sell again (a log); 0 and under: not a buy. nil: not read
 function C.Score(id, now)
     now = now or FT.Price(id)
     local g = C.Ahead(id, now)
     if not g then return nil end
-    return g - C.FEE - C.DEPOSIT * C.Deposit(id) / now
+    local score = g - C.FEE - C.DEPOSIT * C.Deposit(id, now) / now
+    local top = C.Top(id)
+    if not top or now > top then return math.min(score, 0) end -- (too near what it always costs: the fees eat it)
+    return score
 end
 
 ---------------------------------------------------------------------------
@@ -130,7 +162,8 @@ function C.Plan(id, now, perDay, budget, score)
     local gold = C.Gold()
     local R = C.Rules(gold)
     local cash = math.max(0, math.min(budget or gold, gold * (1 - C.RESERVE)))
-    local dep = C.Deposit(id)
+    C.AskFee(id)
+    local dep = C.Deposit(id, now)
     local listed = select(4, FT.Price(id)) or 0
     local n = math.min(R.bet * gold, cash) / (now + dep)
     n = math.min(n, (perDay or PerDay(id)) * C.DAY)
@@ -141,10 +174,11 @@ function C.Plan(id, now, perDay, budget, score)
     if up then n = math.min(n, math.max(1, up)) end
     n = math.floor(n)
     if n < 1 then return nil end
-    local expected = n * now * (math.exp(score) - 1)
+    local expected = n * now * (math.exp(score) - 1) - math.max(0, C.FEE_MIN - dep * n)
     if expected < math.max(100, R.least * gold) then return nil end
     -- max: the most to pay for one - a little over the price, never past where the gold's gone
-    return { n = n, unit = now, max = math.max(now, math.floor(now * math.min(1.05, math.exp(score)))), spend = n * now, sell = C.SellAt(now, R), out = C.OutAt(now), last = time() + C.DAYS * 86400,
+    local top = math.floor(math.min(now * math.min(1.05, math.exp(score)), C.Top(id) or math.huge))
+    return { n = n, unit = now, max = math.max(now, top), spend = n * now, sell = C.SellAt(now, R), out = C.OutAt(now), last = time() + C.DAYS * 86400,
         expected = expected, score = score, strong = score >= C.STRONG, profit = R.profit }
 end
 local function Round(v) return math.max(1, math.floor(v + 0.5)) end
@@ -204,7 +238,7 @@ function C.Craft(r, e, perDay, budget)
     local read = FT.Feed and FT.Feed.Read and FT.Feed.Read(out)
     -- (what it really sold for, not a listing nobody buys)
     local sell = (read and read.vwap and read.vwap > 0) and math.min(now, read.vwap) or now
-    local cost = e.cost * 1.03 + C.Deposit(out) * qty -- (materials a little into the pile, and one deposit)
+    local cost = e.cost * 1.03 + C.Deposit(out, sell) * qty -- (materials a little into the pile, and one deposit)
     local g = C.Fresh() and C.Ahead(out, now) or 0
     local score = math.log(sell * 0.93 * qty / cost) + math.min(0, g * 0.5)
     if score <= C.CRAFT then return nil end

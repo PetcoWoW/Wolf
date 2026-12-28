@@ -201,10 +201,25 @@ function I.Buys(fn)
     local acc = I.Scan(fn)
     if not acc then return nil end
     local out = {}
+    -- (Update 187) each at the price it has now: a look at the auction house since the list was made can find the cheap ones
+    -- gone (no buy any more) or fewer of them (a smaller one)
+    local CE, moved = FT.Calls, false
+    local live = CE and CE.On()
     for _, x in ipairs(acc.buys) do
-        local m = I.BuyMath(x)
+        local m
+        if live then
+            local now, _, _, _, gone = FT.Price(x.id)
+            if now and not gone and now ~= x.now then
+                x.now, x.dev, moved = now, now / x.usual - 1, true
+                x.c = FT.Engine.Call(x.id) or x.c
+            end
+            if now and not gone and x.c.verdict == "BUY" and (CE.Score(x.id, now) or 0) > 0 then m = I.BuyMath(x) end
+        else
+            m = I.BuyMath(x)
+        end
         if m and m.expected > 0 then x.m = m; out[#out + 1] = x end
     end
+    if moved then table.sort(out, I.Better) end
     -- (Update 187, Jay: spread the calls) the ones that are this player's today, as many as the plan's rules hold at once,
     -- and no more than Wolf's share of the gold together
     local C = FT.Calls

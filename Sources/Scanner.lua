@@ -1388,6 +1388,13 @@ end
 -- searched one by one (a dozen at most, every 10 minutes). Wolf Beta: a quick full scan when the newest prices are
 -- over an hour old (once an hour at most). Either gives way to anything you do.
 S.BOOK_EVERY, S.BOOK_MAX = 600, 12
+-- the buys on Invest's list (Extra/Logic24.lua), best first
+function S.BuyIds()
+    local ids = {}
+    local ok, list = pcall(function() return FT.Invest and FT.Invest.Buys and (FT.Invest.Buys()) end)
+    for _, x in ipairs(ok and type(list) == "table" and list or {}) do ids[#ids + 1] = x.id end
+    return ids
+end
 function S.BookIds()
     local ids, seen = {}, {}
     local function Add(id)
@@ -1396,21 +1403,24 @@ function S.BookIds()
             ids[#ids + 1] = id
         end
     end
+    -- (Update 187) Wolf's buys first: a buy is only as good as what's still up
+    for _, id in ipairs(S.BuyIds()) do Add(id) end
     local T = FT.Tabs and FT.Tabs.desk
     local ok, list = pcall(function() return T and T.list or (FT.Desk and FT.Desk.List and (FT.Desk.List())) end)
     for _, x in ipairs(ok and list or {}) do Add(x.id) end
     return ids
 end
 
--- the items behind Today's BUY and SELL calls (6 at most)
+-- the items behind Wolf's buys and Today's BUY and SELL calls (6 at most)
 function S.CallIds()
-    local ids = {}
+    local ids = S.BuyIds()
+    for i = #ids, 7, -1 do ids[i] = nil end
     local T = FT.Tabs and FT.Tabs.desk
     local ok, list = pcall(function() return T and T.list or (FT.Desk and FT.Desk.List and (FT.Desk.List())) end)
     for _, x in ipairs(ok and type(list) == "table" and list or {}) do
+        if #ids >= 6 then break end
         local v = x.verdict or x.signal or x.kind
         if type(x.id) == "number" and (v == "BUY" or v == "SELL") then ids[#ids + 1] = x.id end
-        if #ids >= 6 then break end
     end
     return ids
 end

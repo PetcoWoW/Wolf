@@ -8,16 +8,22 @@ the same: on his house the old buys turned 500g into 317g. Everything below was 
 
 - **A new call engine.** The robot reads every busy item each hour (its last days, its hours, its group, the other auction
   houses) and says where its price is likely going in a day. A buy is only what should still make gold after the cut,
-  the undercut and the deposits it'll lose. Fewer buys, and some hours none: Invest says so. The same playback with the
-  new rules, dips and crafts together (two crafting professions at 300): 100g became 370g and 500g became 734g on his
-  house, on paper; real play makes less, with other people reading the same prices.
+  the undercut and the deposits it'll lose. Fewer buys, and some hours none: Invest says so.
+- **It reads the whole market.** About 1,400 items on a big auction house, not the 500 that sell the most units: the other
+  half of the gold (flasks, Mooncloth, Arcanite Bars) was never looked at. And nothing is a buy over 80% of what it
+  really sold for. Played back day by day on the eight US faction houses (Dec 13 to 28), each day knowing only the days
+  before: 932 buys done, 602 made gold, 100g in, 117g back after fees (112g on his house; the first version of the engine
+  101g). Crafts: 139g back (128g on his). On paper; real play makes less, with other people reading the same prices.
+- **A buy is checked while you're at the auction house.** Wolf searches its buys first when you open it. The cheap ones gone:
+  it's off the list. Fewer left: a smaller buy. Buy one past the price it's worth and the question says so. The listing
+  fee is the auction house's own.
 - **Every buy comes with its whole plan:** how many, what to sell at, when to get out, the last day. What you bought keeps
   that plan, and the item card, the tooltip, Holdings and the alert bar all say that one. The bar says when it's time.
 - **Crafts are calls.** What your characters can make that pays 12%+ after the fees, how many really sell, beside the buys
   on Invest, the most gold first. No disenchant calls any more: they made next to nothing.
 - **Scored in gold, strictly.** "134 of 166 made gold. 100g in, 122g back after fees." Every call is bought on paper at
   what was really listed, sold by its plan, the cut and the deposits off. (It counted "right" before, at prices nobody
-  could buy at.) STRONG is a call of the kind that made 20% on average.
+  could buy at.) STRONG is a call of the kind that made 25% on average.
 - **Not everyone gets the same calls.** On a busy auction house each Wolf sees its own share of the good ones: a third of
   the buyers on one craft took nine tenths of its gold.
 - **Small bets, many of them:** 3% of your gold a buy (8% under 200g), a little kept back for listing fees.

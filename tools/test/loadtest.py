@@ -6293,7 +6293,7 @@ step("call engine", function()
   local A, B, X, D = 9988001, 9988002, 9988003, 9988004
   local gold, px, fc, held, at = 50000, {}, {}, {}, time() - 600
   local ok, err = pcall(function()
-    F.Forecast = function(id) if fc[id] then return fc[id][1], fc[id][2] end end
+    F.Forecast = function(id) if fc[id] then return fc[id][1], fc[id][2], fc[id][3] or fc[id][3] == nil and 1e9 or nil, fc[id][4] end end
     F.ForecastT = function() return at end
     F.EngineRecord = function() return { buy = { n = 0, made = 0, into = 0, back = 0 }, craft = { n = 166, made = 134, into = 1000, back = 1218 }, strong = { n = 415, made = 278, into = 1000, back = 1178 }, plain = { n = 12, made = 6, into = 100, back = 90 } } end
     F.Read = function(id) if px[id] then return { usual = 2000, vwap = 1500, swing = 0.2, thru = 0.7, salesx = 1 } end end
@@ -6312,12 +6312,15 @@ step("call engine", function()
     FT.db.sellAlerts, FT.db.engineT = nil, nil
     -- the line the robot writes: hundredths of a log, base 36, "-" for down
     do
-      local h = { fc = "7pzr=b;7pzs=-a;zz;=;", items = { [tonumber("7pzr", 36)] = { p = 1500 } }, t = 5, er = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16" }
+      local h = { fc = "7pzr=b;7pzs=-a,wg,2s;7pzt=1,zz;zz;=;", items = { [tonumber("7pzr", 36)] = { p = 1500 } }, t = 5, er = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16" }
       local House = F.House
       F.House = function() return h end
       local f, p0 = keep.fc(tonumber("7pzr", 36))
       assert(f == 0.11 and p0 == 1500, "a forecast read: " .. tostring(f))
       assert(keep.fc(tonumber("7pzs", 36)) == -0.10 and keep.fc(1) == nil, "one going down, one not there")
+      assert(select("#", keep.fc(tonumber("7pzr", 36))) == 4 and select(3, keep.fc(tonumber("7pzr", 36))) == nil, "no ceiling: not one to buy")
+      assert(select(3, keep.fc(tonumber("7pzs", 36))) == 1168 and select(4, keep.fc(tonumber("7pzs", 36))) == 100, "the most to pay, and a vendor's price")
+      assert(keep.fc(tonumber("7pzt", 36)) == 0.01 and select(3, keep.fc(tonumber("7pzt", 36))) == nil, "half of it: none")
       local r = keep.er()
       assert(r.buy.n == 1 and r.craft.back == 8 and r.strong.made == 10 and r.plain.into == 15, "the record's sixteen numbers")
       h.er = "1,2,3"; assert(keep.er() == nil, "a record cut short: none")
@@ -6332,6 +6335,34 @@ step("call engine", function()
     assert(math.abs(C.Score(A) - (0.22 - 8 * 40 / 1500)) < 1e-9, "its deposit, eight times over")
     FT.SellPriceKnown = function() return 0 end
     assert(C.Score(B) == nil, "not read: no word")
+    -- never over the most it's worth paying, whatever the forecast says
+    fc[A] = { 0.30, 1500, 1499 }; assert(C.Score(A) == 0, "a copper over its ceiling: no buy")
+    fc[A] = { 0.30, 1500, 1500 }; assert(C.Score(A) > 0.2, "at it: a buy")
+    fc[A] = { 0.30, 1500, false }; assert(C.Score(A) == 0, "none sent: not one to buy")
+    -- a listing's fee: the game's vendor price, the robot's when the game hasn't loaded it, a guess when nobody knows; the
+    -- auction house's own word over all of them
+    fc[A] = { 0.30, 1500, 1500, 100 }
+    FT.SellPriceKnown = function() return nil end
+    local cached, ask = FT.Cached, FT.RequestItem
+    local asked = 0
+    FT.Cached, FT.RequestItem = function() return false end, function() asked = asked + 1 end
+    local d, known = C.Deposit(A); assert(math.abs(d - 20) < 1e-9 and known, "the robot's vendor price")
+    fc[A] = { 0.30, 1500 }
+    d, known = C.Deposit(A, 1000); assert(math.abs(d - 50) < 1e-9 and not known and asked == 1, "not known: never free")
+    FT.Cached = function() return true end
+    d, known = C.Deposit(A, 1000); assert(d == 0 and known, "loaded, and no vendor takes it")
+    FT.Cached, FT.RequestItem = cached, ask
+    do
+      local open, isC, was = FT.ahOpen, FT.Buy.IsCommodity, C_AuctionHouse.CalculateCommodityDeposit
+      FT.ahOpen, FT.Buy.IsCommodity = true, function() return true end
+      C_AuctionHouse.CalculateCommodityDeposit = function(id, dur, n) return 7 * n end
+      C.AskFee(A); assert(C.Deposit(A) == 7, "the auction house's own fee")
+      C.Fees[A] = nil
+      C_AuctionHouse.CalculateCommodityDeposit = function() error("no") end
+      C.AskFee(A); assert(C.Fees[A] == nil, "no answer: as before")
+      FT.ahOpen, FT.Buy.IsCommodity, C_AuctionHouse.CalculateCommodityDeposit = open, isC, was
+    end
+    FT.SellPriceKnown = function() return 0 end
     -- on, and a missed hour doesn't bring the old rules back
     assert(C.On() and C.Fresh(), "on and fresh")
     local fct = F.ForecastT
@@ -6357,6 +6388,21 @@ step("call engine", function()
     E.UpAt = function() return 30 end
     assert(C.PlanFor(A).n == 30, "no more than what's up at that price")
     E.UpAt = function() return 500 end
+    fc[A] = { 0.30, 1500, 1520 }; assert(C.PlanFor(A).max == 1520, "the most to pay: never over its ceiling, " .. C.PlanFor(A).max)
+    -- the list on Invest follows a look at the auction house: the cheap ones gone, no buy; fewer up, a smaller one
+    do
+      local scan = I.Scan
+      local row = { id = A, now = 1500, usual = 2000, dev = -0.25, perDay = 2000, c = E.Call(A) }
+      I.Scan = function() return { buys = { row } } end
+      E.Forget(); assert(#I.Buys() == 1 and row.m.n == 100, "a buy")
+      assert(FT.Scanner.BuyIds()[1] == A and FT.Scanner.BookIds()[1] == A, "looked at first when the auction house opens")
+      E.UpAt = function() return 12 end; assert(I.Buys()[1].m.n == 12, "12 left: 12")
+      E.UpAt = function() return 500 end
+      px[A] = 1600; E.Forget(); assert(#I.Buys() == 0, "over its ceiling now: gone from the list")
+      px[A] = 1500; E.Forget(); assert(#I.Buys() == 1, "and back when it's back")
+      I.Scan = scan
+    end
+    fc[A] = { 0.30, 1500 }
     assert(C.Plan(A, 1500, 2000, 30000, 0.2).n == 20, "no more than what's left to spend")
     gold = 1000
     assert(C.PlanFor(A) == nil, "10 silver: can't buy one at 15")

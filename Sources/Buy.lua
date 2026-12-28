@@ -131,6 +131,14 @@ local function Dearer(p, unit)
     return "\n\n" .. FT.C("down", L["Dearer than the order book showed (%s each): some lots were bought meanwhile."]:format(FT.Money(expected)))
 end
 
+-- (Update 187) one of Wolf's buys, and the cheap ones are gone: each now costs over the most it's worth paying
+local function OverPlan(p, unit)
+    local C = FT.Calls
+    local top = p.call and C and C.On() and C.Top(p.itemID)
+    if not (top and unit and unit > top) or unit <= 0 then return "" end
+    return "\n\n" .. FT.C("down", L["Over %s each this stops being a buy: take fewer, or let it go."]:format(FT.Money(math.floor(top))))
+end
+
 -- why a purchase can't start now (nil: it can)
 local function CantStart()
     if not B.Possible() then return FT.House.Why(L["Talk to an auctioneer to buy."]) end
@@ -158,6 +166,8 @@ function B.Start(itemID, qty, expectedUnit, opts)
     FT.Scanner.otherAt = GetTime() -- live searches wait while we talk to the server
     local p = { kind = commodity and "commodity" or "item", itemID = itemID, qty = commodity and qty or 1, expected = expectedUnit,
         ask = opts and opts.ask, close = opts and opts.close, quiet = opts and opts.quiet }
+    local ok, call = pcall(function() return FT.Engine and FT.Engine.Call(itemID) end)
+    p.call = ok and call and call.verdict == "BUY" or nil
     pending = p
     Arm(p)
     local asked
@@ -223,6 +233,7 @@ FT.On("COMMODITY_PRICE_UPDATED", function(unit, total)
     else
         text = text .. Dearer(p, unit)
     end
+    text = text .. OverPlan(p, unit)
     Ask(p, text, changed)
     WatchQuote(p)
 end)

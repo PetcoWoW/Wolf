@@ -609,18 +609,25 @@ function F.Forecast(itemID, house)
     local h = F.House(house)
     if not (h and type(h.fc) == "string" and h.fc ~= "") then return nil end
     if not h.fcOf then
-        local t = {}
-        for id, sign, v in h.fc:gmatch("(%w+)=(%-?)(%w+);") do
+        -- (what could be a buy has two more: ",the most to pay for it,what a vendor pays")
+        local t, top, vendor = {}, {}, {}
+        for id, sign, v, rest in h.fc:gmatch("(%w+)=(%-?)(%w+)([,%w]*);") do
             local n = Dec(v)
             id = Dec(id)
-            if id and n then t[id] = (sign == "-" and -n or n) / 100 end
+            if id and n then
+                t[id] = (sign == "-" and -n or n) / 100
+                if rest ~= "" then
+                    local m, p = rest:match("^,(%w+),(%w+)$")
+                    top[id], vendor[id] = m and Dec(m), p and Dec(p)
+                end
+            end
         end
-        h.fcOf = t
+        h.fcOf, h.fcTop, h.fcVendor = t, top, vendor
     end
     local f = h.fcOf[itemID]
     if not f then return nil end
     local e = h.items[itemID]
-    return f, e and e.p or nil
+    return f, e and e.p or nil, h.fcTop[itemID], h.fcVendor[itemID]
 end
 -- when it was made (nil: none here)
 function F.ForecastT(house)
