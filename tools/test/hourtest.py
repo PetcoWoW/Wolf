@@ -307,7 +307,7 @@ else
   Wait("a scan", function() FT.Scanner.mode = "full" end, function() FT.Scanner.mode = nil end)
   Wait("the auction house", function() FT.ahOpen = true end, function() FT.ahOpen = false end)
   Fresh(T .. "/hour.lua"); Unseen()
-  FT.ahOpen = true; F.HourTick(); mock.run(1300, 5); FT.ahOpen = false
+  FT.ahOpen = true; F.HourTick(); mock.run(1210, 5); mock.run(60, 0.1); FT.ahOpen = false
   if F.Time("faction") == T0 then Bad("the auction house for 20 minutes: it should have come in") end
 
   -- at the auction house the big craft list waits until you leave: not worked out again in the middle of buying
@@ -315,7 +315,7 @@ else
   FT.Craft.ProfitCrafts(); mock.run(20, 0.1)
   FT.Job = function(name, ...) if name == "craftProfit" then crafts = crafts + 1 end return job(name, ...) end
   Fresh(T .. "/hour.lua"); Unseen()
-  FT.ahOpen = true; F.HourTick(); mock.run(1300, 5); FT.Craft.ProfitCrafts(); mock.run(20, 0.1)
+  FT.ahOpen = true; F.HourTick(); mock.run(1210, 5); mock.run(60, 0.1); FT.Craft.ProfitCrafts(); mock.run(20, 0.1)
   if F.Time("faction") == T0 then Bad("at the auction house: the hour didn't come in") end
   if crafts ~= 0 then Bad("at the auction house: the craft list was worked out again", crafts, "times") end
   FT.ahOpen = false; mock.fire("AUCTION_HOUSE_CLOSED"); FT.Craft.ProfitCrafts(); mock.run(20, 0.1)
