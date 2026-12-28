@@ -692,6 +692,7 @@ function FT.Duration(secs)
     return string.format(L["%d min"], m)
 end
 local MAX_SAVED = 50
+local MAX_KEPT = 120 -- (Update 187) ...and the best run of each place past those, up to this many in all
 local RATE_AFTER = 600
 Ses.RATE_AFTER = RATE_AFTER -- gold an hour shows from this many seconds into a session
 
@@ -1236,6 +1237,34 @@ end
 local BATTLEGROUNDS = { ["Alterac Valley"] = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true }
 Ses.BATTLEGROUNDS = BATTLEGROUNDS
 
+-- (Update 187, Jay's Sessions S1) what a session is made of, as it's counted: its nodes, its kills and what dropped, and
+-- its time in each zone
+--   s.nodes = { [object] = { c, items = { [id] = n } } }, s.kills, s.drops = { [id] = bodies }, s.zones = { [zone] = secs }
+local function NoteFrom(s, id)
+    for _, w in ipairs(FT.Farm and FT.Farm.TakeWindows and FT.Farm.TakeWindows(id) or {}) do
+        for obj, o in pairs(w.nodes) do
+            s.nodes = s.nodes or {}
+            local n = s.nodes[obj] or { c = 0, items = {} }
+            s.nodes[obj] = n
+            n.c = n.c + o.c
+            for i, q in pairs(o.items) do n.items[i] = (n.items[i] or 0) + q end
+        end
+        if w.kills > 0 then s.kills = (s.kills or 0) + w.kills end
+        for i, q in pairs(w.mobs) do s.drops = s.drops or {}; s.drops[i] = (s.drops[i] or 0) + q end
+    end
+end
+-- the time since the last look goes to the zone you were in then
+local function NoteZone(s)
+    if not s then return end
+    local now, z = Ses.Elapsed(s), Zone()
+    if s.zoneNow and now > (s.zoneAt or 0) then
+        s.zones = s.zones or {}
+        s.zones[s.zoneNow] = (s.zones[s.zoneNow] or 0) + now - (s.zoneAt or 0)
+    end
+    s.zoneNow, s.zoneAt = z ~= "?" and z or s.zoneNow, now
+end
+FT.On("ZONE_CHANGED_NEW_AREA", function() NoteZone(FT.db and FT.db.session) end)
+
 -- seconds it has run (pauses left out)
 function Ses.Elapsed(s)
     s = s or FT.db.session
@@ -1323,6 +1352,7 @@ function Ses.Start(auto)
     FT.db.session = { who = FT.charKey, start = time(), since = time(), secs = 0, items = {}, money = 0, zone = Zone(), auto = auto or nil,
         lastAt = time(), loots = 0, instance = inside and ikind or nil,
         runZone = inside and (ikind == "party" or ikind == "raid") and Zone() or nil } -- (Update 160: its runs)
+    NoteZone(FT.db.session)
     if not auto then
         FT.Print(L["Session started: everything you loot and the gold you trade counts. Stop it with a right-click on the minimap button."])
     end
@@ -1485,9 +1515,14 @@ function Ses.Stop(why, at)
     end
     NoteEnd(s, why, true)
     local sum = Ses.Summary(s)
+    NoteZone(s)
+    s.zoneNow, s.zoneAt = nil, nil
     s.secs = Ses.Elapsed(s)
     s.stop = at
     s.worth = math.floor(sum.worth)
+    -- (Update 187) what each thing was worth as it ended, so its page adds up to what it made
+    s.vals = {}
+    for _, it in ipairs(sum.items) do if (it.value or 0) >= 1 then s.vals[it.id] = math.floor(it.value) end end
     s.kind = KindOf(s) -- (v0.68) for Spots: what you farmed there (herbs, mining, skinning, cloth, mobs)
     -- (v0.68) your best this week: the best gold an hour of your sessions of the last 7 days (20 minutes or more)
     local bestWeek = true
@@ -1507,7 +1542,7 @@ function Ses.Stop(why, at)
     s.name = s.name or string.format("%s, %d min", s.zone or "?", math.floor(s.secs / 60 + 0.5))
     FT.db.sessions = FT.db.sessions or {}
     table.insert(FT.db.sessions, 1, s)
-    for i = #FT.db.sessions, MAX_SAVED + 1, -1 do FT.db.sessions[i] = nil end
+    Ses.Trim()
     FT.db.session = nil
     -- (Update 160, Jay: "send a chat message when a session ends only, short line with how much they made + gp/hour")
     -- one line in chat (Settings > Alerts: Session summary in chat); the quiet log keeps it either way
@@ -1522,6 +1557,27 @@ function Ses.Stop(why, at)
 end
 
 function Ses.List() return FT.db.sessions or {} end
+-- a session's gold an hour (nil: under 10 minutes, too short to say)
+function Ses.RateOf(s)
+    return (s.secs or 0) >= RATE_AFTER and (s.worth or 0) / s.secs * 3600 or nil
+end
+-- (Update 187) the oldest go past 50, but never the best run of a place and kind
+function Ses.Trim()
+    local list = FT.db.sessions
+    if not list or #list <= MAX_SAVED then return end
+    local best = {}
+    for _, s in ipairs(list) do
+        local r = Ses.RateOf(s)
+        local key = (s.zone or "?") .. ":" .. (s.kind or KindOf(s))
+        if r and (not best[key] or r > best[key].r) then best[key] = { s = s, r = r } end
+    end
+    for i = #list, 1, -1 do
+        if #list <= MAX_SAVED then break end
+        local s = list[i]
+        local b = best[(s.zone or "?") .. ":" .. (s.kind or KindOf(s))]
+        if not (b and b.s == s) or #list > MAX_KEPT then table.remove(list, i) end
+    end
+end
 
 -- (Update 72) your farming at a glance, the last `days` (7): { n, secs, worth, perHour, dungeonSecs, worldSecs,
 -- kinds = { [kind] = secs }, best (the session with the best gold an hour, 20 minutes or more), top = { id, qty,
@@ -1557,6 +1613,7 @@ end
 -- a saved session renamed (empty: its zone and length again), or deleted
 function Ses.Rename(s, name)
     name = name and name:gsub("^%s+", ""):gsub("%s+$", "") or ""
+    s.named = name ~= "" or nil -- (Update 187) a name of yours: the list says it, not the zone
     s.name = name ~= "" and name or string.format("%s, %d min", s.zone or "?", math.floor((s.secs or 0) / 60 + 0.5))
     FT.Fire("FT_SESSION_CHANGED")
 end
@@ -2179,7 +2236,10 @@ FT.On("CHAT_MSG_LOOT", function(msg)
             if not s then return end
         end
         if s.paused and s.idle then
-            if not Wake(s, id, n, msg) then return end
+            if not Wake(s, id, n, msg) then
+                if FT.Farm and FT.Farm.TakeWindows then FT.Farm.TakeWindows(id, true) end -- (its node waits with it)
+                return
+            end
             s = FT.db.session
         end
     end
@@ -2192,6 +2252,8 @@ FT.On("CHAT_MSG_LOOT", function(msg)
         local now = time()
         if s.auto then NoteGap(s, now) end
         s.items[id] = (s.items[id] or 0) + n
+        NoteFrom(s, id)
+        NoteZone(s)
         -- what it was worth when found (the session's page shows then against now)
         s.found = s.found or {}
         s.found[id] = (s.found[id] or 0) + math.floor((Ses.UnitValue(id) or 0) * n)
@@ -2214,6 +2276,7 @@ FT.On("CHAT_MSG_MONEY", function(msg)
         -- (coin wakes it the same way: twice; the coin of the first is held with it)
         if not Wake(s, nil, nil, msg) then
             if s.waking then s.waking.money = (s.waking.money or 0) + Ses.ParseMoney(msg); s.waking.loots = (s.waking.loots or 0) + 1 end
+            if FT.Farm and FT.Farm.TakeWindows then FT.Farm.TakeWindows(nil, true) end
             return
         end
         s = FT.db.session
@@ -2224,6 +2287,8 @@ FT.On("CHAT_MSG_MONEY", function(msg)
         local now = time()
         if s.auto then NoteGap(s, now) end
         s.money = (s.money or 0) + c
+        NoteFrom(s, nil)
+        NoteZone(s)
         s.lastAt, s.loots = now, (s.loots or 0) + 1
         local from = LootFrom(now)
         if from == "pocket" then s.pocketGold = (s.pocketGold or 0) + c; s.pocketValue = (s.pocketValue or 0) - c end

@@ -154,6 +154,56 @@ local function Prune(d)
     PruneOf(d.objs, 300)
 end
 
+-- (Update 187, Jay: sessions by node) what each loot window held, by the node or the mob it came from, until the game's loot
+-- lines say you took it (Portfolio.lua counts it into the session then). A window: { t, zone, ids = { [item] = true }, coin,
+-- nodes = { [object] = { c, items } }, kills, mobs = { [item] = bodies it came from } }
+local WINDOW_FOR, HELD_FOR = 6, 185
+local windows, touched, touchedN = {}, {}, 0
+local function NoteWindow(zone)
+    local w = { t = time(), zone = zone, ids = {}, nodes = {}, kills = 0, mobs = {} }
+    local fishing = IsFishingLoot and IsFishingLoot()
+    if touchedN > 3000 then touched, touchedN = {}, 0 end
+    for slot = 1, GetNumLootItems() do
+        local link = GetLootSlotLink(slot)
+        if FT.Secret(link) then link = nil end
+        local id = link and tonumber(link:match("item:(%d+)"))
+        if id then w.ids[id] = true else w.coin = true end
+        local src = not fishing and GetLootSourceInfo and { GetLootSourceInfo(slot) } or {}
+        for k = 1, #src, 2 do
+            local guid, n = src[k], tonumber(src[k + 1]) or 1
+            local kind, num = NpcFromGUID(guid)
+            local first = kind and num and not touched[guid]
+            if first then touched[guid] = true; touchedN = touchedN + 1 end
+            if kind == "GameObject" and num then
+                local o = w.nodes[num] or { c = 0, items = {} }
+                w.nodes[num] = o
+                if first then o.c = o.c + 1 end
+                if id then o.items[id] = (o.items[id] or 0) + n end
+            elseif kind == "Creature" and num then
+                if first then w.kills = w.kills + 1 end
+                if id then w.mobs[id] = (w.mobs[id] or 0) + 1 end
+            end
+        end
+    end
+    if next(w.nodes) or next(w.mobs) or w.kills > 0 then windows[#windows + 1] = w end
+end
+-- the windows an item (nil: coin) just came out of, each given once. hold: kept back, for a loot that may not count
+function F.TakeWindows(id, hold)
+    local now, out, keep = time(), {}, {}
+    for _, w in ipairs(windows) do
+        local mine = id and w.ids[id] or (not id and w.coin)
+        if now - w.t > (w.held and HELD_FOR or WINDOW_FOR) then -- too old: gone
+        elseif w.held or (mine and not hold) then
+            if hold then keep[#keep + 1] = w else out[#out + 1] = w end
+        else
+            if mine then w.held = true end
+            keep[#keep + 1] = w
+        end
+    end
+    windows = keep
+    return out
+end
+
 function F.OnLoot()
     if not (GetNumLootItems and GetLootSlotLink) then return end
     local d = DB()
@@ -163,6 +213,7 @@ function F.OnLoot()
     local zname = ZoneName()
     local z = ZoneRec(zname)
     Tick(z)
+    pcall(NoteWindow, zname)
     local fishing = IsFishingLoot and IsFishingLoot()
     local newMobs = false
     for slot = 1, GetNumLootItems() do

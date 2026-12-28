@@ -1453,10 +1453,12 @@ step("sessions list", function()
     ST.Refresh()
     mock.layout.Settle(WolfOfBootyBayFrame)
     assert(WolfOfBootyBayFrame:IsShown(), "Wolf's window is open")
-    -- (Update 174, Jay's L1) the list, newest first by day, and the session picked beside it
-    assert(ST.Picked() and ST.Picked().zone == "Felwood", "the newest session is picked: " .. tostring(ST.Picked() and ST.Picked().zone))
+    -- (Update 187, Jay's S1) best runs first: the best gold an hour on top and opened, a click opens another in place
+    assert(ST.Picked() and ST.Picked().worth == 2020000, "the best run an hour is opened: " .. tostring(ST.Picked() and ST.Picked().zone))
     ST.Pick(FT.db.sessions[2])
-    assert(ST.Picked() == FT.db.sessions[2], "a click picks a session")
+    assert(ST.Picked() == FT.db.sessions[2], "a click opens a run")
+    ST.Toggle(FT.db.sessions[2])
+    assert(ST.Picked() == nil, "and closes it")
     ST.Pick(FT.db.sessions[1])
     local paint = os.getenv("WOLF_PAINT")
     if paint and paint ~= "" then
@@ -1470,9 +1472,10 @@ step("sessions list", function()
     for _, t in ipairs(texts) do
       if t.out then cut = cut + 1; print("cut: " .. Plain(t.text)) end
       local p = Plain(t.text)
-      if p == "TODAY" or p == "YESTERDAY" then heads[p] = true end
+      if p:find("^Today, %d") then heads.TODAY = true end
+      if p == "Your best run" then heads.best = true end
     end
-    assert(heads.TODAY, "the list's days: TODAY")
+    assert(heads.TODAY and heads.best, "when each was, and the best run on top")
     for _, o in ipairs(found or {}) do print("overlap: " .. Plain(o[1].text) .. " x " .. Plain(o[2].text)) end
     print("sessions: overlaps " .. tostring(#(found or {})) .. ", cut " .. cut)
     assert(#(found or {}) == 0 and cut == 0, "the list and the session fit")
@@ -1511,7 +1514,6 @@ step("sessions list", function()
     strat.runs = { { secs = 1500, worth = 500000 } }
     assert(ST.Show() == "all", "All to start")
     ST.SetShow("dungeons")
-    assert(ST.Picked() == strat, "Dungeons: the run picked, " .. tostring(ST.Picked() and ST.Picked().zone))
     -- (Update 175, Jay's screenshot: Herbs with nothing in it, "Part of this page broke · attempt to call a nil
     -- value") a filter with no sessions: no error, nothing picked, the detail says so
     for _, k in ipairs({ "herbs", "mining", "mobs" }) do
@@ -1519,7 +1521,6 @@ step("sessions list", function()
       local e0 = #mock.errors
       local okk, e = pcall(ST.SetShow, k)
       assert(okk and #mock.errors == e0, k .. " with none: no error (" .. tostring(e or mock.errors[#mock.errors]) .. ")")
-      assert(ST.Picked() == nil, k .. " with none: nothing picked")
     end
     ST.SetShow("all")
     -- every shape of saved session the tracker has made since v0.57, each filter: no error
@@ -1538,6 +1539,7 @@ step("sessions list", function()
     FT.db.sessions = shapes
     for _, k in ipairs({ "all", "dungeons", "herbs", "mining", "mobs" }) do
       local e0 = #mock.errors
+      for _, by in ipairs({ "new", "made", "rate" }) do assert(pcall(ST.SetSort, by)) end
       local okk, e = pcall(ST.SetShow, k)
       assert(okk and #mock.errors == e0, "every shape, " .. k .. ": no error (" .. tostring(e or mock.errors[#mock.errors]) .. ")")
       for _, x in ipairs(shapes) do
@@ -2050,6 +2052,79 @@ step("session pockets and boxes", function()
   assert(ok, err)
 end)
 -- a saved session opened: what was found, then and now
+-- (Update 187, Jay: "show me what I actually got, by node") a session keeps its nodes, kills and zones, and the page reads them
+step("session nodes", function()
+  if mock.reloaded then return end
+  local keepS, keepL, keepZone, keepLoot, keepInv = FT.db.session, FT.db.sessions, GetRealZoneText, mock.loot, FT.Session.IsBound
+  local zone = "Felwood"
+  GetRealZoneText = function() return zone end
+  local ST = FT.Tabs.sessions
+  local ok, err = pcall(function()
+    FT.db.session, FT.db.sessions = nil, {}
+    FT.Session.Start()
+    local s = FT.Session.Current()
+    local k = 0
+    local function Loot(list, kind, obj)
+      k = k + 1
+      local guid = kind .. "-0-1-1-1-" .. obj .. "-" .. string.format("%010X", 900000 + k)
+      mock.loot = {}
+      for _, x in ipairs(list) do mock.loot[#mock.loot + 1] = { id = x[1], qty = x[2], sources = { guid, x[2] } } end
+      mock.fire("LOOT_READY"); mock.fire("LOOT_OPENED")
+      for _, x in ipairs(list) do mock.fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. x[1] .. "::::::::60:::::|h[Item " .. x[1] .. "]|h|r" .. (x[2] > 1 and ("x" .. x[2]) or "") .. ".") end
+      mock.fire("LOOT_CLOSED")
+      mock.now = mock.now + 60
+    end
+    Loot({ { 8846, 3 } }, "GameObject", 142145)
+    Loot({ { 8846, 2 }, { 13468, 1 } }, "GameObject", 142145)
+    Loot({ { 13463, 3 } }, "GameObject", 176584)
+    zone = "Winterspring"; mock.fire("ZONE_CHANGED_NEW_AREA")
+    Loot({ { 10620, 4 }, { 12365, 3 } }, "GameObject", 175404)
+    Loot({ { 14047, 2 } }, "Creature", 7105)
+    mock.now = mock.now + 600
+    assert(s.nodes[142145].c == 2 and s.nodes[142145].items[8846] == 5 and s.nodes[142145].items[13468] == 1, "two nodes, their herbs and the lotus")
+    assert(s.nodes[176584].c == 1 and s.nodes[175404].c == 1 and s.nodes[175404].items[10620] == 4, "each kind of node on its own")
+    assert(s.kills == 1 and s.drops[14047] == 1, "a kill and what it dropped")
+    -- a window with nothing taken isn't counted
+    mock.loot = { { id = 8846, qty = 1, sources = { "GameObject-0-1-1-1-142145-00000ABCDE", 1 } } }
+    mock.fire("LOOT_READY"); mock.fire("LOOT_CLOSED")
+    mock.now = mock.now + 10
+    assert(s.nodes[142145].c == 2, "looked at, not taken: not counted")
+    FT.Session.Stop("you")
+    local saved = FT.db.sessions[1]
+    assert(saved == s and saved.zones.Felwood >= 170 and saved.zones.Winterspring >= 600, "its time in each zone")
+    assert(saved.zoneNow == nil and type(saved.vals) == "table", "what it was worth as it ended")
+    -- the page: the rows add up to what it made, the lotus a rare find
+    FT.Show("sessions"); FT.ShowSub("you", "sessions"); ST.SetShow("all"); ST.Pick(saved)
+    mock.layout.Settle(WolfOfBootyBayFrame); ST.Refresh(); mock.layout.Settle(WolfOfBootyBayFrame)
+    local found, texts = mock.layout.Overlaps(WolfOfBootyBayFrame)
+    local seen = {}
+    for _, t in ipairs(texts) do
+      local p = (t.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+      seen[p] = true
+      assert(not t.out, "nothing past an edge: " .. p)
+    end
+    assert(#found == 0, "nothing overlaps")
+    assert(seen["2 nodes"] and seen["rare find"] and seen["1 vein"] and seen["1 drop"], "nodes, veins, a rare find and a drop are said")
+    local three = false
+    for p in pairs(seen) do if p:find("^4 nodes, about %d+ an hour") then three = true end end
+    assert(three, "how many nodes an hour")
+    -- a reload keeps it all (the same table); 50 kept, but a place's best run never goes
+    local list = {}
+    for i = 1, 60 do list[i] = { start = time() - i * 3600, stop = time() - i * 3600 + 1800, secs = 1800, zone = "Felwood", kind = "herbs", items = {}, worth = 10000 } end
+    list[59].worth = 990000
+    list[60].zone, list[60].worth = "Azshara", 5
+    FT.db.sessions = list
+    local best, only = list[59], list[60]
+    FT.Session.Trim()
+    local has = {}
+    for _, x in ipairs(FT.db.sessions) do has[x] = true end
+    assert(#FT.db.sessions == 50 and has[best] and has[only], "50 kept, the best of each place among them: " .. #FT.db.sessions)
+  end)
+  FT.db.session, FT.db.sessions, GetRealZoneText, mock.loot = keepS, keepL, keepZone, keepLoot
+  FT.Session.IsBound = keepInv
+  assert(ok, err)
+end)
+
 step("session details", function()
   FT.Show("sessions")
   local list = FT.Session.List()
