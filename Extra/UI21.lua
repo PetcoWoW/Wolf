@@ -264,6 +264,10 @@ local function FillDips(f)
             FT.Tabs.today and FT.Tabs.today.Headline and FT.Tabs.today.Headline(story.e) or (story.e.title or story.e.text or ""))) or ""
         f.wide.text:SetText(string.format(L["%s items are under their normal price at once%s. That's the market moving, not %s bargains: Wolf holds buys back in the groups the story touched until they settle, and backs only dips that happened on their own."],
             FT.Num(acc.dips), after, FT.Num(acc.dips)))
+        if not held[1] then
+            f.wide.text:SetText(string.format(L["%s items are under their normal price at once. That's the market moving, not %s bargains: Wolf backs only what still makes gold after the fees."],
+                FT.Num(acc.dips), FT.Num(acc.dips)))
+        end
         f.wide:Show()
     else
         f.wide:Hide()
@@ -1027,7 +1031,7 @@ local function BuildYours(p)
             row.rest:SetShown(restRow)
             row.show:SetShown(restRow)
             if restRow then
-                row.rest:SetText(string.format(x.rest == 1 and L["%d more at its normal price: nothing to do"] or L["%d more at their normal price: nothing to do"], x.rest))
+                row.rest:SetText(x.all and string.format(L["All %d at their normal price: nothing to do"], x.rest) or string.format(x.rest == 1 and L["%d more at its normal price: nothing to do"] or L["%d more at their normal price: nothing to do"], x.rest))
                 row.show:SetText(I.yoursAll and L["Hide ‹"] or L["Show ›"])
                 return
             end
@@ -1036,7 +1040,7 @@ local function BuildYours(p)
             row.name:SetText(FT.Num(x.n) .. " " .. (FT.Name(x.id) or FT.ItemText(x.id, 36)))
             local c = x.c
             local words = c and (c.have and (c.have .. ((c.short and c.short ~= "") and (" - " .. c.short) or "")) or c.plain) or L["at its normal price"]
-            row.why:SetText(x.tag == "NORMAL" and L["at its normal price: nothing to do"] or words)
+            row.why:SetText(x.sell and x.sell.line or x.tag == "NORMAL" and L["at its normal price: nothing to do"] or words)
             local g = c and c.group
             local gk = g and FT.Engine and FT.Engine.Group and FT.Engine.Group(x.id)
             local day = gk and FT.Engine.Series and FT.Engine.Series(gk, "1D")
@@ -1079,7 +1083,7 @@ local function BuildYours(p)
     right.foot:SetPoint("BOTTOMLEFT", PAD, 12)
     right.foot:SetPoint("RIGHT", -PAD, 0)
     if right.foot.SetWordWrap then right.foot:SetWordWrap(true) end
-    right.foot:SetText(L["Add from any item's card. A watched item that turns into a clean buy shows on Dips too."])
+    right.foot:SetText(L["A watched item that turns into a clean buy shows on Dips too."])
     right.list = UI.List(right, {
         rowHeight = UI.RowH(31),
         setup = function(row)
@@ -1161,7 +1165,7 @@ function I.FillYours()
     if rest > 0 or I.yoursAll then
         local n = 0
         for _, x in ipairs(rows) do if not x.say then n = n + 1 end end
-        if n > 0 then shown[#shown + 1] = { rest = n } end
+        if n > 0 then shown[#shown + 1] = { rest = n, all = n == #rows and n > 1 } end
     end
     f.left.list:SetEmptyText(L["Nothing in your bags, bank or mail has a price on the market yet."])
     f.left.list:SetItems(shown, true)
@@ -1231,10 +1235,41 @@ function I.FarmFrom()
     table.sort(all)
     return all[3] or all[1]
 end
+-- (Update 187, the tab audit: Farm was an empty page under level 30) until then, what's worth picking up on the way: what
+-- the zones of your level give, by what each sells for here today
+local PICKUPS = {
+    { 1, 14, { 2447, 765, 2449, 785, 2450, 2770, 2835, 2318, 2589 } },          -- Peacebloom ... Copper Ore, Light Leather, Linen
+    { 15, 24, { 785, 2450, 2452, 2453, 3820, 3355, 2771, 2775, 2836, 2319, 2592 } }, -- Bruiseweed ... Tin and Silver Ore, Wool
+    { 25, 60, { 3355, 3356, 3357, 3818, 3821, 2772, 2776, 2838, 4234, 4306 } }, -- Kingsblood ... Iron and Gold Ore, Silk
+}
+function I.PickUps(lv)
+    local out = {}
+    for _, b in ipairs(PICKUPS) do
+        if lv >= b[1] and lv <= b[2] then
+            for _, id in ipairs(b[3]) do
+                local p = FT.Price(id)
+                local s = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
+                if p and p > 0 and (s and s.perDay or 0) >= 20 then out[#out + 1] = { id = id, price = p } end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.price > b.price end)
+    return out
+end
+function I.PickUpText(lv)
+    local bits = {}
+    for i, x in ipairs(I.PickUps(lv)) do
+        if i > 5 then break end
+        bits[#bits + 1] = FT.C("text", FT.Name(x.id) or "?") .. " " .. Money(x.price)
+    end
+    if #bits == 0 then return "" end
+    return "\n\n" .. FT.C("accent", L["Worth picking up at your level, each:"]) .. "\n" .. table.concat(bits, "\n")
+        .. "\n\n" .. L["Sell them at the auction house, not to a vendor."]
+end
 local function NoSpot()
     local lv, from = I.FarmFor(), I.FarmFrom()
     if lv and from and lv + 2 < from then
-        return string.format(L["Nothing here pays at level %d yet: most farms start around level %d. Every spot › shows them."], lv, from)
+        return string.format(L["Nothing here pays at level %d yet: most farms start around level %d. Every spot › shows them."], lv, from) .. I.PickUpText(lv)
     end
     return L["No spot for that here: every spot › shows the rest."]
 end
@@ -1650,7 +1685,7 @@ function I.FillFarm()
     f.hot.newSpots:SetShown(newN > 0)
     f.hot.newSpots:SetLabel(I.farmNewOnly and L["every spot ›"] or string.format(newN == 1 and L["%d new spot from the refresh"] or L["%d new spots from the refresh"], newN))
     f.hot.newSpots:FitText(16) -- (Update 137: as wide as its words, at every text size)
-    f.list:SetEmptyText(NoSpot())
+    f.list:SetEmptyText((NoSpot():gsub("\n.*$", ""))) -- (the picks' side has the rest)
     f.list:SetItems(rows, true)
     local picked
     for _, r in ipairs(all) do if r.sp.n == I.farmPick then picked = r end end

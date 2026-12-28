@@ -436,7 +436,7 @@ function T.RefreshList(keepOffset)
     local items, count = Filtered()
     if items then
         list:SetEmptyText(L["Nothing matches"])
-        countText:SetText(L["%s items"]:format(FT.Num(count)))
+        countText:SetText(count == 1 and L["1 item"] or L["%s items"]:format(FT.Num(count)))
     else
         local reading = FT.Market.Building()
         list:SetEmptyText(reading and L["Reading the market..."] or L["No market data yet: open the auction house and press Full scan."])
@@ -917,7 +917,9 @@ local function ListedCard(card, scans)
     local newest, before = scans[#scans], scans[#scans - 1]
     if not newest then return card:Set("—", L["after a full scan"]) end
     local move = before and (before.value or 0) > 0 and (newest.value / before.value - 1) or nil
-    card:Set(FT.Money(newest.value, "short"), L["%s auctions"]:format(FT.Num(newest.auctions)) .. "  " .. FT.Pct(move))
+    -- (the price feed doesn't say how many auctions: no "— auctions —")
+    local sub = (newest.auctions or 0) > 0 and L["%s auctions"]:format(FT.Num(newest.auctions)) or L["every item at its price"]
+    card:Set(FT.Money(newest.value, "short"), sub .. (move and "  " .. FT.Pct(move) or ""))
 end
 
 -- (Update 86) the market index when the feed has its days (one number for the whole market, and its week); else the
@@ -975,12 +977,24 @@ function T.ShowOverview()
     for _, scan in ipairs(scans) do
         if (scan.value or 0) > 0 then points[#points + 1] = { t = scan.t, value = scan.value } end
     end
-    overview.chart:SetData({
+    -- (Update 187, the tab audit) no scans of your own (the price feed fills Wolf without one): the chart was one dot, or
+    -- empty. The market index, day by day, says more than that
+    local idx = #points < 3 and FT.MarketIndex and FT.MarketIndex.Series and FT.MarketIndex.Series()
+    if idx and #(idx.points or {}) >= 3 then
+        local days = {}
+        for _, p in ipairs(idx.points) do days[#days + 1] = { t = FT.DayStart(p.day) + 43200, value = p.level } end
+        overview.chartTitle:SetText(L["The whole market, day by day (100 = its first day here)"])
+        overview.chart:SetData({ candles = UI.LineCandles(days), mode = "line", lineColor = "accent", tagColor = "accent",
+            fmt = function(v) return ("%.1f"):format(v) end })
+    else
+        overview.chartTitle:SetText(L["Value listed on the auction house, by scan"])
+        overview.chart:SetData({
         candles = UI.LineCandles(points), mode = "line", hourly = true, lineColor = "accent", tagColor = "accent",
         fmt = function(c) return FT.Thousands(c / 10000) .. FT.COIN.gold end,
         emptyTitle = L["No full scans yet"],
         emptyBody = L["Each full scan (yours or Auctionator's) adds a point: the total buyout of everything listed."],
-    })
+        })
+    end
     for _, x in ipairs({ { overview.gainers, true }, { overview.losers, false } }) do
         x[1].list:SetItems(FT.Market.Movers(20, "ch1", x[2]))
     end
@@ -1829,7 +1843,8 @@ function T.ShowItem(id, keepView)
     local call = FT.Call(id) -- (Update 74) the one call
     v.callBadge:Set(call.kind, nil, call.strength, id)
     -- (Update 74) how sure, on the line; its record in the hover (the reason keeps the room)
-    v.callSure:SetText(call.conf and FT.An.ConfText(call.conf) or "")
+    -- (Update 187, the tab audit) only on a call to act on: "nothing to do · Guess" says nothing
+    v.callSure:SetText(call.conf and (call.kind == "BUY" or call.kind == "SELL" or call.kind == "TRIM") and FT.An.ConfText(call.conf) or "")
     -- (Update 74) a buy says how many (days of sales) and the week's cheapest and best day
     local extra = {}
     -- (Update 85) your gold is what cuts it: say so instead of a smaller number that reads like the market's

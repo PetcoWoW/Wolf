@@ -2678,6 +2678,7 @@ FT.On("CHAT_MSG_LOOT", function(msg)
     if not id then
         id, n = Ses.ParseCreate(msg)
         made = id and true or nil
+        if made and FT.Journal and FT.Journal.Made then FT.Journal.Made(id, n or 1) end
     end
     if not id then return end
     local v = FT.Worth(id)

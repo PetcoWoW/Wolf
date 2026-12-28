@@ -11170,6 +11170,88 @@ end)
 -- (standalone rewrite) the deals journal: the auction house's letters read (sold with an invoice - its count from
 -- the subject, a cut learned - sold without one, won, expired, cancelled, two alike, the pace, read again), a deposit
 -- posted, the events as kept and saved, what it brought. Written down and held against tools/test/journal.txt
+step("187: what you make costs its materials, the journal written at the end", function()
+  if mock.reloaded then return end
+  local J, side = FT.Journal, FT.Side()
+  local keep, fix, now = side.journal, side.journalFix911, time()
+  local realFor, realVI, realVB = FT.Craft.RecipeFor, FT.VendorItem, FT.VendorBuy
+  side.journal, side.journalFix911 = "", true
+  FT.Fire("FT_DATA_CLEARED")
+  local ok, err = pcall(function()
+    -- 5 potions a craft from 2 herbs you buy, 1 you farm and 1 vial a vendor sells for 40c
+    FT.Craft.RecipeFor = function(id) if id == 13444 then return { output = 13444, outputQty = 5, reagents = { { itemID = 13463, qty = 2 }, { itemID = 13467, qty = 1 }, { itemID = 8925, qty = 1 } } } end return realFor(id) end
+    FT.VendorItem = function(id) return id == 8925 end
+    FT.VendorBuy = function(id) return id == 8925 and 40 or nil end
+    J.Add("B", 13463, 20, 20000, 0, now - 5000)
+    for i = 1, 4 do mock.fire("CHAT_MSG_LOOT", "You create: |cffffffff|Hitem:13444:0:0:0|h[Item 13444]|h|rx5.") end
+    local ev = J.Events()
+    assert(#ev == 2 and ev[2].k == "M" and ev[2].q == 20, "a run of one craft is one entry: " .. #ev .. " " .. tostring(ev[2] and ev[2].q))
+    J.Add("S", 13444, 10, 30000, 1500, now + 5)
+    J.Add("S", 13463, 5, 7000, 350, now + 6)
+    local tot, rows = J.Summary(0)
+    local pot, herb
+    for _, r in ipairs(rows) do if r.id == 13444 then pot = r elseif r.id == 13463 then herb = r end end
+    -- 4 crafts: 8 bought herbs at 10s, 4 vials at 40c: 81s 60c for 20 potions
+    assert(pot.made == 20 and math.abs(pot.madeCost - 8160) < 1, "its materials' cost: " .. pot.madeCost)
+    assert(math.abs(pot.result - (28500 - 4080)) < 1 and pot.soldMade == 10, "half sold: half the cost off it: " .. pot.result)
+    assert(math.abs(herb.result - (6650 - 5000)) < 1, "the herbs left still cost what they did: " .. herb.result)
+    -- the text kept is what's read back
+    local saved, n = side.journal, #ev
+    FT.Fire("FT_DATA_CLEARED")
+    local again = J.Events()
+    assert(#again == 4 and again[2].k == "M" and again[2].q == 20 and again[3].v == 30000, "read back the same: " .. saved)
+    -- one before the newest goes in its place
+    J.Add("B", 13463, 1, 900, 0, now - 9000)
+    FT.Fire("FT_DATA_CLEARED")
+    assert(J.Events()[1].v == 900 and #J.Events() == 5, "a late letter is of its own time")
+    -- the page
+    FT.ShowSub("you", "journal"); mock.run(0.5)
+  end)
+  FT.Craft.RecipeFor, FT.VendorItem, FT.VendorBuy = realFor, realVI, realVB
+  side.journal, side.journalFix911 = keep, fix
+  FT.Fire("FT_DATA_CLEARED")
+  assert(ok, tostring(err))
+end)
+step("187: the tab audit's fixes", function()
+  local I, C = FT.Invest, FT.Calls
+  -- "usually cheaper Monday" isn't falling; a trap and a price still moving are
+  assert(I.Tag({ verdict = "WAIT", tag = "timing" }) == "NORMAL", "a time tip isn't FALLING")
+  assert(I.Tag({ verdict = "WAIT", tag = "trap" }) == "FALLING" and I.Tag({ verdict = "WAIT", tag = "moving" }) == "FALLING", "a trap still is")
+  assert(I.Why({ verdict = "WAIT", tag = "timing", plain = "usually 10% cheaper Mon" }, "NORMAL") == "usually 10% cheaper Mon", "and it says when")
+  assert(C.CRAFTS_MOST == 200, "crafts in one call")
+  -- Yours: the alerts' sell calls
+  local S, P = FT.SellAlerts, FT.Port
+  local keepCalls, keepHold, keepUnit = S.Calls, P.Holdings, P.UnitValue
+  P.Holdings = function() return { [7078] = { total = 12 }, [2589] = { total = 100 } } end
+  P.UnitValue = function() return 100 end
+  S.Calls = function() return { [7078] = { id = 7078, kind = "high", line = "49% over its normal price" } } end
+  local ok, err = pcall(function()
+    local rows = I.Holdings()
+    assert(rows[1].id == 7078 and rows[1].tag == "SELL" and rows[1].say, "what to sell stands first")
+    assert(rows[2].tag ~= "SELL", "the rest don't")
+  end)
+  S.Calls, P.Holdings, P.UnitValue = keepCalls, keepHold, keepUnit
+  assert(ok, tostring(err))
+  -- Farm under the first spots: what to pick up, dearest first, only what sells
+  local keepP, keepR = FT.Price, FT.Sales.Rate
+  local px = { [2770] = 200, [2450] = 68, [2589] = 20, [765] = 900 }
+  FT.Price = function(id) return px[id] end
+  FT.Sales.Rate = function(id) return { perDay = id == 765 and 1 or 500 } end
+  ok, err = pcall(function()
+    local up = I.PickUps(12)
+    assert(#up == 3 and up[1].id == 2770 and up[2].id == 2450, "Copper Ore first, nothing that doesn't sell: " .. #up)
+    assert(I.PickUpText(12):find("auction house", 1, true), "and where to sell it")
+  end)
+  FT.Price, FT.Sales.Rate = keepP, keepR
+  assert(ok, tostring(err))
+  -- the Market chart: the index by day when there are no scans of your own
+  local r, keepS, keepI = FT.R(), nil, FT.MarketIndex.Series
+  keepS, r.scans = r.scans, {}
+  FT.MarketIndex.Series = function() return { items = 25, points = { { day = FT.Day() - 2, level = 100 }, { day = FT.Day() - 1, level = 104 }, { day = FT.Day(), level = 102 } } } end
+  ok, err = pcall(function() FT.Show("market"); mock.run(0.3); FT.Tabs.market.ShowOverview() end)
+  r.scans, FT.MarketIndex.Series = keepS, keepI
+  assert(ok, tostring(err))
+end)
 step("the deals journal", function()
   if mock.reloaded then return end -- (the first load's handlers would read the letters too)
   local J = FT.Journal

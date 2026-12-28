@@ -227,6 +227,7 @@ end
 ---------------------------------------------------------------------------
 -- Crafts, by the same rules
 ---------------------------------------------------------------------------
+C.CRAFTS_MOST = 200 -- crafts in one call: about ten minutes of them
 -- a recipe as a call: { n (crafts), cost, sell (each), profit (a craft), expected, score }; nil: it doesn't pay enough. e: Craft.Eval's
 function C.Craft(r, e, perDay, budget)
     e = e or (FT.Craft and FT.Craft.Eval(r))
@@ -247,6 +248,7 @@ function C.Craft(r, e, perDay, budget)
     local n = math.floor(math.min(perDay * C.DAY / qty, math.min(R.craft * gold, budget or gold) / cost))
     local cd = (FT.Craft and FT.Craft.CooldownDays and FT.Craft.CooldownDays(r)) or (type(r.name) == "string" and r.name:find("^Transmute") and 1)
     if cd then n = math.min(n, 1) end
+    n = math.min(n, C.CRAFTS_MOST) -- (Update 187: "Make 568" is half an hour at the fire for 3g)
     local profit = cost * (math.exp(score) - 1)
     return { n = math.max(n, 0), cost = cost, sell = sell, profit = profit, expected = profit * math.max(n, 0), score = score, gone = gone, listed = listed }
 end

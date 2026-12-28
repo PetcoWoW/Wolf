@@ -103,6 +103,8 @@ end
 local function LearnLine(r)
     local src = FT.Craft.RecipeSource(r)
     if not src then return L["Learn:"] .. " " .. L["not in Wolf's sources yet"] end
+    -- (Update 187: "Where it comes from isn't known yet: no..." cut off on every row)
+    if src.line and src.line:find("isn't known yet", 1, true) then src.line = nil end
     local where = src.trainer and L["a trainer"] or src.line
         or (src.vendor and string.format(L["%s, %s"], src.vendor.n or "?", src.vendor.z or "?")) or nil
     local ah = src.ah and (src.ah.listed or 0) > 0 and string.format(L["the recipe's on the auction house, %s"], Money(src.ah.price)) or nil

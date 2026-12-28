@@ -704,7 +704,10 @@ local function DrawTrade(row, x)
     c.name.text:SetText(x.id and FT.ItemText(x.id, 40) or FT.C("dim", L["an item not known by name"]))
     -- (Update 69) gathered in the period, not bought: how many were picked up
     local picked = x.bought == 0 and (x.picked or 0) > 0
-    c.bought:SetText(picked and (FT.C("dim", L["picked up"] .. " ") .. FT.Num(x.picked)) or QtyMoney(x.bought, x.spent))
+    -- (Update 187) made, not bought: how many, and what their materials cost you
+    local made = x.bought == 0 and (x.made or 0) > 0
+    c.bought:SetText(made and (FT.C("dim", L["made"] .. " ") .. FT.Num(x.made) .. (x.madeCost > 0 and FT.C("dim", "  ") .. FT.Money(x.madeCost, "short") or ""))
+        or picked and (FT.C("dim", L["picked up"] .. " ") .. FT.Num(x.picked)) or QtyMoney(x.bought, x.spent))
     c.sold:SetText(QtyMoney(x.sold, x.income))
     local function At(v) return v and FT.Money(v, "short") or "—" end
     c.avg:SetText((x.avgBuy or x.avgSell) and (At(x.avgBuy) .. FT.C("dim", " / ") .. At(x.avgSell)) or FT.C("dim", "—"))
@@ -716,7 +719,11 @@ end
 local function TradeTip(row, x)
     if x.id then UI.TipItem(row, x.id) else GameTooltip:SetOwner(row, "ANCHOR_RIGHT") end
     GameTooltip:AddLine(" ")
-    if x.sold > 0 and x.bought == 0 then
+    if (x.made or 0) > 0 then
+        UI.TipWords(x.madeCost > 0 and string.format(L["You made %s of these from materials that cost you %s (what you bought; farmed ones cost nothing). That's taken off what they sold for."],
+            FT.Num(x.made), FT.Money(math.floor(x.madeCost)))
+            or string.format(L["You made %s of these from materials you didn't buy: what they sold for is all yours."], FT.Num(x.made)), true)
+    elseif x.sold > 0 and x.bought == 0 and (x.cost or 0) == 0 then
         UI.TipWords(L["Sold, not bought at the auction house (crafted, farmed): its result is what it brought."], true)
     end
     if x.deposits > 0 then GameTooltip:AddLine(L["Deposits lost: %s"]:format(FT.Money(x.deposits)), 0.96, 0.6, 0.3, true) end
@@ -817,7 +824,13 @@ end
 -- (Update 69) what you gathered in the period is a row too (two weeks of loot are kept): worth a gold or more
 local function WithGathered(rows)
     local byID = {}
-    for _, r in ipairs(rows) do if r.id then byID[r.id] = r end end
+    -- (Update 187) made and neither bought nor sold: a row when it's worth a gold or more, like the gathered
+    for i = #rows, 1, -1 do
+        local r = rows[i]
+        if (r.made or 0) > 0 and r.sold + r.bought + r.expired + r.cancelled == 0 and r.deposits == 0 and (FT.Worth(r.id) or 0) * r.made < 10000 then
+            table.remove(rows, i)
+        elseif r.id then byID[r.id] = r end
+    end
     local days = state.period == 1 and 1 or math.min(state.period, 14)
     for id, n in pairs(FT.Eye and FT.Eye.Looted and FT.Eye.Looted(days) or {}) do
         local r = byID[id]
@@ -1084,7 +1097,13 @@ end
 
 function T.RefreshSell()
     if not (sellView and sellView:IsShown()) then return end
-    local list = FT.Tabs.signals.SellYours()
+    -- (Update 187) what to sell now first, then the rest by worth
+    local list, rest = {}, {}
+    for _, x in ipairs(FT.Tabs.signals.SellYours()) do
+        local to = (x.signal == "SELL" or x.signal == "TRIM") and list or rest
+        to[#to + 1] = x
+    end
+    for _, x in ipairs(rest) do list[#list + 1] = x end
     local total = 0
     for _, x in ipairs(list) do total = total + x.sortV end
     sellView.count:SetText(#list > 0 and string.format(L["%d items, worth %s"], #list, FT.Money(math.floor(total), "short")) or "")

@@ -540,7 +540,7 @@ function H.FillHome(f)
     hero.empty:SetShown(x == nil)
     if not x then
         hero.empty:SetText(acc and L["No call worth it right now: nothing is cheap enough to pay for the fees and still make gold. Prices come in every hour, and Wolf's alert bar tells you when one comes up."] .. ((FT.Calls and FT.Calls.On() and FT.Craft.AnyKnown and not FT.Craft.AnyKnown()) and " " .. L["Open your profession window once and the crafts that pay show here too."] or "")
-            .. ((FT.Calls and FT.Calls.On() and (GetMoney and GetMoney() or 0) < 100000) and "\n\n" .. string.format(L["With little gold, farming is the surest start: Farm (above) has the best spots for level %d, by the gold an hour."], UnitLevel and UnitLevel("player") or 1) or "")
+            .. ((FT.Calls and FT.Calls.On() and (GetMoney and GetMoney() or 0) < 100000) and "\n\n" .. string.format(L["With little gold, farming is the surest start: Farm (above) has what pays at level %d."], UnitLevel and UnitLevel("player") or 1) or "")
             or L["Reading the market..."])
     elseif x.craft then
         local m, CL = x.m, FT.Calls

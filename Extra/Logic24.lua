@@ -14,7 +14,10 @@ local I = {}
 FT.Invest = I
 
 local DIP = 0.85          -- a market dip: trading 15%+ under its usual
-local WIDE = 100          -- this many items in a dip at once: the market moving, not bargains
+local WIDE = 100          -- this many items in a dip at once, and
+-- (Update 187, the tab audit) a quarter of everything read: with the whole market read (4,000 items, not 800) 500 dips is any
+-- quiet day - the red banner stood there with the market up 4%
+local WIDE_SHARE = 0.25
 local BUSY = 100          -- a clean buy sells over this many a day (the signed picture)
 local THIN, STEADY = 0.70, 0.03 -- listings down 30%+ on the day while the price holds (within 3% of the day before)
 local SLICE = 250         -- items a frame
@@ -85,10 +88,11 @@ function I.Tag(c)
     local tag = c.tag or ""
     if tag:find("^group_") then return "HELD" end
     if tag == "risky" then return "RISKY" end
-    if c.verdict == "WAIT" then return "FALLING" end
+    -- (Update 187, the tab audit) "usually cheaper Monday morning" is a WAIT too, and nothing is falling
+    if c.verdict == "WAIT" and tag ~= "timing" then return "FALLING" end
     return "NORMAL"
 end
-I.TAG_COLOR = { BUY = "up", HELD = "orange", RISKY = "accent", FALLING = "down", NORMAL = "dim", SIGN = "blue" }
+I.TAG_COLOR = { BUY = "up", SELL = "up", HELD = "orange", RISKY = "accent", FALLING = "down", NORMAL = "dim", SIGN = "blue" }
 
 -- an item's tag in a line: what it means for this item
 function I.Why(c, tag)
@@ -112,7 +116,12 @@ function I.Why(c, tag)
     local f = c and c.flags and c.flags[1]
     local words = f and E and E.FLAG_WORDS and E.FLAG_WORDS[f]
     if tag == "RISKY" then return words and L[words] or L["a dip with one warning sign"] end
-    if tag == "FALLING" then return words and (L["falling for a reason: "] .. L[words]) or L["falling for a reason"] end
+    if tag == "FALLING" then
+        if c and c.tag == "moving" then return c.plain end
+        return words and (L["falling for a reason: "] .. L[words]) or L["falling for a reason"]
+    end
+    if c and c.tag == "timing" then return c.plain end
+    if c and c.tag == "bounced" and c.dip then return L["back at its normal price"] end
     return L["at its normal price"]
 end
 
@@ -251,7 +260,7 @@ local function Finish(acc)
         table.sort(fresh.ended, function(a, b) return a.id < b.id end)
     end
     table.sort(acc.signs, function(a, b) return a.l24 < b.l24 end)
-    acc.wide = acc.dips >= WIDE
+    acc.wide = acc.dips >= math.max(WIDE, acc.read * WIDE_SHARE)
     acc.at = time()
     result, running = acc, false
     local cbs = waiting
@@ -405,6 +414,8 @@ end
 function I.Holdings()
     local P, E = FT.Port, FT.Engine
     local out, total, falling = {}, 0, 0
+    -- (Update 187, the tab audit) the sell calls too, the alerts' own: "nothing to do" stood here beside a STRONG SELL on Home
+    local sells = FT.SellAlerts and FT.SellAlerts.Calls and FT.SellAlerts.Calls() or {}
     for id, h in pairs(P and P.Holdings and P.Holdings() or {}) do
         local n = h.total or 0
         local each = n > 0 and P.UnitValue and P.UnitValue(id)
@@ -414,10 +425,12 @@ function I.Holdings()
             local worth = each * n
             total = total + worth
             if tag == "FALLING" or tag == "HELD" then falling = falling + 1 end
-            out[#out + 1] = { id = id, n = n, worth = worth, c = c, tag = tag, say = tag ~= "NORMAL" }
+            local sell = sells[id]
+            if sell and not sell.buy then tag = "SELL" else sell = nil end
+            out[#out + 1] = { id = id, n = n, worth = worth, c = c, tag = tag, sell = sell, say = tag ~= "NORMAL" }
         end
     end
-    local rank = { FALLING = 1, HELD = 1, RISKY = 2, BUY = 3, NORMAL = 9 }
+    local rank = { SELL = 0, FALLING = 1, HELD = 1, RISKY = 2, BUY = 3, NORMAL = 9 }
     table.sort(out, function(a, b)
         if rank[a.tag] ~= rank[b.tag] then return rank[a.tag] < rank[b.tag] end
         return a.worth > b.worth

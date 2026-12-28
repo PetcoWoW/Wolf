@@ -10,6 +10,7 @@
 --   S sold (v the price, f the cut)    B bought (v what was paid)
 --   D deposit paid                     R deposit back, with a sale
 --   X expired, C cancelled: came back by mail (q how many)
+--   M made (Update 187): you crafted it, q of them - the materials it took leave the books with it
 local ADDON, FT = ...
 
 local J = {}
@@ -79,8 +80,29 @@ function J.Add(k, itemID, qty, value, fee, t)
     local at = #list + 1
     while at > 1 and list[at - 1].t > e.t do at = at - 1 end
     table.insert(list, at, e)
-    Keep()
+    -- (Update 187) the newest, with nothing to leave out: written at the end - not all 90 days again for every letter
+    if at == #list and #list < MOST and list[1].t >= time() - KEEP_DAYS * 86400 then
+        local side = Store()
+        side.journal = side.journal .. Write(e)
+    else
+        Keep()
+    end
     FT.Debounce("journalChanged", 0.5, function() FT.Fire("FT_JOURNAL_CHANGED") end)
+end
+
+-- (Update 187, the tab audit) what you make: its materials' cost is what a crafted thing cost you, so selling it isn't
+-- all profit. A run of the same craft is one entry.
+function J.Made(itemID, qty)
+    if not (itemID and qty and qty > 0) then return end
+    local last = Entries()[#list]
+    if last and last.k == "M" and last.id == itemID and time() - last.t < 86400 then
+        last.q, last.t = last.q + math.floor(qty), time()
+        local side = Store()
+        side.journal = (side.journal:gsub("[^;]*;$", "", 1)) .. Write(last)
+        FT.Debounce("journalChanged", 0.5, function() FT.Fire("FT_JOURNAL_CHANGED") end)
+        return
+    end
+    J.Add("M", itemID, qty, 0, 0)
 end
 
 -- what you post here: its deposit
@@ -374,21 +396,40 @@ end)
 -- (89.7, Jay: "the trades in Holdings need to be accurate") A sale's result is against what those units cost you:
 -- first in, first out over every buy kept, not only the period's. Buying 100 and selling 10 this week isn't a loss
 -- of 90, it's 90 still held. Units with no buy on record (farmed, looted, from before) cost nothing.
+-- (Update 187) what you made cost what its materials did: the ones you bought, oldest first, and what a vendor sells at
+-- the vendor's price; farmed ones nothing.
 local function Lots()
     local held = {}
     local book = {}
-    function book.Bought(e)
-        held[e.id] = held[e.id] or {}
-        table.insert(held[e.id], { q = e.q, unit = e.v / e.q })
-    end
-    function book.Sold(e)
-        local cost, need, lots = 0, e.q, held[e.id]
+    local function Out(id, need)
+        local cost, made, lots = 0, 0, held[id]
         while lots and lots[1] and need > 0 do
             local lot = lots[1]
             local take = math.min(lot.q, need)
             cost, need, lot.q = cost + take * lot.unit, need - take, lot.q - take
+            if lot.made then made = made + take end
             if lot.q <= 0 then table.remove(lots, 1) end
         end
+        return cost, made, need
+    end
+    local function In(id, q, unit, made)
+        held[id] = held[id] or {}
+        table.insert(held[id], { q = q, unit = unit, made = made })
+    end
+    function book.Bought(e) In(e.id, e.q, e.v / e.q) end
+    function book.Sold(e) return Out(e.id, e.q) end
+    function book.Made(e)
+        local r = FT.Craft and FT.Craft.RecipeFor and FT.Craft.RecipeFor(e.id)
+        if not (r and r.reagents) then return 0 end
+        local crafts, cost = e.q / math.max(1, r.outputQty or 1), 0
+        for _, part in ipairs(r.reagents) do
+            if part.itemID then
+                local c, _, short = Out(part.itemID, (part.qty or 1) * crafts)
+                local vendor = short > 0 and FT.VendorItem and FT.VendorItem(part.itemID) and FT.VendorBuy(part.itemID)
+                cost = cost + c + (vendor and vendor * short or 0)
+            end
+        end
+        In(e.id, e.q, cost / e.q, true)
         return cost
     end
     return book
@@ -396,7 +437,11 @@ end
 
 -- what each entry adds to its item's row and to the totals
 local TALLY = {
-    S = function(row, tot, e, cost)
+    M = function(row, tot, e, cost)
+        row.made, row.madeCost = row.made + e.q, row.madeCost + cost
+    end,
+    S = function(row, tot, e, cost, made)
+        row.soldMade = row.soldMade + (made or 0)
         local net = e.v - e.f
         row.sold, row.income, row.cost = row.sold + e.q, row.income + net, row.cost + cost
         tot.sold, tot.income, tot.cut, tot.cost = tot.sold + e.q, tot.income + net, tot.cut + e.f, tot.cost + cost
@@ -427,30 +472,32 @@ end
 -- Since `from` (a time): the totals { income (sales less the cut), cut, cost (of what sold), spent (on buys),
 -- deposits (paid), back (deposits returned), lost (deposits not returned), result, sold, bought, expired,
 -- cancelled }, and a row per item { id, sold, income, cost, bought, spent, deposits, expired, cancelled, result,
--- avgBuy, avgSell }
+-- made, madeCost (what its materials cost you), soldMade, avgBuy, avgSell }
 function J.Summary(from)
     local tot = Zeros({}, "income", "cut", "cost", "spent", "deposits", "back", "sold", "bought", "expired", "cancelled")
     local rows, rowOf = {}, {}
     local lots = Lots()
     for _, e in ipairs(Entries()) do
-        local cost = 0
+        local cost, made = 0, 0
         if e.id and (e.q or 0) > 0 then
-            if e.k == "B" then lots.Bought(e) elseif e.k == "S" then cost = lots.Sold(e) end
+            if e.k == "B" then lots.Bought(e)
+            elseif e.k == "M" then cost = lots.Made(e)
+            elseif e.k == "S" then cost, made = lots.Sold(e) end
         end
         if e.t >= from and TALLY[e.k] then
             local key = e.id or 0
             local row = rowOf[key]
             if not row then
-                row = Zeros({ id = e.id }, "sold", "income", "cost", "bought", "spent", "deposits", "expired", "cancelled")
+                row = Zeros({ id = e.id }, "sold", "income", "cost", "bought", "spent", "deposits", "expired", "cancelled", "made", "madeCost", "soldMade")
                 rowOf[key] = row
                 rows[#rows + 1] = row
             end
-            TALLY[e.k](row, tot, e, cost)
+            TALLY[e.k](row, tot, e, cost, made)
         end
     end
     for _, row in ipairs(rows) do
         row.result = row.income - row.cost - math.max(0, row.deposits)
-        row.avgBuy = row.bought > 0 and row.spent / row.bought or nil
+        row.avgBuy = row.bought > 0 and row.spent / row.bought or row.made > 0 and row.madeCost > 0 and row.madeCost / row.made or nil
         row.avgSell = row.sold > 0 and row.income / row.sold or nil
     end
     -- (a deposit paid in the game's own window was never seen paid: its return is no income)

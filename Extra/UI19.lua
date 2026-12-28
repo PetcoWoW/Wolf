@@ -246,6 +246,7 @@ function T.FillMoneyLine()
     else
         m.change:Set(0, "", "", "dim")
         local t = m.change.parts[1].t
+        t:SetWidth(0) -- (Update 187: measured free, not inside the "0"'s width: "no change tod")
         t:SetText(L["no change today"]); m.change.parts[1].d:Hide()
         -- (laid out for a "0": it and its line as wide as the words now)
         t:SetWidth(math.ceil(t:GetStringWidth() or 0) + 2)
