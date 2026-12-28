@@ -745,7 +745,7 @@ function T.BuildJournal(p)
     f.cards = {}
     for i, title in ipairs({ "Made from sales", "On paper", "Best trade", "Result" }) do
         f.cards[i] = UI.Stat(f, L[title])
-        f.cards[i]:SetHeight(UI.RowH(64))
+        f.cards[i]:SetHeight(UI.RowH(68)) -- (Update 187: 64 put the line under the number on the border)
     end
     f.period = UI.Segmented(f, { { 1, L["Today"] }, { 7, L["7d"] }, { 30, L["30d"] }, { 90, L["90d"] } }, function(days)
         state.period = days
