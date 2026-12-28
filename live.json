@@ -1,11 +1,16 @@
 {
-  "commit": "8bb71e334c894cae349738fc8b998ef2149c06d7",
-  "version": "0.186",
-  "at": "2026-12-28T20:34:24.418Z",
-  "since": "2026-12-28T03:25:16.298Z",
+  "commit": "f4ae0dbf5064cbf1e1955f01869f6bf7b42164ac",
+  "version": "0.187",
+  "at": "2026-12-28T23:06:42.878Z",
+  "since": "2026-12-28T23:06:42.878Z",
   "undone": null,
   "cf": "0.186",
   "past": [
+    {
+      "commit": "8bb71e334c894cae349738fc8b998ef2149c06d7",
+      "version": "0.186",
+      "at": "2026-12-28T20:34:24.418Z"
+    },
     {
       "commit": "60ab1cbdcd0344541fccb7131bbaac0d9cb4a640",
       "version": "0.185",
