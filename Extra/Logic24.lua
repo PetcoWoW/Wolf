@@ -94,7 +94,7 @@ I.TAG_COLOR = { BUY = "up", HELD = "orange", RISKY = "accent", FALLING = "down",
 function I.Why(c, tag)
     local E = FT.Engine
     if tag == "BUY" then
-        -- (Update 186) how its own kind of buy has done (it said "7 times in 10" on every dip, whatever its record)
+        -- (Update 187) how its own kind of buy has done (it said "7 times in 10" on every dip, whatever its record)
         local r = c and c.record
         local how = r and ("  ·  " .. string.format(L["right %d of %d these 4 weeks"], r.right, r.n)) or ""
         if c and c.tag == "snipe" then return L["a cheap listing: it sells at its normal price"] .. how end
@@ -152,7 +152,7 @@ function I.FreshEnded()
 end
 function I.FreshSeen() if fresh and fresh.ended then fresh.endedShown = true end end
 
--- (Update 186) which buy comes first: the kind that's been right most often, then the one furthest under its usual.
+-- (Update 187) which buy comes first: the kind that's been right most often, then the one furthest under its usual.
 -- (By the gold it should make, big piles of the busiest items led - and the first one was right 43% of the time.
 -- Replayed evening by evening, Dec 13-23: this way 80%, the first three 72%)
 function I.Better(a, b)
@@ -238,7 +238,7 @@ local function Run()
                     local g = E.Group and E.Group(id)
                     if g and heldSet[g] then acc.heldCount[g] = (acc.heldCount[g] or 0) + 1 end
                 end
-                -- (Update 186) a clean dip or a cheap listing (left out until now, and right more often than any dip),
+                -- (Update 187) a clean dip or a cheap listing (left out until now, and right more often than any dip),
                 -- on an item that sells every day, at the price it's listed for (it was what it sold for)
                 local now, _, _, _, gone = FT.Price(id)
                 if now and not gone and (now <= r.usual * 0.8 or (r.vwap and r.vwap <= r.usual * DIP)) then

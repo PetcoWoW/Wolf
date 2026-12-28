@@ -236,7 +236,7 @@ end
 ---------------------------------------------------------------------------
 local HERO_H, CARD_H = 144, 72
 
--- (Update 186: one buy's numbers are FT.Invest.BuyMath's, Extra\Logic24.lua: one list, one maths everywhere)
+-- (Update 187: one buy's numbers are FT.Invest.BuyMath's, Extra\Logic24.lua: one list, one maths everywhere)
 
 local function Card3(parent)
     local c = CreateFrame("Button", nil, parent)
@@ -476,7 +476,7 @@ function H.FillHome(f)
     local share = FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5
     f.gold:SetText(L["your gold"] .. " " .. FT.C("text", FT.Money(gold, "gold")) .. "    " .. L["Wolf would put in"] .. " "
         .. FT.C("text", FT.Money(math.floor(gold * share / 10000) * 10000, "gold")))
-    -- the buys Wolf backs, the kind that's been right most often first (Update 186: FT.Invest.Buys)
+    -- the buys Wolf backs, the kind that's been right most often first (Update 187: FT.Invest.Buys)
     local buys = FT.Invest and FT.Invest.Buys and FT.Invest.Buys(function() if f:IsVisible() then H.FillHome(f) end end)
     local acc = buys
     buys = buys or {}

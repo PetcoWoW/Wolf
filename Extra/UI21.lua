@@ -1243,7 +1243,7 @@ end
 function I.FarmRows()
     local S = FT.Spots
     if not S then return {}, 0 end
-    -- (Update 186, the check-up: a level 12 saw level 56 farms under "for your levels") the character you're on, unless
+    -- (Update 187, the check-up: a level 12 saw level 56 farms under "for your levels") the character you're on, unless
     -- Farm's "For" picked another
     local lv = I.FarmFor()
     local floor = FarmFloor()

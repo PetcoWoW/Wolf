@@ -146,7 +146,7 @@ local function BuildMoney(p)
     return own
 end
 
--- (Update 186, the check-up: Today said nothing to do; Jay's pick B) Wolf's calls on the money card: the sell and the buy
+-- (Update 187, the check-up: Today said nothing to do; Jay's pick B) Wolf's calls on the money card: the sell and the buy
 -- worth most, by name, and the way to the rest. Sells are the alert bar's, buys Invest's (FT.Invest.Buys): the same
 -- calls, never a list of its own. A click opens the item (at the auction house, a sell opens its listing)
 local CALLS_W = 410
@@ -313,7 +313,7 @@ function T.LayMoneyArt()
     for i = k + 1, #art.grain do UI.HideLine(art.grain[i]) end
     -- the line from where the sheen starts, clear of the breakdown's words
     art.line.frame:SetPoint("TOPLEFT", art, "TOPLEFT", W * 0.2, -8)
-    -- (Update 186) it ends where Wolf's calls begin; no room between them (a small window): no line
+    -- (Update 187) it ends where Wolf's calls begin; no room between them (a small window): no line
     local room = W * 0.8 - CALLS_W - 24
     art.line.frame:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -(CALLS_W + 24), 8)
     art.line.frame:SetShown(room >= 60)
@@ -413,7 +413,7 @@ local function GroupRow(parent)
             return
         end
         T.heroKey = self.key; T.FillRightNow()
-        -- (Update 186, Jay) and its card opens: what it means, what moved in it, yours, Wolf's buys in it
+        -- (Update 187, Jay) and its card opens: what it means, what moved in it, yours, Wolf's buys in it
         if FT.MarketCard and self.m then FT.MarketCard.Open(self.m) end
     end)
     r.goHit = true

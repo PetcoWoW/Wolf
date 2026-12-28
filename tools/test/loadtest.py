@@ -2666,7 +2666,7 @@ step("tooltip d1", function()
       for _, l in ipairs(FT.TooltipLines(id, false) or {}) do if l.kind == "auction" then return l end end
     end
     local st = keepStats(id)
-    -- (Update 186: the one normal every page says, FT.Normal)
+    -- (Update 187: the one normal every page says, FT.Normal)
     FT.Normal = function(i, x) if i == id then return st.price * 1.02 end return keepNormal(i, x) end
     local l = WolfLine()
     assert(l and l[1] == "Wolf" and P(l.word) == "about normal", "fair: about normal (" .. P(l and l.word) .. ")")
@@ -5889,7 +5889,7 @@ step("news guard and bounced dips", function()
     assert(c.verdict == "HOLD" and c.tag == "bounced", "back at its usual live: no buy (" .. c.verdict .. "/" .. c.tag .. ")")
     nowP = 860
     assert(Call().tag == "dip", "listed 8% over what it sold for: still a dip")
-    -- (Update 186) it sold cheap, but its listings are back up (10%+ over what it sold for): nothing cheap to buy there
+    -- (Update 187) it sold cheap, but its listings are back up (10%+ over what it sold for): nothing cheap to buy there
     nowP = 900
     c = Call()
     assert(c.verdict == "HOLD" and c.tag == "bounced" and c.plain:find("back up", 1, true), "listings back up: no buy (" .. c.verdict .. "/" .. c.tag .. ")")
@@ -6347,7 +6347,7 @@ step("sell alerts", function()
     E.Call = function() return { verdict = "BUY", tag = "dip", strong = true, market = { normal = 10000, now = 7000 }, plain = "a clean dip",
       record = { n = 30, right = 24, wrong = 6, rate = 0.8 } } end
     local sb = SA.StrongBuy(9991004)
-    local want = (10000 * (1 - FT.Cut()) - 7000) * 6 * 0.8 -- (Update 186: 60% of a day's sales; the deposits it'll likely lose off it)
+    local want = (10000 * (1 - FT.Cut()) - 7000) * 6 * 0.8 -- (Update 187: 60% of a day's sales; the deposits it'll likely lose off it)
     assert(sb and sb.buy and sb.qty == 6 and sb.gold <= want and sb.gold > want * 0.98, "a strong buy, its gold on what's worth buying: " .. tostring(sb and sb.gold) .. " vs " .. want)
     E.Call = function() return { verdict = "BUY", tag = "dip", market = { normal = 10000, now = 7000 } } end
     assert(SA.StrongBuy(9991004) == nil, "a plain BUY: no alert")
@@ -9210,7 +9210,7 @@ step("price exchange: the wire", function()
   FT.Price = function() return nil end
   -- (new prices and a scan done aren't told to the rest of Wolf: the stand-in history above would have the market
   -- rebuilt from nothing)
-  -- (Update 186) the list is packed in one frame here: a job works for so many milliseconds a frame, so on a busy
+  -- (Update 187) the list is packed in one frame here: a job works for so many milliseconds a frame, so on a busy
   -- computer the same send began a frame later
   keep.job = FT.Job
   FT.Job = function(name, n, fn, done, ...)
@@ -15085,7 +15085,7 @@ step("an hour passed on", function()
     local hinted
     F.HourHint = function(x) hinted = x return true end
     local from = #sent + 1
-    -- (Update 186) Wolf's own look round once a minute kept out of it: it could land in these two seconds
+    -- (Update 187) Wolf's own look round once a minute kept out of it: it could land in these two seconds
     Hear("WOLFBBD", "Bo-Doomhowl", "GUILD", "A", "1", house, E(mock.now - 60), E(7000), "h")
     mock.run(8, 0.25)
     assert(hinted and Sent("Q", from) == 0, "the companion's copy first")

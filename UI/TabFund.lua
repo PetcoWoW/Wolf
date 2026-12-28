@@ -323,7 +323,7 @@ function N.Frame() return card end
 function N.Hide() if card then card:Hide() end end
 
 ---------------------------------------------------------------------------
--- (Update 186, Jay: "in the today section, can we make a card to open up when they click one of these markets") the
+-- (Update 187, Jay: "in the today section, can we make a card to open up when they click one of these markets") the
 -- market card: a click on a market in Today's Right now opens it over Wolf, as the news card does (moved by its bar,
 -- Esc or X closes it):
 --   the market, its state and its day · its line, a day or a week, against its normal · in a sentence what that means ·

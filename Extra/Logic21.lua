@@ -25,9 +25,9 @@ FT.Engine = E
 
 local DIP = 0.85          -- a market dip: the day's trading price 15%+ under its usual
 local CHEAP = 0.80        -- a lone cheap listing: 20%+ under its usual low...
-local CHEAP_SOLD, CHEAP_TOP = 0.75, 1.30 -- (Update 186) ...and 25%+ under what it sells for, not on a spike
-local AGREE = 0.10        -- (Update 186) a dip is there to buy: its cheapest listing 10% over what it sold for at most
-local NORMAL = 0.90       -- ...while the trading price is normal (Update 186: as the robot grades it)
+local CHEAP_SOLD, CHEAP_TOP = 0.75, 1.30 -- (Update 187) ...and 25%+ under what it sells for, not on a spike
+local AGREE = 0.10        -- (Update 187) a dip is there to buy: its cheapest listing 10% over what it sold for at most
+local NORMAL = 0.90       -- ...while the trading price is normal (Update 187: as the robot grades it)
 local UNSOLD, CALM, SHOCK = 0.30, 0.10, 3
 local VOL_LOW, VOL_HIGH = 0.5, 2
 local GROUP_DOWN = 0.85   -- the group's day: down 15%+
@@ -376,7 +376,7 @@ function E.Read(id)
     -- a saved one (after a reload Wolf can't tell whose it was)
     local seen = FT.Net and FT.Net.OWN_SOURCES or { full = true, mine = true, live = true, search = true, snipe = true, feed = true, auctionator = true }
     -- (Update 185) nor one that's sold out: its last price stands, but there's nothing to buy at it
-    -- (Update 186) as the robot grades it: 25%+ under what it sells for, on an item that sells (graded Dec 9-23 at the
+    -- (Update 187) as the robot grades it: 25%+ under what it sells for, on an item that sells (graded Dec 9-23 at the
     -- listings that were there: right 75% of the time)
     if now and t and not gone and seen[src or ""] and time() - t <= LIVE_AGE and now <= r.usual * CHEAP_SOLD
         and r.vwap and r.vwap >= r.usual * NORMAL and r.vwap <= r.usual * CHEAP_TOP and not (r.thru and r.thru < UNSOLD) then
@@ -413,7 +413,7 @@ end
 -- at 55-70%, and under 55% (20 or more graded) the call goes quiet until it recovers. Fewer than 10 graded: no word.
 ---------------------------------------------------------------------------
 E.STRONG, E.QUIET, E.QUIET_N, E.RECORD_MIN = 0.70, 0.55, 20, 10
-E.STRONG_N = 50 -- (Update 186) a buy is STRONG on 50 graded of its kind or more
+E.STRONG_N = 50 -- (Update 187) a buy is STRONG on 50 graded of its kind or more
 local RECORD_OF = { dip = "dip", snipe = "cheap", trap = "trap" }
 E.RECORD_OF = RECORD_OF
 -- kind's record: { n, right, even, wrong, rate } (nil: too few graded, or an older feed)
@@ -423,7 +423,7 @@ function E.Record(kind)
     r.rate = r.right / r.n
     return r
 end
--- (Update 186, the check-up: Wolf's #1 buy was right 43% of the time) a buy's record is its own kind of item's: dips on
+-- (Update 187, the check-up: Wolf's #1 buy was right 43% of the time) a buy's record is its own kind of item's: dips on
 -- herbs and dips on cooking materials are different calls, and one score for all of them put the worst first. The
 -- robot grades each kind at the listings that were there (F.BuyRecord); an older feed: every dip's, as before
 function E.BuyRecord(id, tag, usual)
@@ -437,7 +437,7 @@ function E.BuyRecord(id, tag, usual)
     return r
 end
 
--- (Update 186) how many of a buy to say: what's up at about its lowest price (your own look at its listings, else the
+-- (Update 187) how many of a buy to say: what's up at about its lowest price (your own look at its listings, else the
 -- robot's count, else a tenth of what's listed), no more than 60% of what sells in a day, and what the gold buys.
 -- Deeper into the pile the price climbs and the gain is gone (graded: the cheapest one +6%, the cheapest quarter 0%)
 local UP_NEAR, UP_SHARE, DAY_SHARE = 1.02, 0.10, 0.6
@@ -491,7 +491,7 @@ function E.ResellAt(id, c, now, usual)
 end
 -- (Update 176) what's too little to bother with, as the sniper has it: under 50 silver, or under 10% on what it costs
 E.MIN_GOLD, E.MIN_MARGIN = 5000, 0.10
--- (Update 186) with the kind's own record: what buys of its kind typically made, the ones that lost counted (it was the
+-- (Update 187) with the kind's own record: what buys of its kind typically made, the ones that lost counted (it was the
 -- gain when right times how often, as if a wrong one cost nothing) - never more than its usual price would bring.
 -- floor: the least worth saying (a character with 2 gold: 5 silver is)
 function E.MinGold(budget) return math.max(500, math.min(E.MIN_GOLD, math.floor((budget or 1e9) * 0.02))) end
@@ -581,7 +581,7 @@ function E.StrongWord(id, v)
     return nil
 end
 
--- (Update 186) one normal price everywhere: the engine's (what it sold for, the middle of the week before; a new normal
+-- (Update 187) one normal price everywhere: the engine's (what it sold for, the middle of the week before; a new normal
 -- once a moved price settles), else the pages' own week. Every "N% under normal" goes through here
 function FT.Normal(id, s)
     local r = id and FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
@@ -648,7 +648,7 @@ function E.Call(id)
         plain = L["risky dip"] .. ": " .. L[FLAG_WORDS[x.flags[1]]]
         short = L[FLAG_WORDS[x.flags[1]]]
     elseif x.dip and (x.gone or not x.now or not x.vwap or x.now > x.vwap * (1 + AGREE)) then
-        -- (Update 186) it sold cheap, but nothing's up at that price now: buying at today's listings was right 22% of
+        -- (Update 187) it sold cheap, but nothing's up at that price now: buying at today's listings was right 22% of
         -- the time
         verdict, tag = "HOLD", "bounced"
         plain = L["it sold cheap, but its listings are back up: nothing cheap to buy"]
@@ -679,7 +679,7 @@ function E.Call(id)
     end
     local where
     if x.dev and x.usual then
-        -- (Update 186) the price you see against its usual - it was the day's sales against it, so one item said "24%
+        -- (Update 187) the price you see against its usual - it was the day's sales against it, so one item said "24%
         -- under" here and another number beside its price
         local dev = x.now and x.now / x.usual - 1 or x.dev
         local pc = math.floor(math.abs(dev) * 100 + 0.5)

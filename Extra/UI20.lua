@@ -463,7 +463,7 @@ local function StrongBuy(id)
     local c = E and E.Call and E.Call(id)
     if not (c and c.verdict == "BUY" and c.strong and c.market and c.market.normal and c.market.now) then return nil end
     local per = PerDay(id) or 1
-    -- (Update 186) as many as Invest says: what's really up at that price, within Wolf's share of your gold
+    -- (Update 187) as many as Invest says: what's really up at that price, within Wolf's share of your gold
     local budget = (GetMoney and GetMoney() or 0) * (FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5)
     local q = E.BuyCount(id, c.market.now, per, budget)
     if q < 1 then return nil end

@@ -481,7 +481,7 @@ end
 -- (Update 131) the robot's read of an item (tools/feed/build.mjs readHouse; the price study of Dec 11): { usual, swing,
 -- vwap, thru, salesx, p24, l24, p6, fell } - usual and vwap in copper, the rest as fractions (1 = its usual); a field
 -- the robot couldn't fill is nil. nil for an item it doesn't read (sells under 10 a day) or a feed from before.
--- (Update 186) low: how many are up at the lowest price
+-- (Update 187) low: how many are up at the lowest price
 local READ_KEYS = { "usual", "swing", "vwap", "thru", "salesx", "p24", "l24", "p6", "fell", "low" }
 local function ReadPart(part, out)
     local i = 0
@@ -601,7 +601,7 @@ function F.Record(kind, house)
     return { n = Dec(n) or 0, right = Dec(r) or 0, even = Dec(e) or 0, wrong = Dec(w) or 0 }
 end
 
--- (Update 186) the buys' record by kind of item (the robot's tools/feed/buys.mjs: each buy graded at the listing that
+-- (Update 187) the buys' record by kind of item (the robot's tools/feed/buys.mjs: each buy graded at the listing that
 -- was there when Wolf showed it, over every auction house of the region): type "d" (a dip) or "c" (a cheap listing),
 -- the item's group (class x 100 + subclass) and what it usually sells for -> { n, right, even, wrong, typical (the
 -- middle result after the cut, a share of the cost: 0.12 = +12%), kind (true: this group's own, false: every item in
