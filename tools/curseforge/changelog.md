@@ -1,3 +1,8 @@
+**Wolf - Update 186: Craft tab fix**
+
+- Fixed: opening the Craft tab could stop with "script ran too long" on slower computers, most of all with several
+  professions. It opens right away now and the list fills in a moment later.
+
 **Wolf - Update 185: fresh prices from other Wolfs**
 
 - Prices get to you sooner: the first Wolf on your server and side with a new hour of prices passes it on to its guild

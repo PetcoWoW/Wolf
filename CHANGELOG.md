@@ -1,5 +1,13 @@
 # Wolf
 
+## Update 186 - Craft opens without stalling
+
+- **"TabCraft.lua:442: script ran too long"** (a player's Wolf tip, Dec 27). Opening Craft right after new prices worked
+  out every recipe of every profession you have in that one frame - 1,669 of them with four professions. On a slower
+  computer the game cut it off. Now the list and "Best for you" are worked out a little a frame, "Best for you" looks
+  only at recipes you know, and where an unknown recipe is learned is read when its row is drawn. The first opening went
+  from 93 ms to 12 ms here; the list fills in a moment later.
+
 ## Update 185 - New prices with no /reload
 
 Jay: "we should make it so no one has to reload if they don't want to."

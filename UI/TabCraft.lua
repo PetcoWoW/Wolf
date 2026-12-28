@@ -114,8 +114,13 @@ T.LearnLine = LearnLine
 -- each recipe of the profession: { r, e, known, new, profit (a craft), perDay (sells a day), listed (on the auction
 -- house now), learn (where, for one you don't know) }. (Update 134, Jay: "What is gold a day?" - gone: it guessed
 -- how many you'd sell and ignored everyone else selling it. What's left are numbers the market says.)
+-- (Update 186) the prices each profession's recipes were last worked out at: with new ones, the page's first look at
+-- them goes a little a frame (Warm, below) - not all in the frame Craft opens in
+local priced, stamp = {}, 0
+FT.On("FT_PRICES_CHANGED", function() stamp = stamp + 1 end)
 function T.MakeRows()
     local prof = state.prof
+    if prof then priced[prof] = stamp end
     local search = state.search ~= "" and FT.Fold(state.search) or nil
     local pc = ProfitIndex()
     local out, total = {}, 0
@@ -151,7 +156,8 @@ function T.MakeRows()
                 keep = x.known and x.can >= 1
             end
             if keep then
-                if not x.known then x.learn = LearnLine(r) end
+                -- (Update 186) where one you don't know is learned: read when its row is drawn (half of what opening
+                -- Craft cost)
                 out[#out + 1] = x
             end
         end
@@ -409,6 +415,7 @@ local function DrawMake(row, x)
     local name = FT.ItemText(x.r.output, 34)
     if not x.known then name = FT.C("dim", FT.Name(x.r.output) or x.r.name or "?") end
     -- one line for a recipe you know; two (the name up, where it's learned under) for one you don't
+    if not x.known and x.learn == nil then x.learn = LearnLine(x.r) or false end
     local learn = not x.known and x.learn or nil
     c.name.text:ClearAllPoints()
     c.name.text:SetPoint(learn and "TOPLEFT" or "LEFT", c.name.icon, learn and "TOPRIGHT" or "RIGHT", 10, learn and 1 or 0)
@@ -728,6 +735,7 @@ function T.ShowPick()
     UI.FitBits(d.name, FT.ItemText(r.output, 30))
     local mine = r.knownBy and r.knownBy[UnitName("player")] == true
     local at = x.known and FT.CraftNeedsText and FT.CraftNeedsText(r.name, r.prof) or nil
+    if not x.known and x.learn == nil then x.learn = LearnLine(r) or false end
     UI.FitBits(d.sub, x.known and (ProfName(r.prof) .. FT.C("dim", "  ·  ") .. (mine and L["you know it"] or FT.Craft.KnownByText(r)) .. (at and FT.C("dim", "  ·  " .. at) or ""))
         or FT.C("orange", x.learn or L["Where it's learned: not in Wolf's sources yet"]))
     -- the three numbers
@@ -895,17 +903,36 @@ local function BuildHero(p)
     end)
 end
 
--- the picks, across this character's professions (worked out at most every half minute, and on a bag change)
-local bestAt, bestFor
-function T.BestForYou()
-    if bestFor and bestAt and GetTime() - bestAt < 30 then return bestFor end
-    local keep = { prof = state.prof, sells = state.sells, pays = state.pays, canMake = state.canMake, search = state.search }
-    local all = {}
-    state.sells, state.pays, state.canMake, state.search = true, true, false, ""
-    for _, prof in ipairs(Mine(Professions())) do
-        state.prof = prof
-        local ok, rows = pcall(T.MakeRows)
-        for i, x in ipairs(ok and BestRows(rows) or {}) do
+-- the picks, across this character's professions (worked out at most every half minute, and on a bag change).
+-- (Update 186, a player's "TabCraft.lua:442: script ran too long") Every recipe of every profession you have was worked
+-- out in the frame Craft opened in, once more after the list's own. Now only the recipes you know, a little a frame: the
+-- picks from before stay up until the new ones are in.
+local bestAt, bestFor, bestJob
+local function BestList()
+    local mine, out = {}, {}
+    for _, p in ipairs(Mine(Professions())) do mine[p] = true end
+    for _, r in ipairs(FT.Craft.AllRecipes() or {}) do if mine[r.prof] and Known(r) then out[#out + 1] = r end end
+    return out
+end
+-- a recipe you know that sells one a day or more and makes a profit: its row, else nil
+local function BestRow(r, pc)
+    local c = pc[r.key]
+    local rate = not (c and c.perDay) and FT.Sales.Rate(r.output) or nil
+    local perDay = c and c.perDay or (rate and (rate.sold or 0) >= 3 and rate.perDay) or nil
+    if not perDay or perDay < 1 then return nil end
+    local e = FT.Craft.Eval(r)
+    local profit = c and c.profit or e.profit
+    if not profit or profit <= 0 then return nil end
+    return { r = r, e = e, known = true, profit = profit, perDay = perDay }
+end
+local function BestDone(rows)
+    local by, all = {}, {}
+    for _, x in ipairs(rows) do
+        by[x.r.prof] = by[x.r.prof] or {}
+        table.insert(by[x.r.prof], x)
+    end
+    for _, list in pairs(by) do
+        for i, x in ipairs(BestRows(list)) do
             if i > 6 then break end
             local card = { r = x.r, e = x.e, crafts = 1 }
             if pcall(FT.Queue.Card, card) then x.can = card.canMake or 0 end
@@ -915,10 +942,30 @@ function T.BestForYou()
             all[#all + 1] = x
         end
     end
-    for k, v in pairs(keep) do state[k] = v end
-    table.sort(all, function(a, b) return a.score > b.score end)
+    table.sort(all, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        return (a.r.key or "") < (b.r.key or "")
+    end)
     bestFor, bestAt = all, GetTime()
     return all
+end
+-- done: called when newer ones are in (left out: worked out at once)
+function T.BestForYou(done)
+    if bestFor and bestAt and GetTime() - bestAt < 30 then return bestFor end
+    local list, pc, rows = BestList(), ProfitIndex(), {}
+    if not done then
+        if bestJob then bestJob:Cancel(); bestJob = nil end
+        for _, r in ipairs(list) do rows[#rows + 1] = BestRow(r, pc) end
+        return BestDone(rows)
+    end
+    if not bestJob then
+        bestJob = FT.Job("craft:best", #list, function(i) rows[#rows + 1] = BestRow(list[i], pc) end, function()
+            bestJob = nil
+            BestDone(rows)
+            done()
+        end)
+    end
+    return bestFor
 end
 FT.On("FT_INVENTORY_CHANGED", function() bestAt = nil end)
 FT.On("FT_PRICES_CHANGED", function() bestAt = nil end)
@@ -926,10 +973,12 @@ FT.On("FT_PRICES_CHANGED", function() bestAt = nil end)
 function T.FillHero()
     local h = T.hero
     if not h then return end
-    local best = T.BestForYou()
+    local best = T.BestForYou(function() if h:IsVisible() then T.FillHero() end end)
+    local reading = best == nil -- (the first time: a moment)
+    best = best or {}
     local x = best[1]
     h.big:SetShown(x ~= nil)
-    h.empty:SetShown(x == nil)
+    h.empty:SetShown(x == nil and not reading)
     h.empty:SetText(#Mine(Professions()) == 0 and L["This character has no crafting profession: pick one above to see what pays."]
         or L["Nothing you know sells and makes a profit today."])
     if x then
@@ -1616,7 +1665,8 @@ function T.SetView(view)
     if T.hero then T.hero:SetShown(state.view == "make") end
     if growBox then growBox:SetShown(state.view == "grow") end
     if T.trainCard then T.trainCard:SetShown(state.view == "grow") end
-    T.Refresh()
+    -- (Update 186) the page being built: drawn once, when it shows
+    if not T.building then T.OnShow() end
 end
 function T.Home() T.SetView("home") end
 -- (Update 170) SetView draws the page, but for Raid gear (another tab) and the cart (over the page)
@@ -1635,16 +1685,37 @@ function T.Refresh()
     end
     T.RefreshCart()
 end
-T.OnShow = T.Refresh
+-- (Update 186) opening Craft: with prices its recipes haven't seen, they're worked out a little a frame first; the list
+-- from before stays up meanwhile (the first time: "Reading the market...")
+local warmJob
+function T.OnShow()
+    if not page then return end
+    FillChips() -- (which profession)
+    local prof = state.prof
+    if state.view == "grow" or T.opening or state.selected or not prof or priced[prof] == stamp then return T.Refresh() end
+    if warmJob then return end
+    FillFilters()
+    if #(T.makeList and T.makeList.items or {}) == 0 and T.makeList then
+        T.makeList:SetEmptyText(L["Reading the market..."])
+        T.makeList:SetItems({})
+    end
+    local list = {}
+    for _, r in ipairs(FT.Craft.AllRecipes() or {}) do if r.prof == prof then list[#list + 1] = r end end
+    warmJob = FT.Job("craft:list", #list, function(i) FT.Craft.Eval(list[i]) end, function()
+        warmJob = nil
+        if page:IsVisible() then T.Refresh() end
+    end)
+end
 
 function T.Build(p)
-    page = p
+    page, T.building = p, true
     BuildTop(p)
     BuildMake(p)
     BuildGrow(p)
     BuildCart(p)
     -- (Update 170) Craft's home went: Make's top card is the best for you (its old page: UI\TabGather.lua, unused)
     T.SetView(state.view)
+    T.building = nil
 end
 
 -- (Update 74) the header's search, on this page: the recipes' filter

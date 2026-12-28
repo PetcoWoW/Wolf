@@ -14529,6 +14529,48 @@ end)
 
 -- (Update 182, Jay: "do crafts in the same update") the Craft line's hover carries how crafts that pay did on this
 -- house (the robot's record, graded by the gold made after the cut); none for a loss, too few graded or an older feed
+-- (Update 186, a player's "TabCraft.lua:442: script ran too long") opening Craft right after new prices, four professions
+-- learned: the click works out no more than a handful of recipes; the rest comes over the next frames - all of it
+step("craft opens a little at a time", function()
+  local T, C, Me = FT.Tabs.craft, FT.Craft, FT.Me
+  local keepProfs, keepEval, me = Me.MyProfs, C.Eval, UnitName("player")
+  local four = { Tailoring = 300, Leatherworking = 300, Cooking = 300, Alchemy = 300 }
+  local was, n = {}, 0
+  for _, r in ipairs(C.AllRecipes() or {}) do
+    if four[r.prof] then was[r] = r.knownBy or false; r.knownBy = { [me] = true } end
+  end
+  Me.MyProfs = function() return four end
+  C.Eval = function(...) n = n + 1 return keepEval(...) end
+  local ok, err = pcall(function()
+    FT.Show("craft"); T.ClearPick(); T.SetView("make"); T.SetProf("Tailoring"); mock.run(2, 0.02)
+    for _, prof in ipairs({ "Tailoring", "Leatherworking" }) do
+      T.SetProf(prof); T.ClearPick(); mock.run(2, 0.02)
+      FT.Show("today"); mock.run(1, 0.02)
+      FT.Fire("FT_PRICES_CHANGED")
+      n = 0
+      FT.Show("craft")
+      assert(n <= 40, prof .. ": " .. n .. " recipes worked out in the click")
+      mock.run(4, 0.02)
+      local rows = T.MakeRows()
+      assert(#(T.makeList.items or {}) == #rows, prof .. ": the list is whole after: " .. #(T.makeList.items or {}) .. " of " .. #rows)
+      local best = T.BestForYou()
+      assert((T.hero.big.x and T.hero.big.x.r.key) == (best[1] and best[1].r.key), "the best for you is on top")
+      for _, x in ipairs(best) do assert(four[x.r.prof] and x.known, "only what you know") end
+    end
+    -- closed before it's done, opened again: still whole
+    FT.Fire("FT_PRICES_CHANGED"); FT.Show("today"); FT.Show("craft"); FT.Show("today"); mock.run(2, 0.02)
+    FT.Show("craft"); mock.run(4, 0.02)
+    assert(#(T.makeList.items or {}) == #(T.MakeRows()), "opened, left and opened: whole")
+    -- a recipe you don't know still says where it's learned, once its row is drawn
+    local one = T.LearnLine({ key = "none", prof = "Tailoring", output = 1, knownBy = {} })
+    assert(type(one) == "string" and one ~= "", "where it's learned")
+  end)
+  Me.MyProfs, C.Eval = keepProfs, keepEval
+  for r, k in pairs(was) do r.knownBy = k or nil end
+  FT.Fire("FT_PRICES_CHANGED"); FT.Fire("FT_INVENTORY_CHANGED"); mock.run(1, 0.05)
+  assert(ok, err)
+end)
+
 step("craft record on the craft line", function()
   local CL, F = FT.Tabs.market.CraftLine, FT.Feed
   local h = F.House()
@@ -14892,10 +14934,11 @@ step("an hour passed on", function()
     local hinted
     F.HourHint = function(x) hinted = x return true end
     local from = #sent + 1
-    X.noAuto = nil
+    -- (Update 186) Wolf's own look round once a minute kept out of it: it could land in these two seconds
     Hear("WOLFBBD", "Bo-Doomhowl", "GUILD", "A", "1", house, E(mock.now - 60), E(7000), "h")
     mock.run(8, 0.25)
     assert(hinted and Sent("Q", from) == 0, "the companion's copy first")
+    X.noAuto = nil
     -- a scan (no mark) is never on the disk: asked for as ever
     hinted = nil
     Hear("WOLFBBD", "Bo-Doomhowl", "GUILD", "A", "1", house, E(mock.now - 30), E(7000))
