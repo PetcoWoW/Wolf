@@ -444,7 +444,7 @@ jobs:
             const [file, version, iface] = process.argv.slice(1);
             const flavors = ["mainline", "classic", "bcc", "wrath", "cata", "mists"];
             const release = { name: "Wolf", version, filename: file, nolib: false,
-              metadata: flavors.map(flavor => ({ flavor, interface: Number(iface) })) };
+              metadata: flavors.map(flavor => ({ flavor, interface: parseInt(iface, 10) })) };
             require("fs").writeFileSync("dist/release.json", JSON.stringify({ releases: [release] }));
           ' "WolfOfBootyBay-$VERSION.zip" "$VERSION" "$(grep -m1 '^## Interface:' WolfOfBootyBay.toc | sed 's/^## Interface: *//; s/\r//')"
           cat dist/release.json; echo

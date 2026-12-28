@@ -106,7 +106,7 @@ local function BuildDips(p)
     if wide.text.SetWordWrap then wide.text:SetWordWrap(true) end
     if wide.text.SetMaxLines then wide.text:SetMaxLines(2) end
 
-    local left = Box(f, L["BUYS WOLF BACKS"], L["clean dips and cheap listings on items that sell over 100 a day, the kinds that have been right most often first"])
+    local left = Box(f, L["BUYS WOLF BACKS"], L["the kinds that have been right most often first"])
     f.left = left
     left.foot = UI.Text(left, 10, "dim")
     left.foot:SetPoint("BOTTOMLEFT", PAD, 12)

@@ -8,7 +8,7 @@ The check-up (Jay: "be thorough"): Wolf's #1 buy was right 43% of the time for a
   The robot now grades each kind on its own, at the listing that was really there when Wolf showed it (it used the
   day's average price), and Wolf's own rules do the rest: a kind right 70% or more (50 graded) is STRONG, one under 55%
   goes quiet until it recovers. Replayed evening by evening (Dec 13-23, only with what was known then), the first buy
-  was right 78% of the time, the first three 70%.
+  was right 80% of the time, the first three 72%.
 - **Cheap listings are on Invest.** An item that sells at its normal price with a listing 25%+ under it: right 75% of the
   time, and never listed there before (only dips were).
 - **No buy where there's nothing cheap to buy.** An item that sold cheap yesterday but is listed back up was still a

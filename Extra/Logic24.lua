@@ -154,7 +154,7 @@ function I.FreshSeen() if fresh and fresh.ended then fresh.endedShown = true end
 
 -- (Update 186) which buy comes first: the kind that's been right most often, then the one furthest under its usual.
 -- (By the gold it should make, big piles of the busiest items led - and the first one was right 43% of the time.
--- Replayed evening by evening, Dec 13-23: this way 78%, the first three 70%)
+-- Replayed evening by evening, Dec 13-23: this way 80%, the first three 72%)
 function I.Better(a, b)
     -- (a kind with few graded counts for less: 20 middling ones are added to each)
     local function Rate(x)
