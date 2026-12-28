@@ -34,7 +34,7 @@ FT.MEDIA = ("Interface\\AddOns\\%s\\media\\"):format(ADDON)
 -- Wolf's logo: the game's black wolf icon, brightened and its border trimmed so it reads at minimap size (v0.54)
 FT.LOGO = FT.MEDIA .. "logo"
 FT.URL_GITHUB = "https://github.com/PetcoWoW/Wolf"
-FT.URL_CURSEFORGE = "https://www.curseforge.com/wow/addons/wolf-ah-stock-market"
+FT.URL_CURSEFORGE = "https://www.curseforge.com/wow/addons/wolf-auction-house"
 
 ---------------------------------------------------------------------------
 -- Events: game events and our own ("FT_*") share one dispatcher

@@ -1,7 +1,7 @@
 # Wolf's Den
 
 **Where Wolf keeps its stash.** Wolf's Den brings auction house prices to
-[Wolf](https://www.curseforge.com/wow/addons/wolf-ah-stock-market), so every item has a price before you ever scan.
+[Wolf](https://www.curseforge.com/wow/addons/wolf-auction-house), so every item has a price before you ever scan.
 
 It does nothing on its own. Install it beside Wolf (the CurseForge app does that for you) and forget about it.
 

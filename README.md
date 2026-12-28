@@ -10,7 +10,7 @@ the [Drop Tables](https://github.com/valcheffnet/DropTables) contributors, CC BY
 
 ## Install
 
-1. **The addon:** [Wolf on CurseForge](https://www.curseforge.com/wow/addons/wolf-ah-stock-market) - install it with the CurseForge app
+1. **The addon:** [Wolf on CurseForge](https://www.curseforge.com/wow/addons/wolf-auction-house) - install it with the CurseForge app
    (Wolf and Wolf Data, its item-source tables, come together). New versions arrive through CurseForge.
 2. Wolf works with Auctionator: its scans and yours keep the prices fresh, and Wolf users in your guild share theirs.
 
