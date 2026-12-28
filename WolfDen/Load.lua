@@ -83,6 +83,25 @@ function Den.Merge(feed)
     return n
 end
 
+-- a folder turned off in the game's AddOns list, turned back on (true: it's on now). (Update 187, a player's tip:
+-- "WolfDen_US_PvP: disabled") Forever knows a character by its GUID: EnableAddOn with a name does nothing and says
+-- nothing. So by the GUID, and when the game still calls it off, for the whole account
+function Den.TurnOn(name)
+    local on = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
+    if not on then return false end
+    local state = C_AddOns and C_AddOns.GetAddOnEnableState
+    local me = UnitGUID and UnitGUID("player")
+    if type(me) ~= "string" or (issecretvalue and issecretvalue(me)) then me = nil end
+    local function On()
+        if not state then return nil end
+        local ok, n = pcall(state, name, me)
+        return ok and type(n) == "number" and n > 0 or false
+    end
+    if me then pcall(on, name, me) end
+    if not me or On() == false then pcall(on, name) end
+    return On() ~= false
+end
+
 -- the piece of a region and ruleset, loaded once, into the feed (true: its houses are in)
 Den.loaded = Den.loaded or {}
 function Den.LoadPiece(feed, regionID, rs)
@@ -98,11 +117,9 @@ function Den.LoadPiece(feed, regionID, rs)
     end
     local ok = Try()
     if not ok then
-        local on = (C_AddOns and C_AddOns.EnableAddOn) or EnableAddOn
-        if on then
-            local me = UnitName and UnitName("player")
-            if not (type(me) == "string" and pcall(on, name, me)) then pcall(on, name) end
+        if Den.TurnOn(name) then
             ok = Try()
+            Den.woke = not ok and name or nil -- (on again, but not loaded: it takes a /reload; Wolf says so)
         end
     end
     if ok then ok = Den.Merge(feed) > 0 or type(r.houses) == "table" and next(r.houses) ~= nil end

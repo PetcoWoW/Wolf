@@ -5,6 +5,8 @@
 #
 #   ok       this realm's folder loads
 #   off      it's turned off in the game's AddOns list
+#   offall   the same, for every character
+#   reload   turned back on, but the game only loads it after a reload
 #   late     it doesn't load at login, and would 12 seconds later
 #   missing  it isn't installed
 #   unknown  the realm doesn't tell its type (and the player then clicks PvP in the chat line)
@@ -48,14 +50,20 @@ do local inst, info = C_Item.GetItemInfoInstant, C_Item.GetItemInfo
   C_Item.GetItemQualityByID = function() return 2 end
 end
 local MODE = os.getenv("DEN_MODE")
-local on, loaded, t0 = MODE ~= "off", false, mock.now
+-- (Update 187) as Forever does it: a character is its GUID. With a name, turning one on does nothing and its state reads 2
+-- "off": off for this character; "offall": for everyone; "reload": turned on, it only loads after a reload
+local OFF = MODE == "off" or MODE == "offall" or MODE == "reload"
+local on, loaded, t0 = not OFF, false, mock.now
+if not UnitGUID then UnitGUID = function() return "Player-4411-0ABCDEF" end end
+local function Me(c) return c == nil or c == UnitGUID("player") end
 WolfDen = { FEED = { v = 1, built = %s, days = 28, daily = true, regions = { [1] = { name = "us", baseT = %s, base = "%s",
   pieces = { pvp = "WolfDen_US_PvP" }, houses = {} } } } }
 C_AddOns = C_AddOns or {}
 C_AddOns.GetAddOnInfo = function(n) return n, n, "", on, (MODE == "missing" and "MISSING") or (not on and "DISABLED") or nil end
-C_AddOns.EnableAddOn = function() if MODE == "off" then on = true end end
+C_AddOns.EnableAddOn = function(_, c) if OFF and Me(c) then on = true end end
+C_AddOns.GetAddOnEnableState = function(_, c) if not Me(c) then return 2 end return on and 2 or 0 end
 C_AddOns.LoadAddOn = function(n)
-  if n ~= "WolfDen_US_PvP" or MODE == "missing" or not on or (MODE == "late" and mock.now - t0 < 12) then return false end
+  if n ~= "WolfDen_US_PvP" or MODE == "missing" or not on or MODE == "reload" or (MODE == "late" and mock.now - t0 < 12) then return false end
   loaded = true
   dofile(MODE == "soldout" and "%s/sold.lua" or "%s/piece.lua")
   return true
@@ -96,9 +104,10 @@ end
 local said
 for _, m in ipairs(mock.prints) do if m:find("Which kind of realm", 1, true) or m:find("prices aren't loading", 1, true) then said = m end end
 local n, src = Look("at login:")
-local want = { ok = "feed", off = "feed", late = "feed", missing = "typical", unknown = "typical", soldout = "soldout" }
+local want = { ok = "feed", off = "feed", offall = "feed", reload = "typical", late = "feed", missing = "typical", unknown = "typical", soldout = "soldout" }
 if src ~= want[MODE] then Bad("Black Lotus's price is from", tostring(src), "not", want[MODE]) end
-if (MODE == "missing" or MODE == "unknown") ~= (said ~= nil) then Bad("chat said:", tostring(said)) end
+if (MODE == "missing" or MODE == "unknown" or MODE == "reload") ~= (said ~= nil) then Bad("chat said:", tostring(said)) end
+if MODE == "reload" and not (said and said:find("type /reload once", 1, true)) then Bad("chat said:", tostring(said)) end
 if MODE == "unknown" then
   F.PickRealm("pvp")
   mock.run(12)
@@ -113,7 +122,7 @@ open(f"{T}/pre.lua", "a").write('\nWolfTestBase = WolfDen.FEED.regions[1].base\n
 empty = f"{T}/empty.lua"
 open(empty, "w").write("local ADDON, FT = ...\nFT.FEED = nil\n")
 fail = False
-for mode in ("ok", "off", "late", "missing", "unknown", "soldout"):
+for mode in ("ok", "off", "offall", "late", "missing", "unknown", "soldout"):
     r = subprocess.run([sys.executable, os.path.join(here, "memtest.py"), root, empty, "--fresh", "--seconds", "45", "--top", "0"],
         env={**os.environ, "DEN_MODE": mode, "WOLF_PRE": f"{T}/pre.lua", "WOLF_POST": f"{T}/post.lua"}, capture_output=True, text=True)
     lines = [l for l in r.stdout.splitlines() if l.startswith("DEN ")]
