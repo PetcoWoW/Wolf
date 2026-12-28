@@ -1056,7 +1056,7 @@ function T.BuildSell(p)
     f:ClearAllPoints()
     f:SetPoint("TOPLEFT", 8, -36)
     f:SetPoint("BOTTOMRIGHT", -8, 8)
-    f.hint:SetText(L["Sell it in Auctionator: this tells you where, at what and how many. A character counts once it has logged in and opened its bank and mailbox."])
+    f.hint:SetText(L["What each is worth and what to do with it. Post them from the auction house tab's Sell list. A character counts once it has opened its bank and mailbox."])
     f.list:SetEmptyText(L["Nothing priced yet. Log in each character once and open its bags, bank and mailbox."])
     sellView = f
 end
@@ -1678,7 +1678,13 @@ local function FillBody(b, s)
     end
     -- the right side: how many nodes, where, how it did, what's left
     local left, id = Left(s)
-    local say = { Count(s, nodes) or false, Zones(s) or false, Note(s, rows), left }
+    -- (Update 187) and what it cost in repairs, on the same line (said, not taken off: the bill comes later)
+    local count, fix = Count(s, nodes), FT.Session.Repairs and FT.Session.Repairs(s)
+    if fix and fix >= 100 then
+        local w = string.format(L["repairs about %s"], FT.Money(fix, "short"))
+        count = count and (count .. "  ·  " .. w) or (w:sub(1, 1):upper() .. w:sub(2))
+    end
+    local say = { count or false, Zones(s) or false, Note(s, rows), left }
     local y = 6
     b.sell.id = id
     b.sell:SetShown(id ~= nil)

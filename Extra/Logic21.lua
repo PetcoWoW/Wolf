@@ -701,7 +701,9 @@ function E.Call(id)
         plain = string.format(L["still finding its price: down %d%% since %s"], math.floor((1 - nn.now / nn.old) * 100 + 0.5),
             (date("!%b %d", nn.since):gsub(" 0", " ")))
         short = L["still finding its price"]
-    elseif x.dip and Bounced(x) then
+    elseif x.dip and (Bounced(x) or (x.now and not x.gone and x.now >= x.usual * BACK)) then
+        -- (Update 187, the tab audit) what it sold for is a day old by the time it's read: with the cheapest one now back at
+        -- its usual price the fall is over (Smoked Desert Dumplings: "falling for a reason", listed 35% over their usual)
         verdict, tag = "HOLD", "bounced"
         plain = L["back near its usual price: the dip is over"]
     elseif x.dip and (#x.flags >= 2 or NewsDown(id)) then

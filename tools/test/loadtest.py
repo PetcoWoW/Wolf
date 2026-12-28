@@ -2123,6 +2123,24 @@ step("session nodes", function()
   FT.db.session, FT.db.sessions, GetRealZoneText, mock.loot = keepS, keepL, keepZone, keepLoot
   FT.Session.IsBound = keepInv
   assert(ok, err)
+  -- (Update 187) gear worn on a run, at what a point cost the last time you repaired
+  do
+    local keep, kd, kc, kr = FT.db.session, GetInventoryItemDurability, GetRepairAllCost, FT.db.repairRate
+    local lost = 0
+    GetInventoryItemDurability = function(slot) if slot == 1 then return 100 - lost, 100 end end
+    GetRepairAllCost = function() return lost * 30, true end
+    FT.db.repairRate = nil
+    FT.db.session = { who = FT.charKey, start = time(), since = time(), secs = 0, items = {} }
+    mock.fire("PLAYER_ENTERING_WORLD"); FT.db.session = { who = FT.charKey, start = time(), since = time(), secs = 0, items = {} }
+    mock.fire("UPDATE_INVENTORY_DURABILITY"); lost = 10; mock.fire("UPDATE_INVENTORY_DURABILITY")
+    assert(FT.db.session.wear == 10 and FT.Session.Repairs(FT.db.session) == nil, "10 points lost; no price seen yet")
+    mock.fire("MERCHANT_SHOW"); assert(FT.Session.Repairs(FT.db.session) == 300, "at 30c a point: " .. tostring(FT.Session.Repairs(FT.db.session)))
+    lost = 0; mock.fire("UPDATE_INVENTORY_DURABILITY"); lost = 4; mock.fire("UPDATE_INVENTORY_DURABILITY")
+    assert(FT.db.session.wear == 14, "repaired, then worn again: 14 in all, " .. tostring(FT.db.session.wear))
+    FT.db.session.paused = true; lost = 9; mock.fire("UPDATE_INVENTORY_DURABILITY"); assert(FT.db.session.wear == 14, "paused: not counted")
+    mock.fire("MERCHANT_CLOSED")
+    FT.db.session, GetInventoryItemDurability, GetRepairAllCost, FT.db.repairRate = keep, kd, kc, kr
+  end
 end)
 
 step("session details", function()
@@ -13977,7 +13995,8 @@ step("craft 133", function()
   assert(total > 50, "Engineering's recipes: " .. total)
   for i = 2, #rows do
     assert((rows[i - 1].day or -math.huge) >= (rows[i].day or -math.huge), "by gold a day")
-    if rows[i].day then assert(math.abs(rows[i].day - rows[i].profit * rows[i].perDay) < 1, "gold a day: profit x sells a day") end
+    if rows[i].day then assert(math.abs(rows[i].day - rows[i].profit * T.CraftsADay(rows[i].r, rows[i].perDay)) < 1, "gold a day: profit x the crafts one maker sells a day") end
+    if rows[i].day then assert(rows[i].day <= rows[i].profit * math.max(1, rows[i].perDay) + 1, "never more than the market takes") end
   end
   for _, x in ipairs(rows) do assert(x.profit and x.profit > 0, "Makes a profit: only what pays") end
   -- (Update 135, Jay's signed Make picture) Sells on the auction house and Makes a profit, both on: everything shown

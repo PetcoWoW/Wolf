@@ -445,6 +445,17 @@ function Sa.Deposit(itemID, qty)
     return math.floor(v * (qty or 1) * 0.15 + 0.5)
 end
 
+-- (Update 187, the tab audit) not worth posting: under a silver more than a vendor gives, for what goes up at once - goods
+-- that stack go up by the twenty at least. (By the piece, 420 Runecloth went to a vendor at 4s: 4s 63c each after the cut
+-- and the deposits, 70,000 sold a day.) And 5% more at the least, or it isn't worth the wait
+local function Small(itemID, ah, vendor, qty)
+    local gain = ah - vendor
+    if gain <= 0 or gain < vendor * 0.05 then return true end
+    local stack = FT.GetItemInfo and select(8, FT.GetItemInfo(itemID)) or 1
+    local up = (tonumber(stack) or 1) > 1 and math.max(1, 20 / math.max(1, qty)) or 1
+    return gain * up < Sa.MIN_GAIN
+end
+
 -- what qty bring at unit: auction (after the cut, less the deposits lost until it sells), vendor, disenchanting
 -- (when a character of yours can, for one), then the advice: "ah", "vendor", "disenchant" or "hold", with its reason
 -- (nil: the usual one) and what the advice brings. { ah, vendor, de, deposit, lost, advice, why, total }
@@ -468,10 +479,10 @@ function Sa.Expect(itemID, unit, qty)
     if out.de and out.de > math.max(ah, vendor) then
         out.advice, out.total = "disenchant", out.de
         if out.proceeds and out.proceeds - (out.deposit or 0) > out.de then out.why = "too_rare" end
-    elseif vendor > 0 and ah - vendor < Sa.MIN_GAIN then
+    elseif vendor > 0 and Small(itemID, ah, vendor, qty) then
         out.advice, out.total = "vendor", vendor
-        if out.proceeds and out.proceeds - (out.deposit or 0) > vendor then out.why = "too_rare"
-        elseif ah > vendor then out.why = "small_gain" end
+        if ah > vendor then out.why = "small_gain"
+        elseif out.proceeds and out.proceeds - (out.deposit or 0) > vendor then out.why = "too_rare" end
     elseif unit and usual and unit < usual * Sa.HOLD_BELOW then
         out.advice, out.total = "hold", ah
     elseif out.ah then

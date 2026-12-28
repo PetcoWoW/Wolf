@@ -528,8 +528,12 @@ function M.MostTraded(n)
         if r and r.price and not r.gone and not Junk(r) then
             local s = FT.Sales.Rate(r.id)
             local per = s and (s.sold or 0) >= 5 and s.perDay or nil
-            if per and per > 0 then
-                list[#list + 1] = { id = r.id, price = r.price, perDay = per, gold = per * r.price, ch1 = r.ch1, ch7 = r.ch7, row = r }
+            -- (Update 187) at what it really sells for, never a listing far over it - and not what a vendor sells (a wine listed
+            -- at 99g "traded" 224,773g a day, first of all)
+            local usual = FT.Normal and FT.Normal(r.id)
+            local price = (usual and usual > 0) and math.min(r.price, usual * 1.5) or r.price
+            if per and per > 0 and not (FT.VendorOnly and FT.VendorOnly(r.id)) then
+                list[#list + 1] = { id = r.id, price = price, perDay = per, gold = per * price, ch1 = r.ch1, ch7 = r.ch7, row = r }
             end
         end
     end, function()

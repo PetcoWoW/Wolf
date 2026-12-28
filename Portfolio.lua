@@ -1271,6 +1271,44 @@ end
 local BATTLEGROUNDS = { ["Alterac Valley"] = true, ["Warsong Gulch"] = true, ["Arathi Basin"] = true }
 Ses.BATTLEGROUNDS = BATTLEGROUNDS
 
+-- (Update 187, the tab audit; as Goblinomics counts it) what a run wore off your gear: s.wear, the durability points lost while
+-- it ran. What a point costs is learned at a vendor who repairs (the whole bill over what's missing), kept per character
+do
+    local last
+    local function Missing()
+        if not GetInventoryItemDurability then return nil end
+        local m = 0
+        for slot = 1, 19 do
+            local now, most = GetInventoryItemDurability(slot)
+            if type(now) == "number" and type(most) == "number" and most > now then m = m + most - now end
+        end
+        return m
+    end
+    FT.On("PLAYER_ENTERING_WORLD", function() last = nil end)
+    FT.On("UPDATE_INVENTORY_DURABILITY", function()
+        local m = Missing()
+        local s = FT.db and FT.db.session
+        -- (a repair, or other gear put on, only moves the mark)
+        if m and last and m > last and m - last <= 60 and s and not s.paused then s.wear = (s.wear or 0) + m - last end
+        last = m
+    end)
+    FT.On("MERCHANT_SHOW", function()
+        if not (GetRepairAllCost and FT.charKey and FT.db) then return end
+        local ok, cost = pcall(GetRepairAllCost)
+        local m = Missing()
+        if ok and type(cost) == "number" and cost > 0 and m and m > 0 then
+            FT.db.repairRate = FT.db.repairRate or {}
+            FT.db.repairRate[FT.charKey] = cost / m
+        end
+    end)
+    -- copper; nil: nothing lost, or no repair seen yet
+    function Ses.Repairs(s)
+        local rate = s and FT.db.repairRate and FT.db.repairRate[s.who or FT.charKey]
+        if not (rate and (s.wear or 0) > 0) then return nil end
+        return math.floor(s.wear * rate + 0.5)
+    end
+end
+
 -- (Update 187, Jay's Sessions S1) what a session is made of, as it's counted: its nodes, its kills and what dropped, and
 -- its time in each zone
 --   s.nodes = { [object] = { c, items = { [id] = n } } }, s.kills, s.drops = { [id] = bodies }, s.zones = { [zone] = secs }

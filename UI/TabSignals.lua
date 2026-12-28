@@ -545,7 +545,8 @@ local function SellYours()
         x.signal, x.label = sig, label
         if sig == "VENDOR" then
             unit, house = vendor, nil
-            x.reason = reason or L["A vendor pays more than the auction house"]
+            x.label = x.label or L["VENDOR"]
+            x.reason = L["To a vendor"] .. FT.C("dim", "  ·  ") .. (reason or L["A vendor pays more than the auction house"])
         else
             x.reason = reason or string.format(L["%s each here"], FT.Money(listAt, "short"))
             if st and st.bait and sig == "SELL" then

@@ -686,7 +686,7 @@ function I.FillLevelers()
         FillCard(side.card, picked)
         return
     end
-    side.title:SetText(L["UNDER THEIR NORMAL"])
+    side.title:SetText(L["WORTH BUYING NOW"])
     side.note:SetText(L["click any row for its card"])
     local h = side:GetHeight() or 500
     local fit = math.max(1, math.min(LV_PICKS, math.floor((h - 50) / 80)))
@@ -714,7 +714,7 @@ function I.FillLevelers()
         side.more:SetPoint("TOPLEFT", side, "TOPLEFT", 0, y - 2)
     end
     side.empty:SetShown(#buys == 0)
-    side.empty:SetText(L["Nothing these routes burn is under its normal price right now. Click any row for its card."])
+    side.empty:SetText(L["Nothing these routes burn is cheap enough right now to pay for the fees and still make gold. What's under its normal price is on the left."])
 end
 
 ---------------------------------------------------------------------------

@@ -251,7 +251,7 @@ function T.Build(p)
             end
             -- (v0.51) next week's call, how sure, from Coming up (which came apart)
             local c = FT.Ahead and FT.Ahead.Call(x.id)
-            local call = (c and c.sure >= 40) and (FT.C("dim", "  ·  ") .. FT.C(c.move >= 0 and "up" or "down", FT.An.Pc(c.move))
+            local call = (c and c.sure >= 60) and (FT.C("dim", "  ·  ") .. FT.C(c.move >= 0 and "up" or "down", FT.An.Pc(c.move))
                 .. FT.C("dim", " " .. L["next week"] .. ", " .. c.sure .. "% " .. L["sure"])) or ""
             if x.kit then
                 local held = FT.Port.Here(x.id)

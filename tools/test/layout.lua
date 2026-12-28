@@ -94,7 +94,7 @@ M.GetStringHeight = function(self)
     local bw = self.__w or 0
     if bw <= 0 then local r = M.Rect(self); bw = r[2] - r[1] end
     local tw = M.TextWidth(self)
-    local lines = (self.__wrap and bw > 0 and tw > bw + 1) and math.ceil(tw / bw) or 1
+    local lines = (self.__wrap and bw > 0 and tw > bw + 1) and math.ceil(tw / bw * 1.06) or 1 -- (whole words go to the next line)
     if self.__maxLines then lines = math.min(lines, self.__maxLines) end
     return lines * M.LineHeight(self)
 end
