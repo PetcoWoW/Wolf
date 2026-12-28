@@ -16,7 +16,6 @@ FT.Invest = I
 local DIP = 0.85          -- a market dip: trading 15%+ under its usual
 local WIDE = 100          -- this many items in a dip at once: the market moving, not bargains
 local BUSY = 100          -- a clean buy sells over this many a day (the signed picture)
-local AGREE = 0.10        -- the cheapest listing within 10% of the trading price: it agrees
 local THIN, STEADY = 0.70, 0.03 -- listings down 30%+ on the day while the price holds (within 3% of the day before)
 local SLICE = 250         -- items a frame
 local STORY_DAYS = 7
@@ -95,8 +94,11 @@ I.TAG_COLOR = { BUY = "up", HELD = "orange", RISKY = "accent", FALLING = "down",
 function I.Why(c, tag)
     local E = FT.Engine
     if tag == "BUY" then
-        if c and c.tag == "snipe" then return L["a lone cheap listing: the rest trade at its normal price"] end
-        return L["selling normally: dips like this bounce 7 times in 10"]
+        -- (Update 186) how its own kind of buy has done (it said "7 times in 10" on every dip, whatever its record)
+        local r = c and c.record
+        local how = r and ("  ·  " .. string.format(L["right %d of %d these 4 weeks"], r.right, r.n)) or ""
+        if c and c.tag == "snipe" then return L["a cheap listing: it sells at its normal price"] .. how end
+        return L["a clean dip: it fell on its own"] .. how
     end
     if tag == "HELD" then
         local g = c and c.group
@@ -150,8 +152,49 @@ function I.FreshEnded()
 end
 function I.FreshSeen() if fresh and fresh.ended then fresh.endedShown = true end end
 
+-- (Update 186) which buy comes first: the kind that's been right most often, then the one furthest under its usual.
+-- (By the gold it should make, big piles of the busiest items led - and the first one was right 43% of the time.
+-- Replayed evening by evening, Dec 13-23: this way 78%, the first three 70%)
+function I.Better(a, b)
+    -- (a kind with few graded counts for less: 20 middling ones are added to each)
+    local function Rate(x)
+        local r = x.c and x.c.record
+        return r and math.floor((r.right + 12) / (r.n + 20) * 100 + 0.5) or 0
+    end
+    local ra, rb = Rate(a), Rate(b)
+    if ra ~= rb then return ra > rb end
+    if a.dev ~= b.dev then return a.dev < b.dev end
+    return a.id < b.id
+end
+
+-- one buy's numbers: how many (what's really up at that price, 60% of a day's sales at most, and Wolf's share of your
+-- gold), and the gold it should bring after the cut, by how its kind has done
+function I.BuyMath(x)
+    local E = FT.Engine
+    local gold = GetMoney and GetMoney() or 0
+    local budget = gold * (FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5)
+    if not (E and x and x.now and x.now > 0 and x.usual) then return nil end
+    local n = E.BuyCount(x.id, x.now, x.perDay, budget)
+    if n < 1 then return nil end
+    local expected, rate = E.ExpectedGold(x.c, x.now, x.usual, n, x.id, E.MinGold(budget))
+    return { n = n, spend = n * x.now, budget = budget, rate = rate, expected = expected }
+end
+
+-- the buys worth your while on this character, best first: the one list Invest, Dips, Today and the alerts read (nil
+-- while the market is being read; fn is called when it has been). Each row's m: its numbers
+function I.Buys(fn)
+    local acc = I.Scan(fn)
+    if not acc then return nil end
+    local out = {}
+    for _, x in ipairs(acc.buys) do
+        local m = I.BuyMath(x)
+        if m and m.expected > 0 then x.m = m; out[#out + 1] = x end
+    end
+    return out, acc
+end
+
 local function Finish(acc)
-    table.sort(acc.buys, function(a, b) return a.dev < b.dev end)
+    table.sort(acc.buys, I.Better)
     -- (Update 145) the first list after a newer read: what it added and what it ended
     if fresh and not fresh.new and fresh.t == (FT.Feed.ReadT and FT.Feed.ReadT()) then
         fresh.new, fresh.ended = {}, {}
@@ -194,14 +237,17 @@ local function Run()
                     acc.dips = acc.dips + 1
                     local g = E.Group and E.Group(id)
                     if g and heldSet[g] then acc.heldCount[g] = (acc.heldCount[g] or 0) + 1 end
+                end
+                -- (Update 186) a clean dip or a cheap listing (left out until now, and right more often than any dip),
+                -- on an item that sells every day, at the price it's listed for (it was what it sold for)
+                local now, _, _, _, gone = FT.Price(id)
+                if now and not gone and (now <= r.usual * 0.8 or (r.vwap and r.vwap <= r.usual * DIP)) then
                     local c = E.Call(id)
-                    -- a clean dip: fell on its own (no flag), busy, and the cheapest listing agrees with the trading price
-                    if c and c.verdict == "BUY" and c.tag == "dip" then
+                    if c and c.verdict == "BUY" and (c.tag == "dip" or c.tag == "snipe") then
                         local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
                         local perDay = (rate and rate.perDay) or (c.market and c.market.perDay) or 0
-                        local now = FT.Price(id)
-                        if perDay > BUSY and now and math.abs(now / r.vwap - 1) <= AGREE then
-                            acc.buys[#acc.buys + 1] = { id = id, now = r.vwap, low = now, usual = r.usual, dev = r.vwap / r.usual - 1, perDay = perDay, c = c }
+                        if perDay > BUSY then
+                            acc.buys[#acc.buys + 1] = { id = id, now = now, usual = r.usual, dev = now / r.usual - 1, perDay = perDay, c = c }
                         end
                     end
                 end

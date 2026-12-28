@@ -1124,7 +1124,7 @@ local function SectionTexts(key, id, s)
         end
         local okC, craft = pcall(CraftLine, id)
         state.craftLine = okC and craft or nil
-        local usual = s.avg or s.fair
+        local usual = FT.Normal(id, s) -- (Update 186) the call's own normal: this line said another
         local lines = {}
         -- (Update 159) a price that moved: settled at a new normal, or still finding its price - its first line says
         -- so (against a week that mixes the old price in, "% under normal" was wrong), its sales line how they changed

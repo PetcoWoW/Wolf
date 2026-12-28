@@ -236,20 +236,7 @@ end
 ---------------------------------------------------------------------------
 local HERO_H, CARD_H = 144, 72
 
--- one buy's numbers: how many your gold buys (Wolf's share of it, by your mandate; a day's sales at most), the gold
--- it should bring after the cut if it acts like calls of its kind did
-function H.BuyMath(x)
-    local gold = GetMoney and GetMoney() or 0
-    local share = FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5
-    local budget = gold * share
-    local now, usual = x.now, x.usual
-    if not (now and now > 0 and usual) then return nil end
-    local n = math.floor(budget / now)
-    n = math.min(n, math.max(1, math.floor((x.perDay or 1) + 0.5)))
-    n = math.max(1, n)
-    local expected, rate = FT.Engine.ExpectedGold(x.c, now, usual, n) -- (Update 170: the one way, Extra\Logic21.lua)
-    return { n = n, spend = n * now, budget = budget, rate = rate, expected = expected }
-end
+-- (Update 186: one buy's numbers are FT.Invest.BuyMath's, Extra\Logic24.lua: one list, one maths everywhere)
 
 local function Card3(parent)
     local c = CreateFrame("Button", nil, parent)
@@ -387,7 +374,7 @@ function H.BuildHome(parent)
     f.listLab:SetPoint("TOPLEFT", 2, -top)
     f.listHint = UI.Text(f, 11, "dim")
     f.listHint:SetPoint("LEFT", f.listLab, "RIGHT", 12, 0)
-    f.listHint:SetText(L["best first by the gold it should make you · scroll for more"])
+    f.listHint:SetText(L["best chance first · scroll for more"])
     -- Show: all · strong only · what you can afford
     f.show = "all"
     f.showBtns = {}
@@ -489,18 +476,10 @@ function H.FillHome(f)
     local share = FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5
     f.gold:SetText(L["your gold"] .. " " .. FT.C("text", FT.Money(gold, "gold")) .. "    " .. L["Wolf would put in"] .. " "
         .. FT.C("text", FT.Money(math.floor(gold * share / 10000) * 10000, "gold")))
-    -- the dips Wolf backs: the strongest call first, then the most gold expected
-    local acc = FT.Invest and FT.Invest.Scan and FT.Invest.Scan(function() if f:IsVisible() then H.FillHome(f) end end)
-    local buys = {}
-    for _, x in ipairs(acc and acc.buys or {}) do
-        local m = H.BuyMath(x)
-        if m and m.expected > 0 then x.m = m; buys[#buys + 1] = x end
-    end
-    table.sort(buys, function(a, b)
-        local sa, sb = a.c and a.c.strong or false, b.c and b.c.strong or false
-        if sa ~= sb then return sa end
-        return a.m.expected > b.m.expected
-    end)
+    -- the buys Wolf backs, the kind that's been right most often first (Update 186: FT.Invest.Buys)
+    local buys = FT.Invest and FT.Invest.Buys and FT.Invest.Buys(function() if f:IsVisible() then H.FillHome(f) end end)
+    local acc = buys
+    buys = buys or {}
     local x = buys[1]
     hero.x = x
     for _, w in ipairs({ hero.icon, hero.tag, hero.kind, hero.name, hero.figs, hero.rec, hero.side, hero.buy, hero.watch }) do w:SetShown(x ~= nil) end
@@ -521,8 +500,8 @@ function H.FillHome(f)
             .. dot .. FT.C("dim", L["sells a day"] .. " ") .. FT.Num(math.floor((x.perDay or 0) + 0.5)))
         local E = FT.Engine
         hero.rec:SetText(c and c.record and E and E.RecordText and E.RecordText(c.record) or L["No track record on your server yet: Wolf grades every call 3 days later."])
-        hero.side:SetText(string.format(L["Buy %s (%s) · if it does what dips do:"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"))
-            .. " " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "gold")))
+        hero.side:SetText(string.format(L["Buy %s (%s) · if it does what buys like it did:"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"))
+            .. " " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short")))
         hero.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(x.id) and L["On the Buy list"] or string.format(L["Buy %s"], FT.Num(m.n)))
         hero.watch:SetLabel(FT.Market and FT.Market.IsWatched and FT.Market.IsWatched(x.id) and L["Watching"] or L["Watch it instead"])
     end
@@ -530,8 +509,8 @@ function H.FillHome(f)
     local cards = {}
     local y = buys[2]
     if y then
-        cards[#cards + 1] = { id = y.id, tag = L["BUY"], color = "up", kind = L["another clean dip"], line = DipWhy(y),
-            gold = "+" .. FT.Money(math.floor(y.m.expected), "gold") }
+        cards[#cards + 1] = { id = y.id, tag = L["BUY"], color = "up", kind = y.c and y.c.tag == "snipe" and L["a cheap listing"] or L["a clean dip"], line = DipWhy(y),
+            gold = "+" .. FT.Money(math.floor(y.m.expected), "short") }
     end
     local EP = FT.EventPicks
     if EP and EP.Picks then

@@ -457,7 +457,7 @@ local function BuyerLines(itemID, view)
     local out = {}
     local _, pname, age = FT.PriceTag(s.source, s.t)
     out[#out + 1] = { "|cfff0b90bWolf|r " .. (view.unit and L["this listing"] or pname), FT.Money(math.floor(price), "short") .. ((not view.unit and age) and FT.C("dim", "  " .. age) or "") }
-    local usual = s.avg
+    local usual = FT.Normal(itemID, s)
     if usual and usual > 0 then
         local th = (FT.S.buyBelow or 15) / 100
         local dev = (price - usual) / usual
@@ -609,8 +609,8 @@ local function TipLines(itemID, detail)
             local w = (sig ~= "NODATA" and tv ~= "WAIT" and tv ~= "HOLD") and FT.SignalText(sig) or ""
             if w ~= "" then
                 word = FT.C(FT.SIGNAL_COLORS[sig] or "muted", w)
-            elseif s.price and s.fair and s.fair > 0 then
-                local d = s.price / s.fair - 1
+            elseif s.price and (FT.Normal(itemID, s) or 0) > 0 then
+                local d = s.price / FT.Normal(itemID, s) - 1
                 local pc = math.floor(math.abs(d) * 100 + 0.5)
                 word = FT.C("dim", pc < 5 and L["about normal"] or string.format(d < 0 and L["%d%% under normal"] or L["%d%% over normal"], pc))
             end

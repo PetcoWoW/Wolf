@@ -141,7 +141,7 @@ function T.Proof(id, call)
         -- (Update 159) the call's normal (the robot's: a new normal once a moved price settles) before the week's
         -- middle - the call said "5% under its normal" and this line "-38%" for Mooncloth at its new normal
         local mk = call and (call.market or (call.brain and call.brain.market))
-        local normal = (mk and mk.normal) or (s and (s.avg or s.price))
+        local normal = (mk and mk.normal) or FT.Normal(id, s) or (s and s.price)
         if normal and normal > 0 and math.abs(price / normal - 1) >= 0.03 then
             line = line .. "  ·  " .. string.format(L["%s against its normal"], P(price / normal - 1))
         end
@@ -151,7 +151,7 @@ function T.Proof(id, call)
     if b and price then
         out[#out + 1] = string.format(L["You paid %s: %s after the cut"], FT.Money(math.floor(b.unit), "short"), P(price * Cut() / b.unit - 1))
     elseif call and call.kind == "BUY" and price then
-        local normal = s and (s.avg or s.price)
+        local normal = FT.Normal(id, s) or (s and s.price)
         if normal and normal > price then
             out[#out + 1] = string.format(L["Margin back to normal, after the cut: %s"], P(normal * Cut() / price - 1))
         end

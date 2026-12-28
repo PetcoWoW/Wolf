@@ -320,7 +320,7 @@ local function FromCalls(out, p)
             if c and c.verdict == "BUY" and c.market then
                 local rate = FT.Sales.Rate(id)
                 local perDay = rate and rate.perDay or 0
-                local n = math.min(math.ceil(perDay * 0.2 * 3), math.floor(spend / math.max(now, 1)))
+                local n = Eng.BuyCount(id, now, perDay, spend) -- (Update 186: what's really up at that price)
                 if n >= 1 then
                     -- (Update 170, the update audit) the gold the same way Invest and the alerts say it, and how
                     -- sure from the call's record (strong: 70%+ right), not a word fixed per kind

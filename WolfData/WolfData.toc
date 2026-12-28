@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: |cfff0b90bWolf|r Data
 ## Notes: Where items come from, what dungeons drop and the farm spots, for Wolf: built from open game databases (GNU GPL v3; drop counts CC BY-SA 4.0).
 ## Version: 0.108

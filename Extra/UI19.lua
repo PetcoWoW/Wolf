@@ -141,8 +141,118 @@ local function BuildMoney(p)
     own.parts:SetPoint("RIGHT", -18, 0)
     if own.parts.SetWordWrap then own.parts:SetWordWrap(false) end
     T.BuildMoneyArt(own)
+    T.BuildCalls(own)
     T.own, T.moneyLine = own, own
     return own
+end
+
+-- (Update 186, the check-up: Today said nothing to do; Jay's pick B) Wolf's calls on the money card: the sell and the buy
+-- worth most, by name, and the way to the rest. Sells are the alert bar's, buys Invest's (FT.Invest.Buys): the same
+-- calls, never a list of its own. A click opens the item (at the auction house, a sell opens its listing)
+local CALLS_W = 410
+function T.BuildCalls(own)
+    local f = CreateFrame("Frame", nil, own)
+    f:SetPoint("TOPRIGHT", -10, -7)
+    f:SetPoint("BOTTOMRIGHT", -10, 7)
+    f:SetWidth(CALLS_W)
+    f:SetFrameLevel(own:GetFrameLevel() + 6)
+    f.bg = UI.RoundTex(f, "BACKGROUND", "bg0", 0.82)
+    f.bg:SetAllPoints()
+    f.none = UI.Text(f, 13, "muted", "CENTER")
+    f.none:SetPoint("CENTER", 0, 0)
+    f.more = CreateFrame("Button", nil, f)
+    f.more:SetPoint("TOPRIGHT", 0, 0)
+    f.more:SetPoint("BOTTOMRIGHT", 0, 0)
+    f.more:SetWidth(76)
+    f.more.text = UI.Text(f.more, 12, "accent", "RIGHT")
+    f.more.text:SetPoint("RIGHT", -10, 0)
+    f.more:SetScript("OnClick", function() FT.ShowSub("make", "home") end)
+    f.rows = {}
+    for i = 1, 2 do
+        local r = CreateFrame("Button", nil, f)
+        r:SetPoint("LEFT", 0, i == 1 and 12 or -12)
+        r:SetPoint("RIGHT", f.more, "LEFT", 0, i == 1 and 12 or -12)
+        r:SetHeight(22)
+        r.hl = UI.RoundTex(r, "HIGHLIGHT", "accent", 0.10)
+        r.hl:SetAllPoints()
+        r.chip = Chip(r, 46)
+        r.chip:SetPoint("LEFT", 8, 0)
+        r.gold = UI.Text(r, 13, "up", "RIGHT")
+        r.gold:SetPoint("RIGHT", -6, 0)
+        r.name = UI.Text(r, 13, "text")
+        r.name:SetPoint("LEFT", r.chip, "RIGHT", 10, 0)
+        r.name:SetPoint("RIGHT", r.gold, "LEFT", -8, 0)
+        if r.name.SetWordWrap then r.name:SetWordWrap(false) end
+        r:SetScript("OnClick", function(self)
+            local c = self.call
+            if not c or UI.ItemClick(c.id) then return end
+            if not c.buy and FT.ahOpen and FT.SellIt then FT.SellIt(c.id) else FT.PeekItem(c.id) end
+        end)
+        r:SetScript("OnEnter", function(self)
+            local c = self.call
+            if not c then return end
+            UI.TipItem(self, c.id)
+            GameTooltip:AddLine(" ")
+            for _, l in ipairs(c.tip) do GameTooltip:AddLine(l[1], l[2], l[3], l[4], true) end
+            GameTooltip:Show()
+        end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        f.rows[i] = r
+    end
+    own.calls = f
+    return f
+end
+
+-- the calls: { sells, buys } as rows { id, buy, tag, n, gold (copper, or nil), right (a word instead), tip }, the ones
+-- worth most first; nil: the market is still being read
+function T.TodayCalls(fn)
+    local I, SA, E = FT.Invest, FT.SellAlerts, FT.Engine
+    local list = I and I.Buys and I.Buys(fn)
+    local sells, buys = {}, {}
+    for _, a in pairs(SA and SA.Calls and SA.Calls() or {}) do
+        if not a.buy and a.kind ~= "undercut" then
+            sells[#sells + 1] = { id = a.id, tag = "SELL", n = a.qty or a.held or 1, gold = a.gold, right = a.right, worth = a.worth or a.gold or 0,
+                tip = { { a.line or "", 0.85, 0.87, 0.9 } } }
+        end
+    end
+    table.sort(sells, function(a, b) if a.worth ~= b.worth then return a.worth > b.worth end return a.id < b.id end)
+    for _, x in ipairs(list or {}) do
+        local tip = { { x.c and x.c.say or "", 0.85, 0.87, 0.9 } }
+        if x.c and x.c.record and E and E.RecordText then tip[2] = { E.RecordText(x.c.record), 0.6, 0.64, 0.7 } end
+        tip[#tip + 1] = { string.format(L["Buy %s (%s): if it does what calls like it did, +%s after the cut"], FT.Num(x.m.n),
+            FT.Money(math.floor(x.m.spend), "short"), FT.Money(math.floor(x.m.expected), "short")), 0.25, 0.81, 0.43 }
+        buys[#buys + 1] = { id = x.id, buy = true, tag = "BUY", n = x.m.n, gold = x.m.expected, tip = tip }
+    end
+    return sells, buys, list ~= nil
+end
+
+function T.FillCalls()
+    local m = T.moneyLine
+    local f = m and m.calls
+    if not f then return end
+    local sells, buys, read = T.TodayCalls(function() if f:IsVisible() then T.FillCalls() end end)
+    -- one of each; two of the same when there's only that
+    local show = { sells[1] or buys[1], buys[1] }
+    if not sells[1] then show[2] = buys[2] elseif not buys[1] then show[2] = sells[2] end
+    local left = #sells + #buys - (show[1] and 1 or 0) - (show[2] and 1 or 0)
+    for i, r in ipairs(f.rows) do
+        local c = show[i]
+        r.call = c
+        r:SetShown(c ~= nil)
+        if c then
+            r.chip:Paint(c.tag, c.buy and "up" or "accent")
+            r.gold:SetText(c.gold and c.gold > 0 and ("+" .. FT.Money(math.floor(c.gold), "short")) or (c.right or ""))
+            UI.FitBits(r.name, FT.Num(c.n) .. " " .. (FT.Name(c.id) or FT.ItemText(c.id, 30) or ""))
+            -- (one call alone: in the middle)
+            local y = show[2] and (i == 1 and 12 or -12) or 0
+            r:SetPoint("LEFT", 0, y)
+            r:SetPoint("RIGHT", f.more, "LEFT", 0, y)
+        end
+    end
+    f.more:SetShown(show[1] ~= nil)
+    f.more.text:SetText((left > 0 and (FT.Num(left) .. " " .. L["more"]) or L["Invest"]) .. " ›")
+    f.none:SetShown(show[1] == nil)
+    if not show[1] then f.none:SetText(read and L["Nothing to buy or sell right now"] or L["Reading the market..."]) end
 end
 
 -- (Update 134, Jay's pick: "5", gold leaf) the strip's right side: a brushed gold sheen fading in from the left, and
@@ -170,7 +280,6 @@ function T.BuildMoneyArt(own)
     -- the grain: fine slanted strokes, stronger to the right
     art.grain = {}
     art.line = UI.GlowChart(art, { compact = true })
-    art.line.frame:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -14, 8)
     art:SetScript("OnSizeChanged", function() T.LayMoneyArt() end)
     return art
 end
@@ -204,6 +313,10 @@ function T.LayMoneyArt()
     for i = k + 1, #art.grain do UI.HideLine(art.grain[i]) end
     -- the line from where the sheen starts, clear of the breakdown's words
     art.line.frame:SetPoint("TOPLEFT", art, "TOPLEFT", W * 0.2, -8)
+    -- (Update 186) it ends where Wolf's calls begin; no room between them (a small window): no line
+    local room = W * 0.8 - CALLS_W - 24
+    art.line.frame:SetPoint("BOTTOMRIGHT", art, "BOTTOMRIGHT", -(CALLS_W + 24), 8)
+    art.line.frame:SetShown(room >= 60)
     T.FillMoneyArt()
 end
 
@@ -236,7 +349,8 @@ function T.FillMoneyLine()
     -- the day's change and the breakdown sit right of the total, however wide it is
     local x = 18 + math.max(120, m.worth.width or 0) + 26
     m.change:ClearAllPoints(); m.change:SetPoint("TOPLEFT", m, "TOPLEFT", x, -14)
-    m.parts:ClearAllPoints(); m.parts:SetPoint("TOPLEFT", m, "TOPLEFT", x, -38); m.parts:SetPoint("RIGHT", -18, 0)
+    m.parts:ClearAllPoints(); m.parts:SetPoint("TOPLEFT", m, "TOPLEFT", x, -38); m.parts:SetPoint("RIGHT", -(CALLS_W + 18), 0)
+    T.FillCalls()
     local lastMove, dayMove = P.WorthMoves()
     local today = dayMove or lastMove
     T.LayMoneyArt()
@@ -299,6 +413,8 @@ local function GroupRow(parent)
             return
         end
         T.heroKey = self.key; T.FillRightNow()
+        -- (Update 186, Jay) and its card opens: what it means, what moved in it, yours, Wolf's buys in it
+        if FT.MarketCard and self.m then FT.MarketCard.Open(self.m) end
     end)
     r.goHit = true
     return r
@@ -365,7 +481,7 @@ function T.BuildPage(p)
     side.moveLabel = UI.Text(side, 10, "dim")
     side.moveLabel:SetText(L["MOVING MOST TODAY"])
     side.hint = UI.Text(side, 10, "dim")
-    side.hint:SetText(L["Click a group: its chart here  ·  › opens it in Market"])
+    side.hint:SetText(L["Click a market: its card  ·  › opens it in Market"])
     side.rows = {}
     for i = 1, #BIG + MOVERS do side.rows[i] = GroupRow(side) end
 
@@ -668,6 +784,7 @@ function T.FillRightNow()
     for i, r in ipairs(box.side.rows) do
         local m = shown[i]
         r.key = m and not m.missing and m.key or nil
+        r.m = r.key and m or nil
         if m then
             local sr = lines[i]
             local ch = (sr and sr.day) or DayOf(m) or m.change
