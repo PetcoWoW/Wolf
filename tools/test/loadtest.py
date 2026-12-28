@@ -6563,25 +6563,8 @@ step("call engine", function()
     SA.Bought(A, 10, 1500)
     assert(not SA.Store().buys[A], "an event buy keeps the event's plan")
     FT.EventPicks.Picks = function() return {}, {} end
-    -- who gets which: everyone on a quiet house; on a busy one a share, the same all day, another for the next player
-    local rows = {}
-    for i = 1, 40 do rows[i] = { id = 7000 + i } end
-    FT.Net.WolfsHere = function() return 3 end
-    assert(#C.Mine(rows) == 40, "3 Wolfs: all of them")
-    FT.Net.WolfsHere = function() return 60 end
-    local m1 = C.Mine(rows)
-    assert(#m1 >= 3 and #m1 < 30, "60 Wolfs: a third or so, " .. #m1)
-    local m2 = C.Mine(rows)
-    for i, x in ipairs(m1) do assert(m2[i] == x, "the same all day") end
-    for i = 2, #m1 do assert(m1[i].id > m1[i - 1].id, "best first still") end
-    UnitGUID = function(u) return "Player-1-0000ABCD" end
-    local other, same = C.Mine(rows), 0
-    local has = {} for _, x in ipairs(m1) do has[x.id] = true end
-    for _, x in ipairs(other) do if has[x.id] then same = same + 1 end end
-    assert(same < #m1, "another player sees others")
-    UnitGUID = keep.guid
-    assert(#C.Mine({ rows[1], rows[2] }) == 2, "never fewer than three")
-    FT.Net.WolfsHere = keep.wolfs
+    -- everyone gets the same calls (Jay, Dec 28): how many Wolfs are here changes nothing
+    assert(C.Mine == nil and C.Share == nil, "no share of the calls")
     -- crafts by the same rules
     px[X] = 1500 -- (it sold for 15s)
     local r = { output = X, outputQty = 1, name = "Thing", reagents = {} }

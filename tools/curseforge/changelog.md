@@ -7,7 +7,6 @@
 - Every buy tells you how many, what to sell them at and by when. Wolf's alert bar tells you when it's time to sell.
 - Crafts your characters can make now sit beside the buys on Invest, the most gold first.
 - Wolf's score is in gold now: what 100g put into calls like this came back as, after fees.
-- On busy servers, Wolf users get different calls, so they don't all buy the same item.
 - New Sessions page: your best run on top, and what every run got, node by node, zone by zone.
 - New alerts: news about something in your bags, and items listed for less than a vendor pays.
 - Event buys come 2 to 4 weeks ahead, when they pay.

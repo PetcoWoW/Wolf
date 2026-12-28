@@ -24,8 +24,6 @@ the same: on his house the old buys turned 500g into 317g. Everything below was 
 - **Scored in gold, strictly.** "134 of 166 made gold. 100g in, 122g back after fees." Every call is bought on paper at
   what was really listed, sold by its plan, the cut and the deposits off. (It counted "right" before, at prices nobody
   could buy at.) STRONG is a call of the kind that made 25% on average.
-- **Not everyone gets the same calls.** On a busy auction house each Wolf sees its own share of the good ones: a third of
-  the buyers on one craft took nine tenths of its gold.
 - **Small bets, many of them:** 3% of your gold a buy (8% under 200g), a little kept back for listing fees.
 - **Events:** buy 2 to 4 weeks ahead, sell as it opens. In the last two weeks Wolf says it's too late to buy for it.
 - **Two new alerts:** a story in the news about something in your bags, and items listed under what a vendor pays.

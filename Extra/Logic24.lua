@@ -229,13 +229,13 @@ function I.Buys(fn)
         if m and m.expected > 0 then x.m = m; out[#out + 1] = x end
     end
     if moved then table.sort(out, I.Better) end
-    -- (Update 187, Jay: spread the calls) the ones that are this player's today, as many as the plan's rules hold at once,
-    -- and no more than Wolf's share of the gold together
+    -- (Update 187) the same calls for everyone, the best first: as many as the plan's rules hold at once, and no more than
+    -- Wolf's share of your gold together
     local C = FT.Calls
     if C and C.On() then
-        local mine, left, keep = C.Mine(out), GetMoney and GetMoney() * (FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5) or 0, {}
+        local left, keep = GetMoney and GetMoney() * (FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5) or 0, {}
         local most = C.Rules().most
-        for _, x in ipairs(mine) do
+        for _, x in ipairs(out) do
             if #keep >= most then break end
             if x.m.spend <= left then left = left - x.m.spend; keep[#keep + 1] = x end
         end

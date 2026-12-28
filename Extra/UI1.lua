@@ -12,7 +12,7 @@
 --   * every buy has its whole plan from the start: how many, the price to sell at, when to get out, the last day. What
 --     you bought keeps the plan it was bought on (Extra/UI20.lua)
 --   * crafts are calls too (81% made gold on his house, 100g came back as 122g), bought and sold by the same rules
---   * not everyone gets the same call: with a third of the buyers, 100g of crafts made 27g, not 270g (C.Mine)
+--   * everyone gets the same calls (Jay, Dec 28). In the sandbox the more people follow one, the less each makes of it
 -- The numbers below are the robot's as well (RULES in engine.py): a change here is a change there.
 local _, FT = ...
 local L = FT.L
@@ -110,39 +110,6 @@ function C.Score(id, now)
     local top = C.Top(id)
     if not top or now > top then return math.min(score, 0) end -- (too near what it always costs: the fees eat it)
     return score
-end
-
----------------------------------------------------------------------------
--- Whose call it is
----------------------------------------------------------------------------
--- a number from 0 to 1 for this character, this item and this day: the same all day, another for the next player
-local function Hash(id)
-    local who = (UnitGUID and UnitGUID("player")) or "?"
-    local s = who .. ":" .. id .. ":" .. (FT.Day and FT.Day() or 0)
-    local h = 5381
-    for i = 1, #s do h = (h * 33 + s:byte(i)) % 4294967296 end
-    return (h % 10007) / 10007
-end
-C.Hash = Hash
--- (Jay: spread the calls) how many of the good calls a player sees: all of them on a quiet house, fewer the more Wolfs are on
--- it, a third at the least. rows: best first -> the ones that are yours, best first; never fewer than `least` (3)
-function C.Share()
-    local N = FT.Net
-    local ok, n = pcall(function() return N and N.WolfsHere and N.WolfsHere() end)
-    n = ok and tonumber(n) or 1
-    return math.max(0.35, math.min(1, 6 / math.max(1, n)))
-end
-function C.Mine(rows, least)
-    local share = C.Share()
-    if share >= 1 or #rows <= (least or 3) then return rows end
-    local at = {}
-    for i, x in ipairs(rows) do at[i] = { i = i, h = Hash(x.id) } end
-    table.sort(at, function(a, b) if a.h ~= b.h then return a.h < b.h end return a.i < b.i end)
-    local keep = {}
-    for k, a in ipairs(at) do if a.h < share or k <= (least or 3) then keep[a.i] = true end end
-    local out = {}
-    for i, x in ipairs(rows) do if keep[i] then out[#out + 1] = x end end
-    return out
 end
 
 ---------------------------------------------------------------------------
@@ -253,7 +220,7 @@ function C.Craft(r, e, perDay, budget)
     return { n = math.max(n, 0), cost = cost, sell = sell, profit = profit, expected = profit * math.max(n, 0), score = score, gone = gone, listed = listed }
 end
 
--- the crafts worth making on this character now: what your characters know, that pays, the ones that are yours (C.Mine), the
+-- the crafts worth making on this character now: what your characters know, that pays, the
 -- most gold first: { id, c (Craft.ProfitCrafts' row), k (C.Craft's) }. nil: still being worked out (fn is called then)
 function C.Crafts(fn, budget)
     local Craft = FT.Craft
@@ -265,7 +232,7 @@ function C.Crafts(fn, budget)
         if k and k.n >= 1 and k.expected >= 1000 and not (Craft.TimerOf and Craft.TimerOf(c.id)) then out[#out + 1] = { id = c.id, c = c, k = k } end
     end
     table.sort(out, function(a, b) if a.k.expected ~= b.k.expected then return a.k.expected > b.k.expected end return a.id < b.id end)
-    return C.Mine(out)
+    return out
 end
 
 ---------------------------------------------------------------------------
