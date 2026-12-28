@@ -8204,7 +8204,7 @@ step("update 186: buys by kind, one list, today's calls, the market card", funct
   local function Rec(text) house.rec = text end
   F.House = function() return house end
   local keepPrice, keepRead, keepRate, keepBook, keepMoney, keepGroup = FT.Price, F.Read, FT.Sales.Rate, FT.Hist.Book, GetMoney, C_Item.GetItemInfoInstant
-  local ids = { 993001, 993002, 993003, 993004 }
+  local ids = { 998601, 998602, 998603, 998604 }
   local ok, err = pcall(function()
     -- herbs (709): 60 graded, 12 right, typical -20%; bd 100: 63 right, typical +14%; a broken one, one that doesn't add up
     Rec("dip=2s,1r,0,11;bd709a=1o,c,0,1c,m8;bda=2s,1r,0,11,vo;bd=2s,1r,0,11,vo;bd706a=k,k;bd707a=1o,1o,1,1,vo;bc=2s,24,0,o,10e;")
@@ -8230,13 +8230,15 @@ step("update 186: buys by kind, one list, today's calls, the market card", funct
     FT.Price = function(id) if px[id] then return px[id], time() - 60, "feed", 400 end return keepPrice(id) end
     FT.Sales.Rate = function(id) if px[id] then return { perDay = 1000 } end return keepRate(id) end
     FT.Hist.Book = function(id) if px[id] then return nil end return keepBook(id) end
-    local keepLow = FT.Hist.RecentDays
+    local keepLow, keepState = FT.Hist.RecentDays, E.GroupState
     FT.Hist.RecentDays = function(id, n) if px[id] then local o = {} for d = 1, 7 do o[d] = { day = FT.Day() - d, l = 900, v = 400 } end return o end return keepLow(id, n) end
     local ok2, err2 = pcall(function()
+      -- (whatever the test feed's own markets are doing)
+      E.GroupState = function() return nil end
       E.Forget()
       local herb, hide, cook, back = E.Call(ids[1]), E.Call(ids[2]), E.Call(ids[3]), E.Call(ids[4])
       assert(herb.verdict == "HOLD" and herb.tag == "quiet" and herb.plain:find(select(2, E.Group(ids[1])) or "?", 1, true), "herb dips have been losing: no buy, and it says so: " .. tostring(herb.plain))
-      assert(hide.verdict == "BUY" and hide.tag == "dip" and not hide.strong, "a leather dip: a buy")
+      assert(hide.verdict == "BUY" and hide.tag == "dip" and not hide.strong, "a leather dip: a buy, not " .. tostring(hide.verdict) .. " " .. tostring(hide.tag) .. ": " .. tostring(hide.plain))
       assert(cook.verdict == "BUY" and cook.tag == "snipe" and cook.strong, "a cheap listing of a kind that's been right 90%: STRONG")
       assert(E.RecordText(cook.record):find(select(2, E.Group(ids[3])) or "?", 1, true), "its record names the kind: " .. E.RecordText(cook.record))
       assert(back.verdict == "HOLD" and back.tag == "bounced", "sold cheap, listed back up: no buy")
@@ -8320,7 +8322,7 @@ step("update 186: buys by kind, one list, today's calls, the market card", funct
       assert(I.FarmFor() == 60, "a bank alt: your highest")
       UnitLevel, FT.db.farmFor, FT.Me.MainLevel = keepLevel, keepFor, keepMain
     end)
-    FT.Hist.RecentDays = keepLow
+    FT.Hist.RecentDays, E.GroupState = keepLow, keepState
     assert(ok2, err2)
   end)
   F.House, FT.Price, F.Read, FT.Sales.Rate, FT.Hist.Book, GetMoney, C_Item.GetItemInfoInstant = keepHouse, keepPrice, keepRead, keepRate, keepBook, keepMoney, keepGroup
@@ -9208,6 +9210,18 @@ step("price exchange: the wire", function()
   FT.Price = function() return nil end
   -- (new prices and a scan done aren't told to the rest of Wolf: the stand-in history above would have the market
   -- rebuilt from nothing)
+  -- (Update 186) the list is packed in one frame here: a job works for so many milliseconds a frame, so on a busy
+  -- computer the same send began a frame later
+  keep.job = FT.Job
+  FT.Job = function(name, n, fn, done, ...)
+    if name ~= "share:pack" then return keep.job(name, n, fn, done, ...) end
+    local off = false
+    C_Timer.After(0, function()
+      for i = 1, n do if off or fn(i) == false then return end end
+      if done then done() end
+    end)
+    return { Cancel = function() off = true end }
+  end
   FT.Fire = function(event, ...)
     if event == "FT_SCAN_DONE" or event == "FT_PRICES_CHANGED" then return end
     return keep.fire(event, ...)
@@ -9362,6 +9376,7 @@ step("price exchange: the wire", function()
   C_ChatInfo.SendAddonMessage, IsInGuild, IsInGroup, math.random = keep.send, keep.guild, keep.group, keep.random
   H.OwnMarketTime, H.MarketTime, H.EachSince, H.Latest, H.Observe = keep.own, keep.market, keep.each, keep.latest, keep.observe
   H.MarkScan, H.HasScan, H.LogScan, FT.Price, FT.Print, FT.Tell = keep.mark, keep.has, keep.logScan, keep.price, keep.print, keep.tell
+  FT.Job = keep.job
   FT.S.shareSend, FT.S.shareAuto, FT.db.shareOldFormat, FT.Fire = keep.sendOn, keep.auto, keep.old, keep.fire
   FT.Side().peers, FT.Share.SendNames, FT.Share.Announce = keep.peers, keep.names, keep.announce
   FT.Share.noAuto, FT.PUBLIC = keep.noAuto, keep.public
