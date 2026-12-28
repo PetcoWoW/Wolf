@@ -43,8 +43,21 @@ function C.Deposit(id) return (FT.SellPriceKnown and FT.SellPriceKnown(id) or FT
 ---------------------------------------------------------------------------
 -- What the price will likely do
 ---------------------------------------------------------------------------
--- the engine is there for this auction house (an older price file, or an hour it didn't run: no buys, and Wolf says so)
-function C.On() return FT.Feed and FT.Feed.ForecastT and FT.Feed.ForecastT() ~= nil or false end
+-- the engine is there for this auction house. An hour it didn't run is no reason to go back to the old rules (they lost
+-- gold): it counts as there for three days after its last forecast, with no new buys until the next one
+local SEEN_FOR = 3 * 86400
+function C.On()
+    local t = FT.Feed and FT.Feed.ForecastT and FT.Feed.ForecastT()
+    local key, db = FT.houseKey, FT.db
+    if not (key and db) then return t ~= nil end
+    if t then
+        db.engineT = db.engineT or {}
+        if (db.engineT[key] or 0) < t then db.engineT[key] = t end
+        return true
+    end
+    local last = db.engineT and db.engineT[key]
+    return last ~= nil and time() - last < SEEN_FOR
+end
 function C.Fresh()
     local t = FT.Feed and FT.Feed.ForecastT and FT.Feed.ForecastT()
     return t ~= nil and time() - t <= C.AGE

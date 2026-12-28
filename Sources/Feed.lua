@@ -1385,9 +1385,12 @@ do
     local SLOTS = 24
     local FIRST, WAITS, HINT_GAP = 3600 + 1500, { 300, 600, 900, 1800, 3600 }, 180
     local AH_WAIT = 1200
+    -- (Update 187) SETTLE: the companion can start after the game does (a PC just started): looked for as usual this long
+    -- after the login, whatever its note says. AFTER: out of a dungeon, a fight or the auction house, looked at this soon
+    local SETTLE, AFTER = 1800, 4
     -- spent: the folders loaded (or not loadable) this session; nextAt: not before; misses: tries in a row with nothing
     -- newer; lastTry, dueSince: when (GetTime); reading: one on its way in; why: what stood in the way last (Wolf tips)
-    local st = { spent = {}, misses = 0, lastTry = -HINT_GAP }
+    local st = { spent = {}, misses = 0, lastTry = -HINT_GAP, loginAt = GetTime() }
     F.hourState = st
     F.hourLog = {}            -- the last few: what came of each
     local function Say(text)
@@ -1426,8 +1429,12 @@ do
         return n
     end
     -- the new prices come by themselves here: folders left, and the companion there to fill them
+    -- the companion is there: its note says so, or (187) an hour of its came in since the login
+    local function Filling()
+        return st.alive == true or (FT.Companion ~= nil and FT.Companion.Running())
+    end
     function F.HourAuto()
-        return F.On() and NextSlot() ~= nil and FT.Companion ~= nil and FT.Companion.Running() and st.misses < 4
+        return F.On() and NextSlot() ~= nil and Filling() and st.misses < 4
     end
 
     -- the house of it that's ours, checked: nil, why not
@@ -1523,7 +1530,7 @@ do
             _G.WolfHour = nil
             if ok and got then
                 local x, no, hid = Ours(w)
-                if x then st.why = nil; Read(x, hid, tonumber(w.built)) return true end
+                if x then st.why = nil; st.alive = true; Read(x, hid, tonumber(w.built)) return true end
                 st.why = no
                 Say(name .. ": " .. tostring(no))
                 Wait(false)
@@ -1553,7 +1560,7 @@ do
         if not F.HourDue() then st.dueSince = nil return end
         if not NextSlot() then return end
         -- (the companion wasn't running at the login: its folders may hold old hours - looked at now and then only)
-        if not (FT.Companion and FT.Companion.Running()) and GetTime() - st.lastTry < 2 * 3600 and st.lastTry > 0 then return end
+        if not Filling() and GetTime() - st.loginAt > SETTLE and GetTime() - st.lastTry < 2 * 3600 and st.lastTry > 0 then return end
         st.dueSince = st.dueSince or GetTime()
         if Held() then return end
         F.HourLoad()
@@ -1567,6 +1574,26 @@ do
         return true
     end
     F.hours = hours
+    -- (Update 187) what held it is over (a dungeon, a fight, the auction house): the hour that waited comes in now, not at a later
+    -- look. Out of a dungeon, a wait after a try with nothing new ends too: the folders have been filled since
+    local wasIn
+    local function Over(out)
+        if not st.dueSince and not out then return end
+        FT.Debounce("hourOver", AFTER, function()
+            local t = F.On() and F.Ruleset() and F.Time("faction")
+            if out and t and st.nextAt and st.nextAt > Now() and Now() >= t + FIRST and GetTime() - st.lastTry > 300 then st.nextAt = Now() end
+            F.HourTick()
+        end)
+    end
+    FT.On("PLAYER_REGEN_ENABLED", function() Over() end)
+    FT.On("AUCTION_HOUSE_CLOSED", function() Over() end)
+    FT.On("PLAYER_ENTERING_WORLD", function()
+        local inside, kind = FT.Instance()
+        inside = inside and kind ~= "none" or false
+        local out = wasIn == true and not inside
+        wasIn = inside
+        if out then Over(true) end
+    end)
 
     FT.On("FT_READY", function() FT.Ticker(20, function() F.HourTick() end) end)
 end

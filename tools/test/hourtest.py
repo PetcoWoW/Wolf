@@ -59,7 +59,7 @@ def hourfile(text, shift=0):
             if not v[0] or not v[1]: continue
             data += f"{i}={v[0]},{v[1]},{v[2]};"; n += 1
         s = f'        ["1:{m[2]}"] = {{ t = {int(m[3]) + shift}, n = {n}, len = {len(data)}, data = "{data}"'
-        for k in ("rd", "nn", "fr", "bt", "rec"):
+        for k in ("rd", "nn", "fr", "bt", "rec", "fc", "er"):
             v = field(m[4], k)
             if v: s += f', {k} = "{v}"'
         out.append(s + " },")
@@ -398,6 +398,36 @@ else
   if mock.loads < 5 then Bad("nothing newer for six hours: only", mock.loads, "tries") end
   if F.HourAuto() then Bad("nothing for six hours: it still says they come by themselves") end
 
+  -- (Update 187) held back in a dungeon, then out: in within seconds, a wait after an empty try cut short
+  Fresh(T .. "/none.lua"); Unseen()
+  FT.COMPANION.checked = time()
+  mock.now = math.max(mock.now, T0 + 3600 + 1500); st.lastTry = -1000
+  F.HourTick(); F.HourTick(); mock.run(400, 1)
+  local inst2 = IsInInstance
+  IsInInstance = function() return true, "party" end
+  mock.fire("PLAYER_ENTERING_WORLD", false, false)
+  st.nextAt = mock.now + 3500
+  for i = 1, 24 do mock.slots[i] = T .. "/hour.lua" end
+  mock.run(900, 5)
+  if F.Time("faction") ~= T0 then Bad("in a dungeon: it came in") end
+  IsInInstance = inst2
+  mock.fire("PLAYER_ENTERING_WORLD", false, false)
+  mock.run(15, 0.1)
+  if F.Time("faction") == T0 then Bad("out of the dungeon: not in after 15 seconds -", tostring(st.why)) end
+
+  -- the companion started after the game (its note is from yesterday): its first hour is found all the same
+  Fresh(T .. "/none.lua"); Unseen()
+  FT.COMPANION.checked = time() - 86400
+  st.alive = nil
+  FT.Companion.Running = function() return false end
+  st.loginAt = GetTime()
+  mock.run(400, 2)
+  if F.Time("faction") ~= T0 then Bad("the companion not up yet: something came in") end
+  for i = 1, 24 do mock.slots[i] = T .. "/hour.lua" end
+  mock.run(900, 2)
+  if F.Time("faction") == T0 then Bad("the companion up after the game: its hour wasn't found in 15 minutes") end
+  if not F.HourAuto() then Bad("an hour of the companion's came in: it should count as there") end
+
   end
   if MODE == "day" then
   -- a day of hours, one after another; then the folders are used up, quietly
@@ -460,7 +490,9 @@ if only in ("", "same"):
     if len(args) > 2: A, B = [{k: re.sub(r" rate .*", "", l) for k, l in x.items()} for x in (A, B)]
     # (sold out this hour: Wolf goes by the last listing it saw, a fresh login by the day's lowest - either is right)
     def Sold(l): f = (l or "").split(" "); return " ".join(f[:1] + f[4:]) if len(f) > 4 and f[3] == "true" else l
-    diff = [k for k in A if Sold(A[k]) != Sold(B.get(k))]
+    # (Update 187: with the call engine on, a hold that looks cheap by a hair or not is the same call, worded two ways)
+    def Said(l): return re.sub(r" call HOLD (bounced|fair) ", " call HOLD ", Sold(l) or "")
+    diff = [k for k in A if Said(A[k]) != Said(B.get(k))]
     print(f"HOUR same: {len(A)} items and groups, {len(diff)} unlike a /reload")
     for k in diff[:6]: print("HOUR    reload:", A[k]); print("HOUR    hour:  ", B.get(k))
     if not A or diff: fail = True

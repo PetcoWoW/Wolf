@@ -6283,6 +6283,189 @@ step("selling out and the sniper's resell", function()
 end)
 
 -- (Update 146) the sell alerts: a slim toast over your bags (Jay's pick P1a), on reads and buys put in by hand
+-- (Update 187) the call engine in the game: what's a buy, its plan, when to sell it, crafts as calls, who gets which
+step("call engine", function()
+  local C, F, E, I, SA, P = FT.Calls, FT.Feed, FT.Engine, FT.Invest, FT.SellAlerts, FT.Port
+  local function Plain(x) return (x or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
+  local keep = { fc = F.Forecast, fct = F.ForecastT, er = F.EngineRecord, read = F.Read, readT = F.ReadT, price = FT.Price, rate = FT.Sales.Rate, money = GetMoney,
+    vendor = FT.SellPriceKnown, count = P.Count, group = E.GroupState, news = E.NewsDown, store = FT.db.sellAlerts, guid = UnitGUID, wolfs = FT.Net.WolfsHere,
+    up = E.UpAt, ids = F.ReadIDs, picks = FT.EventPicks.Picks, engT = FT.db.engineT, now = mock.now, vi = FT.VendorItem }
+  local A, B, X, D = 9988001, 9988002, 9988003, 9988004
+  local gold, px, fc, held, at = 50000, {}, {}, {}, time() - 600
+  local ok, err = pcall(function()
+    F.Forecast = function(id) if fc[id] then return fc[id][1], fc[id][2] end end
+    F.ForecastT = function() return at end
+    F.EngineRecord = function() return { buy = { n = 0, made = 0, into = 0, back = 0 }, craft = { n = 166, made = 134, into = 1000, back = 1218 }, strong = { n = 415, made = 278, into = 1000, back = 1178 }, plain = { n = 12, made = 6, into = 100, back = 90 } } end
+    F.Read = function(id) if px[id] then return { usual = 2000, vwap = 1500, swing = 0.2, thru = 0.7, salesx = 1 } end end
+    F.ReadT = function() return at end
+    F.ReadIDs = function() return px end
+    FT.Price = function(id) if px[id] then return px[id], time() - 60, "feed", 4000 end end
+    FT.Sales.Rate = function(id) if px[id] then return { perDay = 2000, sold = 500, hours = 100 } end end
+    FT.SellPriceKnown = function() return 0 end
+    FT.VendorItem = function() return false end
+    GetMoney = function() return gold end
+    E.GroupState = function() return nil end
+    E.NewsDown = function() return nil end
+    E.UpAt = function() return 500 end
+    P.Count = function(id) return held[id] or 0 end
+    FT.EventPicks.Picks = function() return {}, {} end
+    FT.db.sellAlerts, FT.db.engineT = nil, nil
+    -- the line the robot writes: hundredths of a log, base 36, "-" for down
+    do
+      local h = { fc = "7pzr=b;7pzs=-a;zz;=;", items = { [tonumber("7pzr", 36)] = { p = 1500 } }, t = 5, er = "1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16" }
+      local House = F.House
+      F.House = function() return h end
+      local f, p0 = keep.fc(tonumber("7pzr", 36))
+      assert(f == 0.11 and p0 == 1500, "a forecast read: " .. tostring(f))
+      assert(keep.fc(tonumber("7pzs", 36)) == -0.10 and keep.fc(1) == nil, "one going down, one not there")
+      local r = keep.er()
+      assert(r.buy.n == 1 and r.craft.back == 8 and r.strong.made == 10 and r.plain.into == 15, "the record's sixteen numbers")
+      h.er = "1,2,3"; assert(keep.er() == nil, "a record cut short: none")
+      h.fc = nil; assert(keep.fc(1) == nil and keep.fct() == nil, "an older feed: none")
+      F.House = House
+    end
+    -- what a buy makes: the forecast from the price now, less the fees and the deposits it'll likely lose
+    px[A], fc[A] = 1500, { 0.30, 1500 }
+    assert(math.abs(C.Score(A) - 0.22) < 1e-9, "+30% less the 8%")
+    assert(C.Score(A, 1800) < 0.05 and C.Score(A, 1300) > 0.35, "a price that moved since: that much less, or more")
+    FT.SellPriceKnown = function() return 200 end
+    assert(math.abs(C.Score(A) - (0.22 - 8 * 40 / 1500)) < 1e-9, "its deposit, eight times over")
+    FT.SellPriceKnown = function() return 0 end
+    assert(C.Score(B) == nil, "not read: no word")
+    -- on, and a missed hour doesn't bring the old rules back
+    assert(C.On() and C.Fresh(), "on and fresh")
+    local fct = F.ForecastT
+    F.ForecastT = function() return nil end
+    assert(C.On() and not C.Fresh(), "an hour it didn't run: still on, no new buys")
+    E.Forget(); assert(E.Call(A).verdict ~= "BUY", "and none are made")
+    FT.db.engineT = nil; assert(not C.On(), "never seen here: the older rules")
+    F.ForecastT = fct
+    at = time() - 9 * 3600; assert(not C.Fresh(), "nine hours old: too old for a buy"); at = time() - 600
+    -- the call and its plan, on a small purse (8% a buy) and a big one (3%)
+    E.Forget()
+    local c = E.Call(A)
+    assert(c.verdict == "BUY" and c.strong and c.score, "a strong buy")
+    assert(c.record and E.RecordText(c.record):find("100g in, 118g back", 1, true), "its record in gold: " .. tostring(c.record and E.RecordText(c.record)))
+    gold = 100000
+    local p = C.PlanFor(A)
+    assert(p.n == 5 and p.spend == 7500, "10g: 8% of it, 5 at 15s: " .. p.n)
+    assert(p.sell == math.floor(1500 * 1.8 / (0.99 * (1 - FT.Cut())) + 0.5), "sold at 80% more, the cut paid")
+    assert(p.last - time() == 7 * 86400 and p.out < 1500 and p.expected > 0, "a week at most, and a way out")
+    gold = 8000000
+    p = C.PlanFor(A)
+    assert(p.n == 100, "800g: 160 by its gold, no more than 5% of a day's 2,000: " .. p.n)
+    E.UpAt = function() return 30 end
+    assert(C.PlanFor(A).n == 30, "no more than what's up at that price")
+    E.UpAt = function() return 500 end
+    assert(C.Plan(A, 1500, 2000, 30000, 0.2).n == 20, "no more than what's left to spend")
+    gold = 1000
+    assert(C.PlanFor(A) == nil, "10 silver: can't buy one at 15")
+    gold = 8000000
+    assert(#C.PlanLines(p) == 3 and Plain(C.PlanText(p)):find("^Buy 100 at"), "the plan in words: " .. Plain(C.PlanText(p)))
+    -- a dip that doesn't pay for its fees isn't a buy, and says "Not now"
+    px[B], fc[B] = 1500, { 0.05, 1500 }
+    E.Forget()
+    c = E.Call(B)
+    assert(c.verdict == "HOLD" and c.none == FT.L["Not now"] and c.score == nil, "not worth the fees: " .. tostring(c.verdict) .. " " .. tostring(c.none))
+    assert(C.PlanFor(B) == nil, "and it has no plan")
+    -- bought: the plan is kept with it, and the item card, the tooltip, Holdings and the alerts all say that one
+    held[A] = 100
+    SA.Bought(A, 100, 1500)
+    local kept = SA.PlanOf(A)
+    assert(kept and kept.how == nil and kept.sell == C.SellAt(1500, C.BIG) and kept.last - time() == 7 * 86400, "its plan is kept")
+    assert(SA.PlanLine(A):find("^Your plan: sell at"), "in words: " .. SA.PlanLine(A))
+    assert(SA.For(A) == nil, "nothing to do yet: no alert")
+    local sig, _, reason = P.HeldCall(A, { price = 1500 })
+    assert(sig == "HOLD" and reason:find("Your plan", 1, true), "Holdings says the plan: " .. tostring(sig) .. " " .. tostring(reason))
+    px[A], fc[A] = 2300, { 0, 2300 }
+    local a = SA.For(A)
+    assert(a and a.kind == "plan" and a.how == "profit" and a.gold > 0 and a.tag == FT.L["SELL"], "at its price: sell")
+    assert(P.HeldCall(A, { price = 2300 }) == "SELL", "and Holdings says sell")
+    px[A], fc[A] = 1600, { -0.20, 1600 }
+    a = SA.For(A)
+    assert(a and a.how == "top", "as good as it gets: " .. tostring(a and a.how))
+    px[A], fc[A] = 500, { 0, 500 }
+    a = SA.For(A)
+    assert(a and a.how == "stop" and a.gold == 0 and a.right == FT.L["get out"], "down 60%: get out")
+    px[A], fc[A] = 1650, { 0.05, 1650 }
+    assert(SA.For(A) == nil, "up a little and still going: keep")
+    mock.now = mock.now + 8 * 86400; at = time() - 600
+    a = SA.For(A)
+    assert(a and a.how == "time", "its week is up: " .. tostring(a and a.how))
+    mock.now = keep.now; at = time() - 600
+    -- small purse, a run still going: kept past its price
+    local lot = { unit = 1000, t = time(), small = true, last = time() + 86400 }
+    fc[D], px[D] = { 0.2, 3000 }, 3000
+    assert(C.Exit(D, lot, 3000) == nil, "tripled and still rising: let it run")
+    fc[D] = { 0, 3000 }
+    assert(C.Exit(D, lot, 3000) == "profit", "done rising: sell")
+    assert(C.Exit(D, nil, 3000) == nil and C.Exit(D, lot, 0) == nil, "nothing to judge: nothing")
+    -- bought for an event still weeks off: the event says when, not a week's plan
+    FT.db.sellAlerts = nil
+    px[A], fc[A] = 1500, { 0.30, 1500 }; E.Forget()
+    FT.EventPicks.Picks = function() return { { id = A, tag = "BUY" } }, {} end
+    SA.Bought(A, 10, 1500)
+    assert(not SA.Store().buys[A], "an event buy keeps the event's plan")
+    FT.EventPicks.Picks = function() return {}, {} end
+    -- who gets which: everyone on a quiet house; on a busy one a share, the same all day, another for the next player
+    local rows = {}
+    for i = 1, 40 do rows[i] = { id = 7000 + i } end
+    FT.Net.WolfsHere = function() return 3 end
+    assert(#C.Mine(rows) == 40, "3 Wolfs: all of them")
+    FT.Net.WolfsHere = function() return 60 end
+    local m1 = C.Mine(rows)
+    assert(#m1 >= 3 and #m1 < 30, "60 Wolfs: a third or so, " .. #m1)
+    local m2 = C.Mine(rows)
+    for i, x in ipairs(m1) do assert(m2[i] == x, "the same all day") end
+    for i = 2, #m1 do assert(m1[i].id > m1[i - 1].id, "best first still") end
+    UnitGUID = function(u) return "Player-1-0000ABCD" end
+    local other, same = C.Mine(rows), 0
+    local has = {} for _, x in ipairs(m1) do has[x.id] = true end
+    for _, x in ipairs(other) do if has[x.id] then same = same + 1 end end
+    assert(same < #m1, "another player sees others")
+    UnitGUID = keep.guid
+    assert(#C.Mine({ rows[1], rows[2] }) == 2, "never fewer than three")
+    FT.Net.WolfsHere = keep.wolfs
+    -- crafts by the same rules
+    px[X] = 1500 -- (it sold for 15s)
+    local r = { output = X, outputQty = 1, name = "Thing", reagents = {} }
+    local k = C.Craft(r, { complete = true, cost = 1000 })
+    assert(k and k.n == 100 and k.profit > 300 and k.expected == k.profit * 100, "10s to make, 15s sold: 5% of a day's sales, " .. tostring(k and k.n))
+    assert(C.Craft(r, { complete = true, cost = 1300 }) == nil, "under 12% after the fees: no")
+    assert(C.Craft(r, { complete = false, cost = 100 }) == nil and C.Craft(r, {}) == nil, "a material with no price: no")
+    assert(C.Craft({ output = X, outputQty = 1, name = "Transmute: Thing" }, { complete = true, cost = 1000 }).n == 1, "a cooldown: one")
+    gold = 10000
+    assert(C.Craft(r, { complete = true, cost = 1000 }).n == 1, "1g: a fifth of it, one")
+    gold = 8000000
+    -- the records, in gold; too few: none
+    assert(C.RecordText("craft") == "Crafts like this, last 4 weeks: 134 of 166 made gold. 100g in, 122g back after fees.", C.RecordText("craft"))
+    assert(C.RecordText("plain") == nil, "12 graded: too few to say")
+    -- listed under what a vendor pays
+    px[D] = 100
+    FT.SellPriceKnown = function(id) return id == D and 150 or 0 end
+    local list = SA.UnderVendor({})
+    assert(#list == 1 and list[1].id == D and list[1].qty == 500 and list[1].gold == 25000 and list[1].buy, "500 at 1s, a vendor pays 1s 50c")
+    FT.SellPriceKnown = function(id) return id == D and 101 or 0 end
+    assert(#SA.UnderVendor({}) == 0, "5 silver in all: not worth a word")
+    FT.SellPriceKnown = function() return nil end
+    assert(#SA.UnderVendor({}) == 0, "vendor price not known: nothing")
+    -- news about what you hold
+    FT.db.sellAlerts = nil
+    held[D] = 600; px[D] = 1000
+    E.NewsDown = function(id) return id == D and { title = "Thing nerfed", seen = date("!%Y-%m-%dT%H:%M:%SZ", time() - 3600) } or nil end
+    local nw = SA.FromNews(D, 600)
+    if FT.Intel.DayOf and FT.Intel.DayOf(date("!%Y-%m-%dT%H:%M:%SZ", time())) then
+      assert(nw and nw.kind == "news" and nw.line:find("Thing nerfed", 1, true), "a story about something you hold")
+    end
+    held[D] = 1; assert(SA.FromNews(D, 1) == nil, "10 silver of it: nothing")
+  end)
+  F.Forecast, F.ForecastT, F.EngineRecord, F.Read, F.ReadT, FT.Price, FT.Sales.Rate, GetMoney = keep.fc, keep.fct, keep.er, keep.read, keep.readT, keep.price, keep.rate, keep.money
+  FT.SellPriceKnown, P.Count, E.GroupState, E.NewsDown, FT.db.sellAlerts, UnitGUID, FT.Net.WolfsHere = keep.vendor, keep.count, keep.group, keep.news, keep.store, keep.guid, keep.wolfs
+  E.UpAt, F.ReadIDs, FT.EventPicks.Picks, FT.db.engineT, mock.now, FT.VendorItem = keep.up, keep.ids, keep.picks, keep.engT, keep.now, keep.vi
+  E.Forget()
+  assert(ok, err)
+end)
+
 step("sell alerts", function()
   local SA, F, E, P = FT.SellAlerts, FT.Feed, FT.Engine, FT.Port
   local function Plain(x) return (x or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end

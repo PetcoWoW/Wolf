@@ -18,7 +18,7 @@ namespace WolfPrices
     {
         readonly NotifyIcon icon;
         readonly ToolStripMenuItem wolfLine, pricesLine, startup;
-        readonly System.Windows.Forms.Timer every, selfCheck, waitGame, seen, retry;
+        readonly System.Windows.Forms.Timer every, selfCheck, waitGame, watchGame, seen, retry;
         // (1.6) checks that failed in a row: the next try comes sooner than the 15-minute clock (1, 2, 5, then 10 minutes)
         int fails;
         static readonly int[] RetryMinutes = { 1, 2, 5, 10 };
@@ -26,6 +26,8 @@ namespace WolfPrices
         readonly Settings settings = Settings.Load();
         Found found;
         int busy;
+        int looking;       // (1.8) a look for the game's start on its way
+        bool gameUp;       // ...and whether it was running at the last one
         // (1.2) the last check, for the status window and the line
         CheckResult last;
         long lastAt;
@@ -89,6 +91,26 @@ namespace WolfPrices
                 ThreadPool.QueueUserWorkItem(_ => { if (!AddonUpdate.GameRunning(found)) Back(Check); });
             };
             waitGame.Start();
+
+            // (1.8) the game starting: a check at once, so the login has the newest hour. The 15-minute clock could be up to 15
+            // minutes behind then, and after the PC starts the game can be up before the first check is done
+            watchGame = new System.Windows.Forms.Timer { Interval = 10 * 1000 };
+            watchGame.Tick += (s, e) =>
+            {
+                if (found == null || Interlocked.Exchange(ref looking, 1) == 1) return;
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    bool up = false;
+                    try { up = AddonUpdate.GameRunning(found); } catch { }
+                    Back(() =>
+                    {
+                        Interlocked.Exchange(ref looking, 0);
+                        if (up && !gameUp && Fmt.Now() - lastAt > 3 * 60) Check();
+                        gameUp = up;
+                    });
+                });
+            };
+            watchGame.Start();
 
             // (1.2) after a /reload (the game writes its saved data), the line catches up at once: no network
             seen = new System.Windows.Forms.Timer { Interval = 3000 };
@@ -285,6 +307,7 @@ namespace WolfPrices
             SystemEvents.PowerModeChanged -= OnPower;
             NetworkChange.NetworkAvailabilityChanged -= OnNetwork;
             waitGame.Stop();
+            watchGame.Stop();
             seen.Stop();
             if (watcher != null) watcher.Dispose();
             if (window != null && !window.IsDisposed) window.Close();

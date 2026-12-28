@@ -831,7 +831,7 @@ FT.On("PLAYER_ENTERING_WORLD", Out)
 local toast
 local W, H, ROW_H, ROWS = 420, 26, 18, 6
 local TAG_COLOR = { SELL = "accent", ["SELL?"] = "orange", BUY = "up", SKIP = "down", UNDERCUT = "down" }
-local RIGHT_COLOR = { stuck = "accent", changed = "down", closing = "accent", undercut = "down" }
+local RIGHT_COLOR = { stuck = "accent", news = "accent", changed = "down", closing = "accent", undercut = "down" }
 local function IconOf(id)
     local tex = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
     if not tex and GetItemIcon then tex = GetItemIcon(id) end
@@ -859,7 +859,7 @@ local function OpenItem(a)
 end
 local function RightOf(a)
     if a.gold and a.gold > 0 then return FT.C("up", "+" .. Money(a.gold)) end
-    return FT.C(RIGHT_COLOR[a.kind] or (a.buy and "text" or "up"), a.right or "")
+    return FT.C(RIGHT_COLOR[a.kind] or (a.kind == "plan" and (a.gold or 0) <= 0 and "accent") or (a.buy and "text" or "up"), a.right or "")
 end
 
 local function Build()
