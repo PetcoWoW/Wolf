@@ -188,7 +188,7 @@ function C.PlanText(p)
 end
 -- the same, for a narrow place: "Buy 14, sell at 2g 39s, by Jan 3"
 function C.PlanShort(p, out)
-    if out then return string.format(L["Buy %s, sell at %s or get out at %s, by %s"], FT.Num(p.n), FT.Money(p.sell, "short"), FT.Money(p.out, "short"), C.By(p.last)) end
+    if out then return string.format(L["Buy %s, sell at %s or out at %s, by %s"], FT.Num(p.n), FT.Money(p.sell, "short"), FT.Money(p.out, "short"), C.By(p.last)) end
     return string.format(L["Buy %s, sell at %s, by %s"], FT.Num(p.n), FT.Money(p.sell, "short"), C.By(p.last))
 end
 -- what this character would do with a BUY on it now: its plan (nil: not a buy, or too little gold for one)

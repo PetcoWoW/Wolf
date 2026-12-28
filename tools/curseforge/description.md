@@ -8,7 +8,7 @@ that stack, craft this for a profit. Every buy comes with a plan: how many, what
 
 Then it shows you its score. Hover a call and you'll see something like this:
 
-> Crafts like this, last 4 weeks: 134 of 166 made gold. 100g in, 122g back after fees.
+> Crafts like this, last 4 weeks: 154 of 182 made gold. 100g in, 109g back after fees.
 
 When a kind of buy call misses too often, Wolf stops making it until it recovers. If nothing is worth buying right now,
 Wolf tells you that too.
