@@ -1410,7 +1410,7 @@ local function BuildFarm(p)
             UI.SetTexColor(row.sel, "accent", sel and 0.10 or 0)
             if row.SetBorderColor then row:SetBorderColor("accent", sel and 0.6 or 0) end
             row.tag:Set(r.kind, KIND_COLOR[r.kind])
-            row.name:SetText((L[r.sp.n] or r.sp.n) .. FT.C("dim", "  " .. (L[r.sp.zone] or r.sp.zone) .. " · " .. r.sp.lv))
+            UI.FitBits(row.name, (L[r.sp.n] or r.sp.n) .. FT.C("dim", "  " .. (L[r.sp.zone] or r.sp.zone) .. " · " .. r.sp.lv))
             row.new:SetShown(r.new and true or false)
             row.new:Set("NEW", "blue")
             row.rough:SetShown(r.rough and true or false)

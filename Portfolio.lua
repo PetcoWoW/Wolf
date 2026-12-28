@@ -1290,6 +1290,7 @@ do
         local s = FT.db and FT.db.session
         -- (a repair, or other gear put on, only moves the mark)
         if m and last and m > last and m - last <= 60 and s and not s.paused then s.wear = (s.wear or 0) + m - last end
+        if m and last and m < last then FT.Fire("FT_REPAIRED") end -- (Sales by source: that gold went on repairs)
         last = m
     end)
     FT.On("MERCHANT_SHOW", function()

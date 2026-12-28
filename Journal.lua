@@ -505,3 +505,141 @@ function J.Summary(from)
     tot.result = tot.income - tot.cost - tot.lost
     return tot, rows
 end
+
+---------------------------------------------------------------------------
+-- (Update 187, Jay's 1B; the idea is Goblinomics' ledger and Journalator's) Where your gold comes from, all of it: every change of
+-- your gold is put under what made it - a quest, a mob's coin, a vendor, repairs, training, a flight. The auction house has the
+-- letters above; mail and gold you send your own characters are left out (moved, not made).
+-- Kept by the hour for 90 days, for this side: side.gold = { [hour] = "q12345:1;r-300:2;" } (what, copper, how often)
+--   q quest, l looted coin, v sold to a vendor, r repairs, t training and recipes, g vendor goods, f flights, x a trade, o the rest
+---------------------------------------------------------------------------
+local M = {}
+FT.Money90 = M
+local HOURS = KEEP_DAYS * 24
+local function Hour(t) return math.floor((t or time()) / 3600) end
+local function Read(str)
+    local out = {}
+    for k, v, n in (str or ""):gmatch("(%a)(%-?%d+):(%d+);") do out[k .. (v:sub(1, 1) == "-" and "-" or "+")] = { tonumber(v), tonumber(n) } end
+    return out
+end
+function M.Add(what, copper, t)
+    if copper == 0 then return end
+    local side = Store()
+    side.gold = type(side.gold) == "table" and side.gold or {}
+    local h = Hour(t)
+    if not side.gold[h] then
+        for old in pairs(side.gold) do if type(old) ~= "number" or old < h - HOURS then side.gold[old] = nil end end
+    end
+    local all = Read(side.gold[h])
+    local key = what .. (copper < 0 and "-" or "+")
+    local x = all[key] or { 0, 0 }
+    all[key] = { x[1] + copper, x[2] + 1 }
+    local bits = {}
+    for k, v in pairs(all) do bits[#bits + 1] = k:sub(1, 1) .. string.format("%d", v[1]) .. ":" .. v[2] .. ";" end
+    table.sort(bits)
+    side.gold[h] = table.concat(bits)
+    FT.Debounce("moneyChanged", 0.5, function() FT.Fire("FT_MONEY_CHANGED") end)
+end
+-- since `from`: { [what] = { came, times, went, times } }, and when the first one kept was (nil: none yet)
+function M.Since(from)
+    local out, first = {}, nil
+    for h, str in pairs(type(Store().gold) == "table" and Store().gold or {}) do
+        if type(h) == "number" then
+            if not first or h < first then first = h end
+            if h * 3600 + 3599 >= from then
+                for k, v in pairs(Read(str)) do
+                    local x = out[k:sub(1, 1)] or { 0, 0, 0, 0 }
+                    out[k:sub(1, 1)] = x
+                    if v[1] > 0 then x[1], x[2] = x[1] + v[1], x[2] + v[2] else x[3], x[4] = x[3] - v[1], x[4] + v[2] end
+                end
+            end
+        end
+    end
+    return out, first and first * 3600 or nil
+end
+
+-- what's open, and what just happened (each with its time): a change of gold is judged by both a moment later, when
+-- everything the game says about it is in
+local at, open = {}, {}
+local function Just(k, secs) return at[k] and GetTime() - at[k] <= (secs or 2) end
+local gold, waiting = nil, 0
+local NEAR = 0.4
+local function Judge(d, was)
+    if d > 0 and at.questGold and Just("quest", 3) and at.questGold > 0 then
+        local q = math.min(d, at.questGold)
+        at.questGold = at.questGold - q
+        M.Add("q", q)
+        d = d - q
+        if d <= 0 then return end
+    end
+    if was.mail or was.ah then return end
+    if was.trade or Just("trade", 3) then return M.Add("x", d) end
+    if was.merchant then
+        if d > 0 then return M.Add("v", d) end
+        return M.Add(Just("repair") and "r" or Just("recipe") and "t" or "g", d)
+    end
+    if d < 0 and was.trainer then return M.Add("t", d) end
+    if d < 0 and Just("taxi", 5) then return M.Add("f", d) end
+    if d > 0 and Just("coin") then return M.Add("l", d) end
+    M.Add("o", d)
+end
+FT.On("PLAYER_MONEY", function()
+    local now = GetMoney() or 0
+    -- (the game can say 0 for a moment after a log-in: asked again before it's believed)
+    if now == 0 and (gold or 0) > 0 then
+        C_Timer.After(5, function() if (GetMoney() or 0) == 0 then gold = 0 end end)
+        return
+    end
+    local d = gold and now - gold or 0
+    gold = now
+    if d == 0 then return end
+    local was = { mail = open.mail, ah = open.ah or FT.ahOpen, merchant = open.merchant, trainer = open.trainer, trade = open.trade }
+    C_Timer.After(NEAR, function() Judge(d, was) end)
+end)
+-- (where it stands on arriving: what changed while you were away isn't yours to explain)
+FT.On("PLAYER_ENTERING_WORLD", function() C_Timer.After(1, function() if (GetMoney() or 0) > 0 then gold = GetMoney() end end) end)
+for what, ev in pairs({ mail = "MAIL", merchant = "MERCHANT", trainer = "TRAINER", trade = "TRADE" }) do
+    FT.On(ev .. "_SHOW", function() open[what] = true end)
+    FT.On(ev .. "_CLOSED", function() open[what] = nil; at[what] = GetTime() end)
+end
+FT.On("AUCTION_HOUSE_SHOW", function() open.ah = true end)
+FT.On("AUCTION_HOUSE_CLOSED", function() open.ah = nil end)
+FT.On("CHAT_MSG_MONEY", function() at.coin = GetTime() end)
+FT.On("QUEST_TURNED_IN", function(_, _, copper)
+    if type(copper) == "number" and copper > 0 then
+        at.questGold = (Just("quest", 3) and at.questGold or 0) + copper
+        at.quest = GetTime()
+    end
+end)
+FT.On("FT_REPAIRED", function() at.repair = GetTime() end)
+if hooksecurefunc then
+    if TakeTaxiNode then hooksecurefunc("TakeTaxiNode", function() at.taxi = GetTime() end) end
+    if RepairAllItems then hooksecurefunc("RepairAllItems", function(guild) if not guild then at.repair = GetTime() end end) end
+    if BuyMerchantItem then
+        hooksecurefunc("BuyMerchantItem", function(i)
+            local ok, id = pcall(function() return GetMerchantItemID and GetMerchantItemID(i) end)
+            at.recipe = ok and id and FT.ItemClass and FT.ItemClass(id) == 9 and GetTime() or nil
+        end)
+    end
+end
+
+-- Sales' By source, from both: { came = { { what, copper, n } }, went = {...}, sums, first }
+function J.Sources(from)
+    local tot = J.Summary(from)
+    local by, first = M.Since(from)
+    local came, went = {}, {}
+    if tot.income > 0 then came[1] = { what = "a", copper = tot.income, n = tot.sold } end
+    local out = tot.spent + tot.lost
+    if out > 0 then went[1] = { what = "a", copper = out, n = tot.bought } end
+    for k, x in pairs(by) do
+        if x[1] > 0 then came[#came + 1] = { what = k, copper = x[1], n = x[2] } end
+        if x[3] > 0 then went[#went + 1] = { what = k, copper = x[3], n = x[4] } end
+    end
+    local sums = {}
+    for i, list in ipairs({ came, went }) do
+        sums[i] = 0
+        for _, r in ipairs(list) do sums[i] = sums[i] + r.copper end
+        table.sort(list, function(a, b) if a.copper ~= b.copper then return a.copper > b.copper end return a.what < b.what end)
+    end
+    return { came = came, went = went, came_all = sums[1], went_all = sums[2], first = first }
+end

@@ -83,7 +83,7 @@ FT = ns
 if os.environ.get('WOLF_STEPTIME'): lua.execute('WOLF_STEPTIME = true')
 if os.environ.get('WOLF_ONLY'):
     lua.execute('WOLF_ONLY = {}')
-    for n in os.environ['WOLF_ONLY'].split(','):
+    for n in os.environ['WOLF_ONLY'].split(';' if ';' in os.environ['WOLF_ONLY'] else ','):
         lua.globals().WOLF_ONLY[n.strip()] = True
 script = r'''
 local FT = ...
@@ -7632,7 +7632,7 @@ step("ah visit", function()
   local v = FT.AHVisit.Current()
   print("ah visit: " .. #v.events .. " events")
   FT.SnipePanel.Get(UIParent):Show()
-  for _, view in ipairs({ "buy", "sell", "mine" }) do FT.SnipePanel.SetView(view) end
+  for _, view in ipairs({ "buy", "shop", "sell", "mine" }) do FT.SnipePanel.SetView(view) end
   -- a watched item with a book under its usual price: a deal
   FT.db.watch[12360] = FT.db.watch[12360] or { added = time() }
   local s = FT.An.Stats(12360)
@@ -7911,7 +7911,7 @@ step("ms test", function()
   Check("when it sells (window)", 15, function() FT.ShowWhenSells(12360); _G.WolfOfBootyBayWhenSells:Hide() end)
   local ah = FT.SnipePanel.Get(UIParent)
   ah:SetSize(800, 440); ah:Show()
-  for _, view in ipairs({ "buy", "sell", "mine" }) do
+  for _, view in ipairs({ "buy", "shop", "sell", "mine" }) do
     Check("ah tab: " .. view, 20, function() FT.SnipePanel.SetView(view) end)
   end
   ah:Hide()
@@ -8910,6 +8910,12 @@ step("layout", function()
     { "today", "today" },
     { "make: raid prep", "radar", function() FT.ShowSub("make", "raid") end },
     { "you: your runs", "sessions", function() FT.ShowSub("you", "sessions") end },
+    { "you: sales by source", "portfolio", function()
+        FT.Side().gold = nil
+        for k, v in pairs({ q = 241000, l = 186200, v = 99400, x = 50000 }) do FT.Money90.Add(k, v) end
+        for k, v in pairs({ r = 64200, t = 50000, g = 20000, f = 8000, x = 10000, o = 100000 }) do FT.Money90.Add(k, -v) end
+        FT.ShowSub("you", "journal"); FT.Tabs.portfolio.SalesBy("source") end },
+    { "you: sales by item", "portfolio", function() FT.ShowSub("you", "journal"); FT.Tabs.portfolio.SalesBy("item") end },
     { "you: holdings, liquid", "portfolio", function() FT.ShowSub("you", "portfolio"); FT.Tabs.portfolio.donutBox.seg.buttons[3].onClick() end },
     { "you: holdings, bank only", "portfolio", function() FT.Tabs.portfolio.donutBox.seg.buttons[2].onClick(); FT.Tabs.portfolio.worth:Pick("bank") end },
     { "you: holdings, on the AH", "portfolio", function() FT.Tabs.portfolio.worth:Pick("ah") end },
@@ -9398,7 +9404,12 @@ step("layout", function()
   mock.fire("AUCTION_HOUSE_SHOW")
   FT.Fire("FT_AH_BOUGHT", 12360, 20, 20 * 30000)
   FT.Fire("FT_AH_POSTED", 7080, 5, 80000)
-  for _, view in ipairs({ "buy", "snipe", "sell", "mine" }) do
+  -- (Update 187) the Buy list with something on it, some of it on another character
+  local shopWas, othersWas = FT.db.shop, FT.Shop.Others
+  FT.Shop.Others = function(id) if id == 14047 then return 60, { ["Aggrend Greenfield"] = 60 } end return 0, {} end
+  FT.db.shop = nil
+  FT.Shop.Set("Wolf: Level it up", { { id = 14047, qty = 80, max = 600 }, { id = 12359, qty = 140, max = 25000 }, { id = 12360, qty = 4, max = 900000 }, { id = 13468, qty = 1, max = 10 } }, { key = "level", label = "Blacksmithing, 225 to 300" })
+  for _, view in ipairs({ "buy", "shop", "snipe", "sell", "mine" }) do
     if view == "snipe" then
       -- (Update 164, S3) sniping one item: its listings (two at your price), your recent items, one under its price
       local SN, SP = FT.Snipe, FT.SnipePanel
@@ -9446,6 +9457,7 @@ step("layout", function()
       if t.spill then cuts = cuts + 1; print(string.format("SPILL [ah tab: %s] %q", view, t.text:sub(1, 60))) end
     end
   end
+  FT.db.shop, FT.Shop.Others = shopWas, othersWas
   mock.fire("AUCTION_HOUSE_CLOSED")
   ah:Hide()
   -- (v0.52: the item window is gone: an item opens on the Market page)
@@ -11192,6 +11204,151 @@ step("187: what you make costs its materials, the journal written at the end", f
   FT.Craft.RecipeFor, FT.VendorItem, FT.VendorBuy = realFor, realVI, realVB
   side.journal, side.journalFix911 = keep, fix
   FT.Fire("FT_DATA_CLEARED")
+  assert(ok, tostring(err))
+end)
+step("187: the Buy list, its page, and what your other characters hold", function()
+  local Sh, P = FT.Shop, FT.SnipePanel
+  local A, B, C = 3820, 8838, 3356 -- Stranglekelp, Sungrass, Kingsblood
+  local keep = { shop = FT.db.shop, hold = FT.Port.Holdings, here = FT.Port.Here, transit = FT.db.transit, price = FT.Price, money = mock.money, open = FT.ahOpen, stats = FT.An.Stats, start = FT.Buy.Start, comm = FT.Buy.IsCommodity }
+  local mine, theirs = { [A] = 5 }, { [A] = { ["Bank Petco"] = 60 }, [B] = { ["Bank Petco"] = 10, ["Aggrend Greenfield"] = 40 } }
+  local px = { [A] = 187, [B] = 1048, [C] = 121 }
+  FT.db.shop, FT.db.transit = nil, {}
+  FT.Port.Here = function(id) return mine[id] or 0 end
+  FT.Port.Holdings = function()
+    local out = {}
+    for id, by in pairs(theirs) do
+      out[id] = { id = id, total = 0, chars = {} }
+      for name, n in pairs(by) do out[id].chars[name] = { bags = n, bank = 0, mail = 0, post = 0 }; out[id].total = out[id].total + n end
+    end
+    return out
+  end
+  FT.Price = function(id) return px[id] end
+  FT.An.Stats = function(id) return { avg = id == C and 80 or px[id] } end
+  mock.money = 5000000
+  local ok, err = pcall(function()
+    -- a route's list: what others hold comes off, whoever has the most first
+    Sh.Set("Wolf: Level it up", { { id = A, qty = 84, max = 240 }, { id = B, qty = 45, max = 1300 }, { id = C, qty = 36, max = 160 } }, { key = "level:Alchemy", label = "Alchemy, 165 to 300" })
+    local items, name, fetch = Sh.Items()
+    assert(name == "Alchemy, 165 to 300" and #items == 2, "Sungrass is all on your others: " .. #items)
+    assert(items[1].id == A and items[1].qty == 24 and items[1].own == 60 and items[1].need == 84, "84 less 60 on Bank Petco")
+    local got = {}
+    for _, w in ipairs(fetch) do for _, x in ipairs(w.items) do got[w.name .. x.id] = x.n end end
+    assert(got["Bank Petco" .. A] == 60 and got["Aggrend Greenfield" .. B] == 40 and got["Bank Petco" .. B] == 5, "who to collect from")
+    -- a second list adds up; the same button again replaces only its own
+    Sh.Set("Wolf: Mass craft", { { id = C, qty = 10, max = 170 } })
+    local function Qty(id) for _, x in ipairs((Sh.Items())) do if x.id == id then return x.qty, x.max end end return 0 end
+    assert(Qty(C) == 46 and select(2, Qty(C)) == 170, "both lists' Kingsblood: " .. Qty(C))
+    Sh.Set("Wolf: Mass craft", { { id = C, qty = 4, max = 170 } })
+    assert(Qty(C) == 40, "changed, not added again: " .. Qty(C))
+    -- yours by hand: all of it, nothing taken off
+    Sh.Add(A, 7, 250); assert(Qty(A) == 31, "7 more you asked for: " .. Qty(A))
+    Sh.Add(A, 9, 250); assert(Qty(A) == 33, "9 instead of 7")
+    -- bought at the auction house: counted before the mailbox is opened, once
+    FT.Fire("FT_AH_BUY", C, 15, 121)
+    assert(Qty(C) == 25, "15 bought: " .. Qty(C))
+    FT.db.transit = {}; mine[C] = 15
+    assert(Qty(C) == 25, "and not twice when they're in your bags: " .. Qty(C))
+    mine[C] = 0
+    assert(Qty(C) == 25, "used since: not asked for again")
+    -- buy it all: others' not used
+    Sh.UseOwn(false); assert(Qty(A) == 93 and Qty(B) == 45 and #select(3, Sh.Items()) == 0, "all of it: " .. Qty(A))
+    Sh.UseOwn(true)
+    -- the page
+    FT.ahOpen = true
+    local ah = P.Get(UIParent); ah:SetSize(800, 440); ah:Show()
+    P.view = nil; P.Refresh()
+    assert(P.view == "shop", "something to buy: the tab opens on the Buy list")
+    local cur = P.Current("shop")
+    assert(cur and cur.id == A and cur.buyQty == 33, "the first one next")
+    local kb for _, x in ipairs(P.rows.shop) do if x.id == C then kb = x end end
+    assert(kb.wait and not kb.none, "51% over normal: worth a wait")
+    local asked
+    FT.Buy.IsCommodity = function() return true end
+    FT.Buy.Start = function(id, n) asked = { id, n } return true end
+    P.Press(); assert(asked and asked[1] == A and asked[2] == 33, "Buy: all it needs, not a share of your gold")
+    P.ShopSkip(A); assert(P.Current("shop") == nil, "skipped, and the dear one waits")
+    P.pick.shop = C; P.Refresh(); assert(P.Current("shop").id == C, "clicked: bought anyway")
+    P.pick.shop = nil; P.ShopSkip(A); assert(P.Current("shop").id == A, "taken back")
+    -- too dear for its most: not bought
+    px[A] = 900; P.Refresh(); local r for _, x in ipairs(P.rows.shop) do if x.id == A then r = x end end
+    assert(r.none, "over its most to pay"); px[A] = 187
+    -- the box
+    P.shopPick = B; ah.shopAdd.qty:SetText("12"); P.ShopAdd()
+    assert(Qty(B) == 12, "12 Sungrass you typed: " .. Qty(B))
+    Sh.Remove(B); assert(not Sh.Has(B), "off the list")
+    -- one from before 187 still reads
+    FT.db.shop = { name = "Wolf: old", t = 1, items = { { id = C, qty = 8, start = 0, max = 200 } } }
+    assert(Qty(C) == 8 and select(2, Sh.Items()) == "old", "an old list")
+    Sh.Clear(); assert(FT.db.shop == nil, "cleared")
+    P.view = nil; P.Refresh(); assert(P.view == "buy", "nothing on it: Snipe, as always")
+    ah:Hide()
+  end)
+  FT.db.shop, FT.Port.Holdings, FT.Port.Here, FT.db.transit, FT.Price, mock.money, FT.ahOpen, FT.An.Stats, FT.Buy.Start, FT.Buy.IsCommodity =
+    keep.shop, keep.hold, keep.here, keep.transit, keep.price, keep.money, keep.open, keep.stats, keep.start, keep.comm
+  P.pick.shop = nil; for k in pairs(P.skip.shop) do P.skip.shop[k] = nil end
+  assert(ok, tostring(err))
+end)
+step("187: what a run really sold for", function()
+  local J, side, Ses = FT.Journal, FT.Side(), FT.Session
+  local keep, fix, runs, cur, rec = side.journal, side.journalFix911, FT.db.sessions, FT.db.session, FT.Craft.RecipeFor
+  local now = time()
+  side.journal, side.journalFix911 = "", true
+  FT.db.session = nil
+  local new = { who = FT.charKey, start = now - 10000, secs = 3600, zone = "Felwood", items = { [13463] = 20 }, vals = { [13463] = 8000 }, worth = 8000 }
+  local old = { who = FT.charKey, start = now - 90000, secs = 3600, zone = "Felwood", items = { [13463] = 30, [13466] = 10 }, vals = { [13463] = 12000, [13466] = 5000 }, worth = 17000 }
+  FT.db.sessions = { new, old }
+  FT.Craft.RecipeFor = function(id) if id == 13444 then return { output = id, outputQty = 1, reagents = { { itemID = 13466, qty = 1 } } } end end
+  FT.Fire("FT_DATA_CLEARED")
+  local ok, err = pcall(function()
+    J.Add("B", 13463, 5, 1500, 0, now - 50000)
+    J.Add("M", 13444, 4, 0, 0, now - 40000)
+    J.Add("S", 13463, 40, 20000, 1000, now - 500) -- 475 each after the cut: 30 of the old run, 5 bought, 5 of the new
+    FT.Fire("FT_SESSION_CHANGED")
+    local o, n = Ses.Sold(old), Ses.Sold(new)
+    assert(o.items[13463].q == 30 and math.abs(o.gold - 14250) < 1 and math.abs(o.est - 12000) < 1, "the oldest first: " .. o.gold)
+    assert(n.items[13463].q == 5 and math.abs(n.gold - 2375) < 1 and math.abs(n.est - 2000) < 1, "then the new run's, less what you bought: " .. n.gold)
+    assert(o.items[13466].used == 4 and o.items[13466].q == 0, "4 went into your crafts")
+    FT.ShowSub("you", "sessions"); FT.Tabs.sessions.Pick(old); mock.run(0.3)
+  end)
+  side.journal, side.journalFix911, FT.db.sessions, FT.db.session, FT.Craft.RecipeFor = keep, fix, runs, cur, rec
+  FT.Fire("FT_DATA_CLEARED"); FT.Fire("FT_SESSION_CHANGED")
+  assert(ok, tostring(err))
+end)
+step("187: where your gold comes from", function()
+  if mock.reloaded then return end
+  local M, side = FT.Money90, FT.Side()
+  local keep, was, wasOpen = side.gold, mock.money, FT.ahOpen
+  side.gold = nil; FT.ahOpen = nil
+  local ok, err = pcall(function()
+    mock.money = 100000; mock.fire("PLAYER_ENTERING_WORLD"); mock.run(1.5)
+    local function Change(d, before, after) if before then before() end mock.money = mock.money + d; mock.fire("PLAYER_MONEY"); if after then after() end mock.run(6) end
+    Change(3500, nil, function() mock.fire("QUEST_TURNED_IN", 1, 100, 3500) end)          -- the quest's word comes after
+    Change(420, function() mock.fire("CHAT_MSG_MONEY", "You loot 4 Silver, 20 Copper") end)
+    mock.fire("MERCHANT_SHOW")
+    Change(900); Change(-250); Change(-1200, function() FT.Fire("FT_REPAIRED") end)
+    mock.fire("MERCHANT_CLOSED"); mock.run(1)
+    mock.fire("TRAINER_SHOW"); Change(-5000); mock.fire("TRAINER_CLOSED"); mock.run(1)
+    mock.fire("MAIL_SHOW"); Change(77777); mock.fire("MAIL_CLOSED"); mock.run(1)          -- a letter: the journal's, or your own
+    mock.fire("AUCTION_HOUSE_SHOW"); Change(-3333); mock.fire("AUCTION_HOUSE_CLOSED"); mock.run(1)
+    Change(-10000)                                                                         -- a bank slot
+    local by, first = M.Since(0)
+    local function Is(k, came, went, n) local x = by[k] or { 0, 0, 0, 0 } assert(x[1] == came and x[3] == went, k .. ": " .. x[1] .. " in, " .. x[3] .. " out") end
+    Is("q", 3500, 0); Is("l", 420, 0); Is("v", 900, 0); Is("g", 0, 250); Is("r", 0, 1200); Is("t", 0, 5000); Is("o", 0, 10000)
+    assert(first and time() - first < 7300, "since when")
+    -- a 0 for a moment after a log-in is nobody's spending
+    local real = mock.money; mock.money = 0; mock.fire("PLAYER_MONEY"); mock.run(1); mock.money = real; mock.fire("PLAYER_MONEY"); mock.run(6)
+    local again = M.Since(0); assert(again.o[3] == 10000 and again.o[1] == 0, "not booked")
+    -- kept 90 days
+    M.Add("q", 5, time() - 100 * 86400); M.Add("q", 5, time() + 3600)
+    for h in pairs(side.gold) do assert(h > time() / 3600 - 91 * 24, "the old ones go") end
+    local d = FT.Journal.Sources(time() - 7 * 86400)
+    local sum = 0 for _, x in ipairs(d.came) do sum = sum + x.copper end
+    assert(math.abs(sum - d.came_all) < 1 and d.came_all > 0 and d.went_all > 0, "it adds up")
+    FT.ShowSub("you", "journal"); FT.Tabs.portfolio.SalesBy("source"); mock.run(0.3)
+    FT.Tabs.portfolio.SalesBy("item")
+  end)
+  side.gold, mock.money, FT.ahOpen = keep, was, wasOpen
+  mock.fire("PLAYER_ENTERING_WORLD"); mock.run(1.5)
   assert(ok, tostring(err))
 end)
 step("187: the tab audit's fixes", function()

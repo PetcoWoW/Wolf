@@ -759,6 +759,10 @@ function T.BuildJournal(p)
     f.note = UI.WordWrap(UI.Text(f, 11, "dim"), false)
     f.note:SetText(L["From the auction house's letters, read when you open your mailbox; deposits of what you post here. The cut is taken off what sold."])
     f.panel = UI.Panel(f)
+    -- (Update 187, Jay's 1B) the trades by item, or every coin in and out by where it came from
+    f.by = UI.Segmented(f, { { "item", L["By item"] }, { "source", L["By source"] } }, function(v) state.by = v; T.RefreshJournal() end, 22)
+    f.by:SetPoint("TOPLEFT", 12, -82)
+    f.source = T.BuildSources(f.panel)
     local cols = {}
     for i, c in ipairs(JOURNAL_COLS) do
         cols[i] = { key = c[1], title = L[c[2]], width = c[3], sort = c[4] and c[1] or nil, justify = i > 1 and "RIGHT" or nil }
@@ -786,7 +790,7 @@ function T.BuildJournal(p)
         self.share:ClearAllPoints()
         self.share:SetPoint("RIGHT", self.period, "LEFT", -8, 0)
         self.note:ClearAllPoints()
-        self.note:SetPoint("LEFT", self, "TOPLEFT", 12, -93)
+        self.note:SetPoint("LEFT", self.by, "RIGHT", 14, 0)
         self.note:SetPoint("RIGHT", self.share, "LEFT", -12, 0)
         self.panel:ClearAllPoints()
         self.panel:SetPoint("TOPLEFT", 8, -110)
@@ -864,11 +868,170 @@ function T.RefreshJournal()
     f.cards[3]:Set(best and FT.C("up", "+" .. FT.Money(best.result, "short")) or FT.C("dim", "—"),
         best and FT.ItemText(best.id, 24) or L["no trade with a profit yet"])
     f.cards[4]:Set(Signed(tot.result), L["back unsold: %s expired, %s taken off"]:format(FT.Num(tot.expired), FT.Num(tot.cancelled)))
+    local source = state.by == "source"
+    f.by:SetValue(source and "source" or "item")
+    f.header:SetShown(not source)
+    f.list:SetShown(not source)
+    f.source:SetShown(source)
+    if source then return T.FillSources(f) end
+    UI.FitBits(f.note, L["From the auction house's letters, read when you open your mailbox; deposits of what you post here. The cut is taken off what sold."])
     UI.SortRows(rows, JSORT[f.sort] or JSORT.result, f.desc, function(x) return x.id or 0 end)
     f.list:SetEmptyText(FT.Journal.Empty() and L["The journal fills from the auction house's letters: open your mailbox. What you post here writes its deposit."]
         or L["Nothing in this period."])
     f.list:SetItems(rows, true)
 end
+
+-- (Update 187, Jay's 1B) By source: what came in on the left, what went out on the right, the most first, each with a bar
+-- against the biggest; what you kept under them
+local SOURCES = {
+    a = { "Auctions", "Auction buys and listing fees", { 1, 0.82, 0 }, { 1, 0.42, 0.353 } },
+    q = { "Quests", nil, { 0.353, 0.663, 1 } },
+    l = { "Coin from mobs", nil, { 0.773, 0.545, 0.227 } },
+    v = { "Vendors", nil, { 0.66, 0.635, 0.58 } },
+    r = { nil, "Repairs", nil, { 0.824, 0.333, 0.29 } },
+    t = { nil, "Training and recipes", nil, { 0.722, 0.29, 0.478 } },
+    g = { nil, "Vendor goods", nil, { 0.64, 0.353, 0.353 } },
+    f = { nil, "Flights", nil, { 0.49, 0.314, 0.314 } },
+    x = { "Trades with players", "Trades with players", { 0.42, 0.7, 0.55 }, { 0.6, 0.4, 0.4 } },
+    o = { "Everything else", "Everything else", { 0.5, 0.48, 0.44 }, { 0.45, 0.4, 0.38 } },
+}
+local function SourceNote(r, went)
+    local n = FT.Num(r.n)
+    if r.what == "a" then return went and string.format(L["%s bought, and the fees that didn't come back"], n) or string.format(L["%s sold, after the cut"], n) end
+    if r.what == "q" then return string.format(L["%s turned in"], n) end
+    if r.what == "l" then return L["looted, your share in a group"] end
+    if r.what == "v" then return L["what you sold them"] end
+    if r.what == "r" then return string.format(r.n == 1 and L["%s time"] or L["%s times"], n) end
+    if r.what == "t" then return L["trainers, and recipes from vendors"] end
+    if r.what == "g" then return L["vials, thread, food and the like"] end
+    if r.what == "f" then return string.format(r.n == 1 and L["%s flight"] or L["%s flights"], n) end
+    if r.what == "x" then return L["gold in the trade window"] end
+    return went and L["bank slots, respecs, the guild bank"] or L["what Wolf couldn't place"]
+end
+local SOURCE_ROWS, SOURCE_H = 7, 58
+function T.BuildSources(panel)
+    local b = CreateFrame("Frame", nil, panel)
+    b:SetAllPoints()
+    b:Hide()
+    b.foot = CreateFrame("Frame", nil, b)
+    b.foot:SetPoint("BOTTOMLEFT", 1, 1)
+    b.foot:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.foot:SetHeight(UI.RowH(60))
+    local rule = UI.HLine(b.foot, "line", 0.8)
+    rule:SetPoint("TOPLEFT")
+    rule:SetPoint("TOPRIGHT")
+    b.keptL = UI.Text(b.foot, 13, "muted")
+    b.keptL:SetPoint("LEFT", 18, 0)
+    b.kept = UI.Text(b.foot, 22, "up")
+    b.kept:SetPoint("LEFT", b.keptL, "RIGHT", 22, 0)
+    b.say = UI.Text(b.foot, 13, "dim", "RIGHT")
+    b.say:SetPoint("RIGHT", -18, 0)
+    b.say:SetPoint("LEFT", b.kept, "RIGHT", 20, 0)
+    if b.say.SetWordWrap then b.say:SetWordWrap(false) end
+    b.mid = UI.Tex(b, "ARTWORK", "line", 0.6)
+    b.mid:SetWidth(1)
+    b.mid:SetPoint("TOP", 0, -14)
+    b.mid:SetPoint("BOTTOM", b.foot, "TOP", 0, 14)
+    for i, key in ipairs({ "came", "went" }) do
+        local h = CreateFrame("Frame", nil, b)
+        b[key] = h
+        if i == 1 then
+            h:SetPoint("TOPLEFT", 18, -10)
+            h:SetPoint("BOTTOMRIGHT", b.foot, "TOP", -20, 0)
+        else
+            h:SetPoint("TOPRIGHT", -18, -10)
+            h:SetPoint("BOTTOMLEFT", b.foot, "TOP", 20, 0)
+        end
+        h.title = UI.Text(h, 13, "accent")
+        h.title:SetPoint("TOPLEFT", 0, -6)
+        h.title:SetText(i == 1 and L["CAME IN"] or L["WENT OUT"])
+        h.sum = UI.Text(h, 18, i == 1 and "up" or "down", "RIGHT")
+        h.sum:SetPoint("TOPRIGHT", 0, -2)
+        local line = UI.HLine(h, "line", 0.8)
+        line:SetPoint("TOPLEFT", 0, -30)
+        line:SetPoint("TOPRIGHT", 0, -30)
+        h.none = UI.Text(h, 13, "dim")
+        h.none:SetPoint("TOPLEFT", 0, -44)
+        h.rows = {}
+        for k = 1, SOURCE_ROWS do
+            local r = CreateFrame("Frame", nil, h)
+            r:SetHeight(SOURCE_H)
+            r:SetPoint("TOPLEFT", 0, -38 - (k - 1) * SOURCE_H)
+            r:SetPoint("RIGHT", 0, 0)
+            r.gold = UI.Text(r, 15, "text", "RIGHT")
+            r.gold:SetPoint("TOPRIGHT", 0, -8)
+            r.name = UI.Text(r, 15, "text")
+            r.name:SetPoint("TOPLEFT", 0, -8)
+            r.name:SetPoint("RIGHT", r.gold, "LEFT", -10, 0)
+            r.back = UI.Tex(r, "BACKGROUND", "bg0", 1)
+            r.back:SetHeight(7)
+            r.back:SetPoint("TOPLEFT", 0, -30)
+            r.back:SetPoint("RIGHT", 0, 0)
+            r.fill = UI.Tex(r, "ARTWORK", "accent", 1)
+            r.fill:SetHeight(7)
+            r.fill:SetPoint("TOPLEFT", 0, -30)
+            r.note = UI.Text(r, 12, "dim")
+            r.note:SetPoint("TOPLEFT", 0, -40)
+            r.note:SetPoint("RIGHT", 0, 0)
+            for _, t in ipairs({ r.name, r.note }) do if t.SetWordWrap then t:SetWordWrap(false) end end
+            h.rows[k] = r
+        end
+    end
+    UI.OnSize(b, function() if b:IsShown() and b.data then T.DrawSources() end end)
+    return b
+end
+function T.DrawSources()
+    local b = journal and journal.source
+    local d = b and b.data
+    if not d then return end
+    local most = math.max(1, d.came[1] and d.came[1].copper or 0, d.went[1] and d.went[1].copper or 0)
+    local room = math.max(1, math.min(SOURCE_ROWS, math.floor(((b.came:GetHeight() or 0) - 38) / SOURCE_H)))
+    for i, key in ipairs({ "came", "went" }) do
+        local h, list = b[key], d[key]
+        h.sum:SetText(FT.Money(math.floor(d[key .. "_all"]), "short"))
+        h.none:SetText(#list == 0 and (i == 1 and L["Nothing yet in this period."] or L["Nothing spent in this period."]) or "")
+        for k, r in ipairs(h.rows) do
+            local x = k <= room and list[k] or nil
+            r:SetShown(x ~= nil)
+            if x then
+                -- (no room for all of them: the last line is the rest)
+                local copper, what = x.copper, SOURCES[x.what]
+                local name, note = L[what[i] or SOURCES.o[i]], SourceNote(x, i == 2)
+                if k == room and #list > room then
+                    for n = room + 1, #list do copper = copper + list[n].copper end
+                    name, note = string.format(L["%d more"], #list - room + 1), ""
+                end
+                r.name:SetText(name)
+                r.gold:SetText((i == 1 and "+" or "-") .. FT.Money(math.floor(copper), "short"))
+                r.note:SetText(note)
+                local c = what[i + 2] or SOURCES.o[i + 2]
+                r.fill:SetVertexColor(1, 1, 1, 1)
+                if r.fill.SetColorTexture then r.fill:SetColorTexture(c[1], c[2], c[3], 1) end
+                r.fill:SetWidth(math.max(2, (h:GetWidth() or 0) * math.min(1, copper / most)))
+            end
+        end
+    end
+    local kept = d.came_all - d.went_all
+    b.keptL:SetText(state.period == 1 and L["Kept today"] or string.format(L["Kept in %d days"], state.period))
+    b.kept:SetText(Signed(kept))
+    -- what isn't the auction house, in a line
+    local other, play = 0, 0
+    for _, x in ipairs(d.came) do if x.what ~= "a" then other = other + x.copper; if x.what == "q" or x.what == "l" then play = play + x.copper end end end
+    b.say:SetText(play > 0 and d.came_all > 0 and string.format(L["Quests and mobs made %s of it, %d%% of what came in"], FT.Money(math.floor(play), "short"), math.floor(play / d.came_all * 100 + 0.5)) or "")
+end
+function T.SalesBy(v) state.by = v; T.RefreshJournal() end
+function T.FillSources(f)
+    local from = PeriodStart()
+    f.source.data = FT.Journal.Sources(from)
+    local first = f.source.data.first
+    -- (counted from the day this version came: the auction house's letters go back further)
+    local say = L["Every coin in and out, from all your play"]
+    if not first then say = L["Wolf counts quests, mobs, vendors, repairs and the rest from now on"]
+    elseif first > from + 3600 then say = say .. FT.C("dim", "  ·  ") .. string.format(L["outside the auction house since %s"], date("%b %d", first)) end
+    UI.FitBits(f.note, say)
+    T.DrawSources()
+end
+FT.On("FT_MONEY_CHANGED", function() if journal and journal:IsShown() and journal:IsVisible() and state.by == "source" then T.RefreshJournal() end end)
 
 function T.View() return state.view end
 

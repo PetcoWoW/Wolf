@@ -13,6 +13,11 @@
 - Click a market on Today to open its card: what's going on, what moved most, what you hold in it.
 - Holdings: what you buy, cancel, list or sell keeps counting while it's in the mail or on the auction house, and the
   totals add up everywhere.
+- New Buy list page beside Snipe: every "+ Buy list" and Shopping list button fills it, or type an item yourself. One Buy
+  button goes down the list. Lists add up now.
+- Shopping lists leave out what your other characters already hold, and say who to collect it from.
+- Sessions show what a run's loot really sold for.
+- Sales has By source: gold from auctions, quests, mobs and vendors, and what went on buys, repairs, training and flights.
 - Every tab checked and fixed. Craft: gold a day for one player, where to stop leveling, and a Craft it button. Sales: what
   you craft now costs what its materials did. Market: the whole market day by day. Sessions: repair costs. Sell list: what
   to sell now comes first.

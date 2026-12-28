@@ -32,6 +32,17 @@ the same: on his house the old buys turned 500g into 317g. Everything below was 
   Wolf's buys. The same for auctions you take off, ones that run out and ones that sold. What you've listed stays in the table
   ("40 listed"), so the table, the left side and your characters all add up to the same total. Posting and closing the
   auction house at once no longer loses the listing. "% of your worth" counts your other characters' gold.
+- **A Buy list you can see** (Jay's 3B), beside Snipe on the auction house's Wolf tab. Since Update 128 every "+ Buy list" and
+  "Shopping list" button filled a list without a page: only Auctionator users ever saw it. One row an item, how many, its price
+  against normal, the next one marked, one Buy for all of them; one dear today waits. Type an item and a number to add your
+  own, or shift-click it. Lists add up (a new one wiped the old), the same button again replaces only its part. What you
+  bought counts before you open the mailbox. The tab opens there when there's something to buy, else on Snipe.
+- **Don't buy what you own** (3A): Craft's Train and the Buy list take off what your other characters hold ("60 on Bank Petco,
+  buy 24"), say who to collect from, and the route costs that much less. One click buys it all anyway.
+- **Sessions: what a run really sold for** (2): beside what Wolf said it was worth, item by item, and what's left. Two runs of
+  the same herb share its sales oldest first; herbs you bought or used in crafts aren't a run's.
+- **Sales, By source** (1B): every coin in and out - auctions, quests, mobs, vendors; buys, repairs, training, flights - and what
+  you kept. Outside the auction house it counts from this update on.
 - **Every tab checked** (Jay: "go to each individual tab, make sure it's doing what it's supposed to do"), as a rich, a middling
   and a brand-new player, beside about twenty open-source add-ons of the same kinds:
   - **Craft:** "gold a day" is what one maker really sells, not the whole auction house (Arcanite said 11,006g a day). Train says where to stop, what selling
