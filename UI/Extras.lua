@@ -1807,10 +1807,11 @@ local function CraftWindow()
     d.chart:SetPoint("RIGHT", d.close, "LEFT", -6, 0)
     d.shop = UI.Button(d, L["Shopping list"], 10, 22, "default", function()
         local ids = {}
-        -- (v0.68) how many one craft takes, and the most to pay: a tenth over today's price
+        -- (v0.68) how many one craft takes, and the most to pay: a tenth over today's price (187: less where the craft makes less)
+        local over = FT.Calls and d.made and FT.Calls.MatsOver(d.made) or 1.1
         for _, p in ipairs(d.parts or {}) do
             -- (89.10) only what comes from the auction house: not a vendor's (vendor~ was let through), nor what you craft
-            if p.source == "ah" then ids[#ids + 1] = { id = p.itemID, qty = p.qty, max = p.unit and p.unit * 1.1 } end
+            if p.source == "ah" then ids[#ids + 1] = { id = p.itemID, qty = p.qty, max = p.unit and p.unit * over } end
         end
         FT.Shop.Click(d.shop, L["Wolf: "] .. (FT.Item(d.itemID) or "craft"), ids)
     end)
@@ -1926,7 +1927,7 @@ function FT.ShowCraft(r)
     for name in pairs(r.knownBy or {}) do who[#who + 1] = name end
     d.prof = r.prof
     d.sub:SetText(FT.C("accent", L[r.prof or "?"]) .. (known and ("  ·  " .. FT.C("up", L["Known by"] .. " " .. table.concat(who, ", "))) or ""))
-    d.parts = e.parts
+    d.parts, d.made = e.parts, r
     d.list:SetItems(e.parts or {})
     -- the recipe: a trainer, a merchant, a drop - and on the auction house or not
     local src = FT.Craft.RecipeSource and FT.Craft.RecipeSource(r)

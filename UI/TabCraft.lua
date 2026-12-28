@@ -663,7 +663,7 @@ local function BuildPick(box)
     d.shop = UI.Button(card, L["Shop ›"], 70, 30, "default", function(self)
         if not d.x then return end
         -- (Update 159) what's cheaper made goes on as what it's made from; vendor goods stay off
-        local items = FT.Queue.ShopItems(FT.Queue.MatsFor({ r = d.x.r, e = d.x.e, crafts = d.n or 1 }), 1.05)
+        local items = FT.Queue.ShopItems(FT.Queue.MatsFor({ r = d.x.r, e = d.x.e, crafts = d.n or 1 }), math.min(1.05, FT.Calls and FT.Calls.MatsOver(d.x.r, d.x.e) or 1.05))
         FT.Shop.Click(self, FT.Name(d.x.r.output) or d.x.r.name or L["Wolf"], items)
     end)
     d.howLabel:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 0, 48)
@@ -1755,9 +1755,12 @@ local function BuildCart(p)
     end)
     d.next:SetPoint("BOTTOMLEFT", 18, 14)
     d.shop = UI.Button(d, "", 344, 26, "primary", function()
-        local _, mats = FT.Queue.Plan()
+        local rows, mats = FT.Queue.Plan()
+        -- (187) a tenth over today's price at most, less where a craft in it makes less than that
+        local over = 1.1
+        for _, x in ipairs(rows) do over = math.min(over, FT.Calls and FT.Calls.MatsOver(x.r, x.e) or 1.1) end
         -- (Update 159) a material that's cheaper made: what it's made from (before, it was left off)
-        local list = FT.Queue.ShopItems(mats, 1.1)
+        local list = FT.Queue.ShopItems(mats, over)
         FT.Shop.Click(d.shop, L["Wolf: Mass craft"], list)
     end)
     d.shop:SetPoint("BOTTOMLEFT", d.next, "TOPLEFT", 0, 8)

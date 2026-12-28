@@ -1286,7 +1286,7 @@ local function SawRecipe(id, price, limited)
     local _, _, _, _, _, classID = FT.GetItemInfoInstant(id)
     if classID ~= 9 then return end
     local npc = UnitName and UnitName("npc")
-    if not npc then return end
+    if not npc or (FT.Secret and FT.Secret(npc)) then return end -- (a merchant in a dungeon: the game keeps its name)
     local zone = GetZoneText and GetZoneText() or ""
     FT.db.recipeVendors = FT.db.recipeVendors or {}
     local was = FT.db.recipeVendors[id]

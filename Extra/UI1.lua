@@ -6,13 +6,20 @@
 --   * the robot reads every busy item once an hour and says what its price will likely do in a day (tools/feed/engine.py;
 --     FT.Feed.Forecast). A buy is one that still makes gold after the cut, the undercut and the deposits it'll likely
 --     lose - deposits alone ate half of what the old calls made
---   * and never over 80% of what it really sold for (the lower of its week and yesterday): the robot sends the most to pay
---     with every item that could be a buy. Replayed on the whole market (Dec 28): 100g came back as 117g, not 109g
---   * small bets, many of them: 3% of your gold each (8% under 200g), 5% of what sells in a day, an eighth of what's up
+--   * and never over 90% of what it really sold for (the lower of its week and yesterday): the robot sends the most to pay
+--     with every item that could be a buy
+--   * many of them: 5% of your gold each (8% under 200g), a tenth of what sells in a day, a quarter of what's up. (Dec 28, the
+--     simulation: five people on one auction house, two weeks of real prices, on eight houses. The narrower rules of that
+--     morning - 80%, 3%, 5% - made the best gold per 100g and left most of a player's gold idle; these make twice the gold for
+--     nearly the same per 100g, there and in the robot's own stricter record)
+--   * every buy has a real way out: half of what you paid. The people in the simulation all asked for one ("keep it (-45%)"
+--     just made me stare at it), and it costs next to nothing
+--   * a price to sell at is never one silly listing: 1.6 times what it really sold for at the most (C.Real)
+--   * the same calls for everyone, in smaller amounts where more Wolf users are around (C.Crowd): 100 people on the same calls
+--     at the full amounts lost gold, at a tenth of them they made it
 --   * every buy has its whole plan from the start: how many, the price to sell at, when to get out, the last day. What
 --     you bought keeps the plan it was bought on (Extra/UI20.lua)
---   * crafts are calls too (81% made gold on his house, 100g came back as 122g), bought and sold by the same rules
---   * everyone gets the same calls (Jay, Dec 28). In the sandbox the more people follow one, the less each makes of it
+--   * crafts are calls too (85% made gold, 100g came back as 114g), sold by the same rules: any that pays 2% after everything
 -- The numbers below are the robot's as well (RULES in engine.py): a change here is a change there.
 local _, FT = ...
 local L = FT.L
@@ -20,21 +27,43 @@ local L = FT.L
 local C = {}
 FT.Calls = C
 
-C.FEE = 0.08              -- the cut, the undercut and paying a little over the lowest price
+C.FEE = 0.10              -- the cut, the undercut and paying a little over the lowest price
 C.DEPOSIT, C.LISTING = 8, 0.2 -- a deposit is a fifth of what a vendor pays; weighed 8 times (it's lost again and again)
 C.FEE_MIN = 100           -- a listing costs a silver at the least
-C.BUSY = 100              -- sells this many a day
-C.DAY, C.UP = 0.05, 0.125 -- at most 5% of a day's sales, an eighth of what's listed
-C.DAYS, C.STOP = 7, 0.60  -- a week at most; out when it's down 60%
-C.STRONG = 0.08           -- 25% made on average from here up
+C.BUSY = 50               -- sells this many a day
+C.LOW = 20                -- and costs 20 copper or more: a buy at 1c that sells at 1c costs trust
+C.DAY, C.UP = 0.10, 0.25  -- at most a tenth of a day's sales, a quarter of what's listed
+C.DAYS, C.STOP = 7, 0.50  -- a week at most; out when it's worth half of what you paid
+C.STRONG = 0.12           -- 100g came back as 132g from here up (113g under it)
+C.SILLY = 1.6             -- a listing this many times over what it really sells for isn't its price
 C.AGE = 8 * 3600          -- a forecast older than this makes no new buys
 C.RESERVE = 0.05          -- of your gold, kept back for the listing fees
-C.SMALL = { upTo = 2000000, bet = 0.08, profit = 0.80, keep = -0.05, run = 0.05, most = 12, craft = 0.20, least = 0.0005 }
-C.BIG = { bet = 0.03, profit = 0.35, keep = 0, most = 20, craft = 0.10, least = 0 }
-C.CRAFT, C.CRAFT_BUSY = 0.12, 50 -- a craft pays 12%+ after the cut, and what it makes sells 50 a day
+-- one set of rules for everyone; only the bet is bigger on a small purse. least: a call makes this much of your gold or it's
+-- not worth a line (1s on 20g)
+C.SMALL = { upTo = 2000000, bet = 0.08, profit = 0.35, most = 20, craft = 0.12, least = 0.0005 }
+C.BIG = { bet = 0.05, profit = 0.35, most = 20, craft = 0.12, least = 0.0005 }
+C.LEAST = 500 -- 5s is worth a line on any purse (more, and a rich player sees no buys at all)
+C.CRAFT, C.CRAFT_BUSY, C.CRAFT_DAY = 0.02, 50, 0.05 -- a craft pays 2%+ after everything, sells 50 a day; 5% of a day's sales
 
 function C.Gold() return GetMoney and GetMoney() or 0 end
 function C.Rules(gold) return (gold or C.Gold()) <= C.SMALL.upTo and C.SMALL or C.BIG end
+
+-- how many Wolf users are on your auction house: the ones heard from in the last three days (Share.lua), you among them. The
+-- amounts are for ten; with more they shrink to match, so the same call for everybody doesn't buy it all out and then
+-- undercut itself. (In the simulation: 100 people following every call lost 8% at the full amounts, made 29% this way)
+C.CROWD = 10
+function C.Crowd()
+    local X = FT.Share
+    local n = X and X.Count and X.Count(3) or 0
+    return math.max(1, (n + 1) / C.CROWD)
+end
+-- what it could really be sold for: the lowest listing, but never over C.SILLY times what it sold for. (One listing at 99g on
+-- a 1s item said "sell now, +926,069%")
+function C.Real(id, now)
+    local r = now and FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
+    local sold = r and math.max(r.vwap or 0, 0.8 * (r.usual or 0)) or 0
+    return sold > 0 and math.min(now, C.SILLY * sold) or now
+end
 
 local function PerDay(id)
     local r = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
@@ -108,7 +137,7 @@ function C.Score(id, now)
     if not g then return nil end
     local score = g - C.FEE - C.DEPOSIT * C.Deposit(id, now) / now
     local top = C.Top(id)
-    if not top or now > top then return math.min(score, 0) end -- (too near what it always costs: the fees eat it)
+    if not top or now > top or now < C.LOW then return math.min(score, 0) end -- (too near what it always costs: the fees eat it)
     return score
 end
 
@@ -133,8 +162,9 @@ function C.Plan(id, now, perDay, budget, score)
     local dep = C.Deposit(id, now)
     local listed = select(4, FT.Price(id)) or 0
     local n = math.min(R.bet * gold, cash) / (now + dep)
-    n = math.min(n, (perDay or PerDay(id)) * C.DAY)
-    if listed > 0 then n = math.min(n, math.max(1, listed * C.UP)) end
+    local crowd = C.Crowd()
+    n = math.min(n, (perDay or PerDay(id)) * C.DAY / crowd)
+    if listed > 0 then n = math.min(n, math.max(1, listed * C.UP / crowd)) end
     -- what's really up at about this price (your own look at it, or the robot's count): deeper in it costs more
     local E = FT.Engine
     local up = E and E.UpAt and E.UpAt(id, now)
@@ -142,22 +172,23 @@ function C.Plan(id, now, perDay, budget, score)
     n = math.floor(n)
     if n < 1 then return nil end
     local expected = n * now * (math.exp(score) - 1) - math.max(0, C.FEE_MIN - dep * n)
-    if expected < math.max(100, R.least * gold) then return nil end
+    if expected < math.max(100, math.min(R.least * gold, C.LEAST)) then return nil end
     -- max: the most to pay for one - a little over the price, never past where the gold's gone
     local top = math.floor(math.min(now * math.min(1.05, math.exp(score)), C.Top(id) or math.huge))
     return { n = n, unit = now, max = math.max(now, top), spend = n * now, sell = C.SellAt(now, R), out = C.OutAt(now), last = time() + C.DAYS * 86400,
-        expected = expected, score = score, strong = score >= C.STRONG, profit = R.profit }
+        lose = n * now * C.STOP, expected = expected, score = score, strong = score >= C.STRONG, profit = R.profit }
 end
 local function Round(v) return math.max(1, math.floor(v + 0.5)) end
 function C.SellAt(paid, R) return Round(paid * (1 + (R or C.Rules()).profit) / (0.99 * (1 - FT.Cut()))) end
 function C.OutAt(paid) return Round(paid * (1 - C.STOP) / (0.99 * (1 - FT.Cut()))) end
--- the plan in words, one line: "Buy 40 at 12s · sell at 17s 20c or more · out by Sunday"
+-- the plan in words, one line: "Buy 40 at 12s · sell at 17s 20c or more, get out at 6s 40c · by Sunday"
 function C.PlanText(p)
     if not p then return nil end
-    return string.format(L["Buy %s at %s  ·  sell at %s or more  ·  out by %s"], FT.Num(p.n), FT.Money(Round(p.unit), "short"), FT.Money(p.sell, "short"), C.By(p.last))
+    return string.format(L["Buy %s at %s  ·  sell at %s or more, get out at %s  ·  by %s"], FT.Num(p.n), FT.Money(Round(p.unit), "short"), FT.Money(p.sell, "short"), FT.Money(p.out, "short"), C.By(p.last))
 end
 -- the same, for a narrow place: "Buy 14, sell at 2g 39s, by Jan 3"
-function C.PlanShort(p)
+function C.PlanShort(p, out)
+    if out then return string.format(L["Buy %s, sell at %s or get out at %s, by %s"], FT.Num(p.n), FT.Money(p.sell, "short"), FT.Money(p.out, "short"), C.By(p.last)) end
     return string.format(L["Buy %s, sell at %s, by %s"], FT.Num(p.n), FT.Money(p.sell, "short"), C.By(p.last))
 end
 -- what this character would do with a BUY on it now: its plan (nil: not a buy, or too little gold for one)
@@ -171,7 +202,7 @@ end
 function C.PlanLines(p)
     return {
         string.format(L["Sell at %s or more. Wolf tells you sooner if that's as good as it gets."], FT.Money(p.sell, "short")),
-        string.format(L["If it drops to %s, get out."], FT.Money(p.out, "short")),
+        string.format(L["If it drops to %s, get out: you'd lose about %s."], FT.Money(p.out, "short"), FT.Money(math.floor(p.lose or 0), "short")),
         string.format(L["Last day: %s. Sell what's left at the going price."], C.By(p.last)),
     }
 end
@@ -180,14 +211,14 @@ end
 -- price -> "profit" | "top" | "down" | "time" | "stop" | nil (keep it), what it makes each after the cut (a share)
 function C.Exit(id, lot, now)
     if not (lot and now and now > 0 and lot.unit and lot.unit > 0) then return nil end
-    local R = lot.small and C.SMALL or C.BIG
+    now = C.Real(id, now)
     local net = now * 0.99 * (1 - FT.Cut()) / lot.unit - 1
     local f = C.Fresh() and C.Ahead(id, now) or nil
-    if net >= (lot.profit or R.profit) and not (R.run and f and f > R.run) then return "profit", net end
+    if net >= (lot.profit or C.BIG.profit) then return "profit", net end
     if net <= -C.STOP then return "stop", net end
     if time() >= (lot.last or lot.t + C.DAYS * 86400) then return "time", net end
-    if f and f < R.keep and net > -0.05 then return "top", net end
-    if f and f < R.keep - 0.12 then return "down", net end
+    if f and f < 0 and net > -0.05 then return "top", net end
+    if f and f < -0.12 then return "down", net end
     return nil, net
 end
 
@@ -212,12 +243,14 @@ function C.Craft(r, e, perDay, budget)
     if score <= C.CRAFT then return nil end
     local gold = C.Gold()
     local R = C.Rules(gold)
-    local n = math.floor(math.min(perDay * C.DAY / qty, math.min(R.craft * gold, budget or gold) / cost))
+    local n = math.floor(math.min(perDay * C.CRAFT_DAY / C.Crowd() / qty, math.min(R.craft * gold, budget or gold) / cost))
     local cd = (FT.Craft and FT.Craft.CooldownDays and FT.Craft.CooldownDays(r)) or (type(r.name) == "string" and r.name:find("^Transmute") and 1)
     if cd then n = math.min(n, 1) end
     n = math.min(n, C.CRAFTS_MOST) -- (Update 187: "Make 568" is half an hour at the fire for 3g)
     local profit = cost * (math.exp(score) - 1)
-    return { n = math.max(n, 0), cost = cost, sell = sell, profit = profit, expected = profit * math.max(n, 0), score = score, gone = gone, listed = listed }
+    -- top: what its materials may cost before it stops paying; over: how far over today's price each may go
+    local over = math.exp(score - C.CRAFT)
+    return { n = math.max(n, 0), cost = cost, top = math.floor(e.cost * 1.03 * over), over = math.min(1.1, math.max(1.01, 1.03 * over)), sell = sell, profit = profit, expected = profit * math.max(n, 0), score = score, gone = gone, listed = listed }
 end
 
 -- the crafts worth making on this character now: what your characters know, that pays, the
@@ -233,6 +266,12 @@ function C.Crafts(fn, budget)
     end
     table.sort(out, function(a, b) if a.k.expected ~= b.k.expected then return a.k.expected > b.k.expected end return a.id < b.id end)
     return out
+end
+
+-- the most to pay for a craft's materials, over today's price (1.1: a tenth): less where the craft pays less than that
+function C.MatsOver(r, e)
+    local k = r and C.On() and C.Craft(r, e) or nil
+    return k and k.over or 1.1
 end
 
 ---------------------------------------------------------------------------
@@ -252,4 +291,34 @@ function C.RecordText(kind)
     if not r then return nil end
     local what = kind == "craft" and L["Crafts like this"] or kind == "strong" and L["Strong buys"] or L["Buys like this"]
     return string.format(L["%s, last 4 weeks: %d of %d made gold. 100g in, %dg back after fees."], what, r.made, r.n, r.per100)
+end
+
+---------------------------------------------------------------------------
+-- And how they've done for you (the simulation's people: "show me the record split by buying and crafting, and mine as well as
+-- everyone's"): what you sold these four weeks of what you bought on Wolf's calls, and of what you made
+---------------------------------------------------------------------------
+C.YOURS_MIN = 10000 -- 1g in or more: less says nothing
+local yours, yoursAt
+FT.On("FT_JOURNAL_CHANGED", function() yours = nil end)
+-- kind: "buy" | "craft" -> { into, back, per100 } or nil
+function C.Yours(kind)
+    local J, SA = FT.Journal, FT.SellAlerts
+    if not (J and J.Summary) then return nil end
+    if not yours or time() - yoursAt > 600 then
+        yours, yoursAt = { buy = { into = 0, back = 0 }, craft = { into = 0, back = 0 } }, time()
+        local mine = SA and SA.Mine and SA.Mine() or {}
+        local ok, _, rows = pcall(J.Summary, time() - 28 * 86400)
+        for _, row in ipairs(ok and rows or {}) do
+            local t = row.sold > 0 and row.cost > 0 and (row.soldMade * 2 > row.sold and yours.craft or mine[row.id or 0] and yours.buy)
+            if t then t.into, t.back = t.into + row.cost + math.max(0, row.deposits), t.back + row.income end
+        end
+    end
+    local t = yours[kind]
+    if not t or t.into < C.YOURS_MIN then return nil end
+    return { into = t.into, back = t.back, per100 = math.floor(100 * t.back / t.into + 0.5) }
+end
+function C.YoursText(kind)
+    local y = C.Yours(kind)
+    if not y then return nil end
+    return string.format(kind == "craft" and L["Your own crafts: 100g in, %dg back."] or L["Your own buys on Wolf's calls: 100g in, %dg back."], y.per100)
 end

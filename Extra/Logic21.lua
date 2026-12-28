@@ -667,7 +667,9 @@ function E.Call(id)
     local nn = FT.Feed and FT.Feed.NewNormal and FT.Feed.NewNormal(id)
     if not x.usual then
         tag, plain = "thin", L["too few sales to judge"]
-    elseif gs and (gs.state == "falling" or gs.state == "watching") then
+    elseif gs and (gs.state == "falling" or gs.state == "watching") and not (score and score > 0 and x.now and not x.gone and not NewsDown(id)) then
+        -- (Update 187: not what the call engine backs. Graded on eight auction houses, its buys in a falling market gave 120g
+        -- back for 100g, the ones in a calm one 113g; a story that says the item goes down still stops a buy)
         verdict, tag = "WAIT", "group_" .. gs.state
         plain = string.format(L[GROUP_SAY[gs.state]], gs.name or L["its group"])
     elseif engine then

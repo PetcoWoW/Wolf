@@ -4,9 +4,13 @@
   fees. Some hours there's nothing worth buying, and Wolf says that.
 - Wolf reads about three times as many items for its calls, flasks, Mooncloth and Arcanite Bars included.
 - At the auction house Wolf checks its buys first. If the cheap ones are gone, the buy goes too.
-- Every buy tells you how many, what to sell them at and by when. Wolf's alert bar tells you when it's time to sell.
-- Crafts your characters can make now sit beside the buys on Invest, the most gold first.
-- Wolf's score is in gold now: what 100g put into calls like this came back as, after fees.
+- Every buy tells you how many, what to sell them at, when to cut your loss and by when. Wolf's alert bar tells you when it's
+  time to sell.
+- One player asking 99g for a 1s item no longer sets off a sell alert.
+- Everyone gets the same calls. Where many people use Wolf the amounts are smaller, so you don't all undercut each other.
+- Crafts your characters can make now sit beside the buys on Invest, the most gold first, with the most their materials may
+  cost.
+- Wolf's score is in gold now: what 100g put into calls like this came back as, after fees. Yours is right under it.
 - New Sessions page: your best run on top, and what every run got, node by node, zone by zone.
 - New alerts: news about something in your bags, and items listed for less than a vendor pays.
 - Event buys come 2 to 4 weeks ahead, when they pay.
@@ -21,6 +25,7 @@
 - Every tab checked and fixed. Craft: gold a day for one player, where to stop leveling, and a Craft it button. Sales: what
   you craft now costs what its materials did. Market: the whole market day by day. Sessions: repair costs. Sell list: what
   to sell now comes first.
+- Fixed: an error when you right-clicked a player in a dungeon or battleground.
 - Fixed: items tagged FALLING while their price was up, and herbs or cloth sent to a vendor.
 - Farm shows spots for the level of the character you're on, and what to pick up while you're too low for them.
 - Ready for patch 1.60.2.

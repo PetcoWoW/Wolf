@@ -676,15 +676,15 @@ function C.ProfitCrafts(done)
             if perDay and perDay >= 1 then sell = { profit = e.revenue - e.cost, crafts = math.min(perDay / qty, 20) }
             elseif unseen and (listed or 0) >= 5 then sell = { profit = e.revenue - e.cost, crafts = 0.5, unseen = true } end
         end
-        -- (Update 187) a craft is a call like any other: it pays 12%+ after the cut and the deposit at what the item really
-        -- sold for, and it sells 50 a day (graded: 81% made gold on Jay's house). How many: 5% of what sells in a day, what
-        -- one player really gets sold
+        -- (Update 187) a craft is a call like any other: it pays 2%+ after the cut and the deposit at what the item really
+        -- sold for, and it sells 50 a day (graded: 85% made gold). How many: 5% of what sells in a day, what one player
+        -- really gets sold
         local K = FT.Calls
         local engine = K and K.On()
         local call
         if engine then
             call = sell and not sell.unseen and K.Craft(r, e, perDay) or nil
-            sell = call and { profit = call.profit, crafts = perDay * K.DAY / qty } or nil
+            sell = call and { profit = call.profit, crafts = perDay * K.CRAFT_DAY / qty } or nil
         end
         -- 2) disenchant it: its dust and essences sell whatever the product does (187: not a call any more, it made next to
         -- nothing once the deposits and the odds were in)

@@ -4,27 +4,40 @@
 
 Jay: "wolf calls aren't actually making people gold at all", "a buy call without a sell call loses people gold". Three weeks
 of real prices played back in a virtual auction house (other buyers, undercutters, bots, the cut, the deposits) said
-the same: on his house the old buys turned 500g into 317g. Everything below was built on that playback.
+the same: on his house the old buys turned 500g into 317g. Everything below was built on that playback. On Dec 28 five
+people with a story, a purse and a goal each (new to the game with 25g, a Classic veteran, a crafter, a raider with five
+minutes, a spreadsheet flipper) played those two weeks on Wolf's calls, four rounds, everyone's memory wiped each time,
+and said what made them take a call or pass on it.
 
 - **A new call engine.** The robot reads every busy item each hour (its last days, its hours, its group, the other auction
   houses) and says where its price is likely going in a day. A buy is only what should still make gold after the cut,
   the undercut and the deposits it'll lose. Fewer buys, and some hours none: Invest says so.
 - **It reads the whole market.** About 1,400 items on a big auction house, not the 500 that sell the most units: the other
-  half of the gold (flasks, Mooncloth, Arcanite Bars) was never looked at. And nothing is a buy over 80% of what it
+  half of the gold (flasks, Mooncloth, Arcanite Bars) was never looked at. And nothing is a buy over 90% of what it
   really sold for. Played back day by day on the eight US faction houses (Dec 13 to 28), each day knowing only the days
-  before: 932 buys done, 602 made gold, 100g in, 117g back after fees (112g on his house; the first version of the engine
-  101g). Crafts: 139g back (128g on his). On paper; real play makes less, with other people reading the same prices.
+  before: 1,147 buys done, 775 made gold, 100g in, 114g back after fees (107g on his house). 1,460 crafts, 1,240 made gold,
+  114g back (109g on his). On paper; real play makes less, with other people reading the same prices.
+- **Its buys go through while their market falls.** Wolf refused every buy in a falling market and said to sell what you'd just
+  bought: graded, those buys did best (120g back for 100g, 113g in a calm market). A story that an item was nerfed still stops them.
+- **The same calls for everyone, and smaller where more Wolf users are around** (ten or more heard from on your auction house in
+  three days). A hundred people on the same calls at the full amounts lost gold; this way they made some.
 - **A buy is checked while you're at the auction house.** Wolf searches its buys first when you open it. The cheap ones gone:
   it's off the list. Fewer left: a smaller buy. Buy one past the price it's worth and the question says so. The listing
   fee is the auction house's own.
-- **Every buy comes with its whole plan:** how many, what to sell at, when to get out, the last day. What you bought keeps
+- **Every buy comes with its whole plan:** how many, what to sell at, the price to get out at (half of what you paid,
+  and what that loses), the last day. All five asked for a way out: "keep it (-45%)" just made them stare at it. What you bought keeps
   that plan, and the item card, the tooltip, Holdings and the alert bar all say that one. The bar says when it's time.
-- **Crafts are calls.** What your characters can make that pays 12%+ after the fees, how many really sell, beside the buys
+- **Crafts are calls.** What your characters can make that pays 2%+ after every fee, how many really sell, beside the buys
   on Invest, the most gold first. No disenchant calls any more: they made next to nothing.
+  A craft says the most its materials may cost, and the Buy list won't pay more than the craft can take.
+- **One silly listing isn't a price.** Somebody asking 99g for a 1s item said "sell now, +926,069%". What to sell at is never
+  over 1.6 times what it really sold for.
+- **Your own record under Wolf's:** what you got back from its buys, and from your crafts.
+- **Fixed:** right-clicking a player whose name the game hides (dungeons, battlegrounds) made an error each time (Jay's 11x).
 - **Scored in gold, strictly.** "134 of 166 made gold. 100g in, 122g back after fees." Every call is bought on paper at
   what was really listed, sold by its plan, the cut and the deposits off. (It counted "right" before, at prices nobody
-  could buy at.) STRONG is a call of the kind that made 25% on average.
-- **Small bets, many of them:** 3% of your gold a buy (8% under 200g), a little kept back for listing fees.
+  could buy at.) STRONG is a call of the kind that gave 131g back for 100g.
+- **Small bets, many of them:** 5% of your gold a buy (8% under 200g), a little kept back for listing fees.
 - **Events:** buy 2 to 4 weeks ahead, sell as it opens. In the last two weeks Wolf says it's too late to buy for it.
 - **Two new alerts:** a story in the news about something in your bags, and items listed under what a vendor pays.
 - **Holdings stays true whatever you do** (Jay: "Holdings can be a bit bugged"). What you buy counts the moment you buy it, not

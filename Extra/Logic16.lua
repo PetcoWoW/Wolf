@@ -210,19 +210,20 @@ end)
 ---------------------------------------------------------------------------
 local MENUS = { "MENU_UNIT_FRIEND", "MENU_UNIT_PLAYER", "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYER",
     "MENU_UNIT_COMMUNITIES_GUILD_MEMBER", "MENU_UNIT_GUILD", "MENU_UNIT_CHAT_ROSTER" }
+function PK.OnMenu(root, ctx)
+    local name = ctx and ctx.name
+    -- (Update 187, Jay's "attempt to compare local 'name' (a secret string value...", 11x) in a dungeon or a battleground
+    -- the game keeps players' names to itself: nothing to add to the menu then, and nothing read
+    if not name or FT.Secret(name) or FT.Secret(ctx.server) or name == "" then return end
+    if ctx.server and ctx.server ~= "" and not name:find("-", 1, true) then name = name .. "-" .. ctx.server end
+    local full = CR.Full(name)
+    if not full or full == CR.Me() or DB().members[full] then return end
+    if root.CreateDivider then root:CreateDivider() end
+    root:CreateButton(L["Invite to Wolf Pack"], function() PK.Invite(full) end)
+end
 local function AddMenus()
     if not (Menu and Menu.ModifyMenu) then return end
-    for _, tag in ipairs(MENUS) do
-        pcall(Menu.ModifyMenu, tag, function(_, root, ctx)
-            local name = ctx and ctx.name
-            if not name or name == "" then return end
-            if ctx.server and ctx.server ~= "" and not name:find("-", 1, true) then name = name .. "-" .. ctx.server end
-            local full = CR.Full(name)
-            if not full or full == CR.Me() or DB().members[full] then return end
-            if root.CreateDivider then root:CreateDivider() end
-            root:CreateButton(L["Invite to Wolf Pack"], function() PK.Invite(full) end)
-        end)
-    end
+    for _, tag in ipairs(MENUS) do pcall(Menu.ModifyMenu, tag, function(_, root, ctx) PK.OnMenu(root, ctx) end) end
 end
 FT.On("FT_READY", function() pcall(AddMenus) end)
 

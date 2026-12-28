@@ -205,7 +205,9 @@ function SA.Bought(id, qty, unit)
     local C = FT.Calls
     if C and c.score then
         local R = C.Rules()
-        b.last, b.sell, b.out, b.small = time() + C.DAYS * 86400, C.SellAt(unit, R), C.OutAt(unit), R == C.SMALL or nil
+        b.last, b.sell, b.out = time() + C.DAYS * 86400, C.SellAt(unit, R), C.OutAt(unit)
+        s.mine = s.mine or {}
+        s.mine[id] = b.t -- (for your own record: C.Yours)
     end
     list[#list + 1] = b
 end
@@ -216,14 +218,14 @@ local function Lot(id)
     local list = s and s.buys[id]
     if not list then return nil end
     local q, v, uv, t = 0, 0, 0, nil
-    local last, small, plan = nil, nil, 0
+    local last, plan = nil, 0
     local keep = {}
     for _, b in ipairs(list) do
         if time() - b.t <= SA.KEEP_DAYS * 86400 then
             keep[#keep + 1] = b
             q, v, uv = q + b.q, v + b.q * b.u, uv + b.q * b.usual
             t = t and math.min(t, b.t) or b.t
-            if b.last then plan = plan + b.q; last = last and math.min(last, b.last) or b.last; small = small or b.small end
+            if b.last then plan = plan + b.q; last = last and math.min(last, b.last) or b.last end
         end
     end
     if #keep == 0 then s.buys[id] = nil return nil end
@@ -232,10 +234,16 @@ local function Lot(id)
     -- (187) on a plan when most of it was bought on one: one plan for the lot, at what was paid on average
     local C = FT.Calls
     if C and plan * 2 > q then
-        local R = small and C.SMALL or C.BIG
-        out.plan, out.last, out.small, out.sell, out.out = true, last, small, C.SellAt(v / q, R), C.OutAt(v / q)
+        out.plan, out.last, out.sell, out.out = true, last, C.SellAt(v / q), C.OutAt(v / q)
     end
     return out
+end
+-- what you bought on Wolf's calls these four weeks: item -> when
+function SA.Mine()
+    local s = Store()
+    local mine = s and s.mine or {}
+    for id, t in pairs(mine) do if time() - t > 28 * 86400 then mine[id] = nil end end
+    return mine
 end
 -- (Update 187) the plan something you hold was bought on: the item card, the tooltip and Holdings say the same one the
 -- alerts follow. { q, unit, t, sell, out, last, status ("sell" | nil), why (words), net } or nil
@@ -251,20 +259,20 @@ function SA.PlanOf(id)
     if not (lot and lot.plan) then return nil end
     local C = FT.Calls
     local cur = Live(id) or FT.Price(id)
+    cur = cur and C.Real(id, cur) -- (not one silly listing)
     local how, net = C.Exit(id, lot, cur)
-    local g = Group(id)
-    if not how and g and g.state == "falling" then how = "down" end
+    -- (its market falling isn't a reason to sell by itself: the plan's own price to get out is)
     return { q = math.min(Held(id), lot.q), unit = lot.unit, t = lot.t, sell = lot.sell, out = lot.out, last = lot.last, how = how,
         why = how and L[EXIT_SAY[how]] or nil, net = net, now = cur, lot = lot }
 end
--- in one line: "Your plan: sell at 17s or more, out by Sunday" / "Sell now: it hit its sell price (+38% after the cut)"
+-- in one line: "Your plan: sell at 17s or more, get out at 6s, by Sunday" / "Sell now: it hit its sell price (+38% after the cut)"
 function SA.PlanLine(id)
     local p = SA.PlanOf(id)
     if not p then return nil end
     if p.how then
         return string.format(L["Sell now: %s"], p.why) .. (p.net and string.format(" (%+d%%)", math.floor(p.net * 100 + (p.net < 0 and -0.5 or 0.5))) or ""), p
     end
-    return string.format(L["Your plan: sell at %s or more, out by %s"], FT.Money(p.sell, "short"), FT.Calls.By(p.last)), p
+    return string.format(L["Your plan: sell at %s or more, get out at %s, by %s"], FT.Money(p.sell, "short"), FT.Money(p.out, "short"), FT.Calls.By(p.last)), p
 end
 
 local function FromWolfBuy(id, held)
@@ -275,6 +283,7 @@ local function FromWolfBuy(id, held)
     local r = FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
     local cur = Live(id) or (r and r.vwap) or FT.Price(id)
     if not cur or cur <= 0 then return nil end
+    if FT.Calls then cur = FT.Calls.Real(id, cur) end
     -- (Update 187) bought on a plan: the plan says when
     if lot.plan then
         local p = SA.PlanOf(id)
@@ -425,6 +434,7 @@ function SA.WolfBuys()
         if lot then
             local r = FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
             local cur = Live(id) or (r and r.vwap) or FT.Price(id)
+            if cur and FT.Calls then cur = FT.Calls.Real(id, cur) end
             local a = FromWolfBuy(id, held)
             out[#out + 1] = { id = id, qty = math.min(held, lot.q), unit = lot.unit, t = lot.t, now = cur,
                 pct = cur and lot.unit > 0 and (cur * (1 - FT.Cut()) / lot.unit - 1) or nil,

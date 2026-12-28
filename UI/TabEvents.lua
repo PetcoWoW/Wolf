@@ -477,13 +477,18 @@ function H.BuildHome(parent)
             GameTooltip:AddLine(" ")
             if x.craft then
                 GameTooltip:AddLine(CraftSay(x) .. ". " .. string.format(L["+%s after the cut and the listing fee, for all %s."], FT.Money(math.floor(x.m.expected), "short"), FT.Num(x.m.n)), 0.25, 0.81, 0.43, true)
-                local rec = FT.Calls.RecordText("craft")
+                local qty = x.craft.outputQty or 1
+                GameTooltip:AddLine(string.format(L["Only while the materials for one cost %s or less."], Money(math.floor(x.k.top / qty))), 1, 0.82, 0, true)
+                local rec, own = FT.Calls.RecordText("craft"), FT.Calls.YoursText("craft")
                 if rec then GameTooltip:AddLine(rec, 0.6, 0.64, 0.7, true) end
+                if own then GameTooltip:AddLine(own, 0.6, 0.64, 0.7, true) end
                 GameTooltip:Show()
                 return
             end
             GameTooltip:AddLine(DipWhy(x), 0.85, 0.87, 0.9, true)
             if x.c and x.c.record and E and E.RecordText then GameTooltip:AddLine(E.RecordText(x.c.record), 0.6, 0.64, 0.7, true) end
+            local own = FT.Calls and FT.Calls.YoursText("buy")
+            if own then GameTooltip:AddLine(own, 0.6, 0.64, 0.7, true) end
             GameTooltip:AddLine(string.format(L["Buy %s (%s): if it does what calls like it did, +%s after the cut"], FT.Num(x.m.n),
                 FT.Money(math.floor(x.m.spend), "short"), FT.Money(math.floor(x.m.expected), "short")), 0.25, 0.81, 0.43, true)
             if x.m.plan then
@@ -571,7 +576,7 @@ function H.FillHome(f)
         local E, CL = FT.Engine, FT.Calls
         hero.rec:SetText(c and c.record and E and E.RecordText and E.RecordText(c.record) or L["No track record on your server yet: Wolf grades every call 3 days later."])
         -- (Update 187) the whole plan: how many, what to sell at, the last day
-        hero.side:SetText(m.plan and (CL.PlanShort(m.plan) .. "  ·  " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short"))) or string.format(L["Buy %s (%s) · if it does what buys like it did:"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"))
+        hero.side:SetText(m.plan and (CL.PlanShort(m.plan, true) .. "  ·  " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short"))) or string.format(L["Buy %s (%s) · if it does what buys like it did:"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"))
             .. " " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short")))
         hero.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(x.id) and L["On the Buy list"] or string.format(L["Buy %s"], FT.Num(m.n)))
         hero.watch:SetLabel(FT.Market and FT.Market.IsWatched and FT.Market.IsWatched(x.id) and L["Watching"] or L["Watch it instead"])

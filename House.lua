@@ -160,7 +160,7 @@ local function Auctioneer()
     for _, unit in ipairs({ "npc", "target" }) do
         if UnitExists(unit) and not UnitIsPlayer(unit) then
             local guid = UnitGUID(unit)
-            local parts = type(guid) == "string" and { strsplit("-", guid) } or {}
+            local parts = type(guid) == "string" and not FT.Secret(guid) and { strsplit("-", guid) } or {}
             return unit, parts[1] == "Creature" and tonumber(parts[6]) or nil
         end
     end

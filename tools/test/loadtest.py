@@ -6394,6 +6394,20 @@ end)
 
 -- (Update 146) the sell alerts: a slim toast over your bags (Jay's pick P1a), on reads and buys put in by hand
 -- (Update 187) the call engine in the game: what's a buy, its plan, when to sell it, crafts as calls, who gets which
+step("187: a hidden name's right-click menu", function()
+  local real, SECRET = issecretvalue, {}
+  local n = 0
+  local root = { CreateDivider = function() end, CreateButton = function(_, text) assert(text == FT.L["Invite to Wolf Pack"]); n = n + 1 end }
+  local ok, err = pcall(function()
+    issecretvalue = function(v) return rawequal(v, SECRET) end
+    FT.Pack.OnMenu(root, { name = SECRET }); FT.Pack.OnMenu(root, { name = "Bjorn", server = SECRET }); FT.Pack.OnMenu(root, {}); FT.Pack.OnMenu(root, nil); FT.Pack.OnMenu(root, { name = "" })
+    assert(n == 0, "a name the game hides: nothing added, nothing read")
+    FT.Pack.OnMenu(root, { name = "Bjorn", server = "" }); assert(n == 1, "a name it shows: the invite")
+  end)
+  issecretvalue = real
+  assert(ok, err)
+end)
+
 step("call engine", function()
   local C, F, E, I, SA, P = FT.Calls, FT.Feed, FT.Engine, FT.Invest, FT.SellAlerts, FT.Port
   local function Plain(x) return (x or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
@@ -6402,6 +6416,8 @@ step("call engine", function()
     up = E.UpAt, ids = F.ReadIDs, picks = FT.EventPicks.Picks, engT = FT.db.engineT, now = mock.now, vi = FT.VendorItem }
   local A, B, X, D = 9988001, 9988002, 9988003, 9988004
   local gold, px, fc, held, at = 50000, {}, {}, {}, time() - 600
+  local heard = FT.Share.Count
+  FT.Share.Count = function() return 0 end -- (other steps met Wolf users)
   local ok, err = pcall(function()
     F.Forecast = function(id) if fc[id] then return fc[id][1], fc[id][2], fc[id][3] or fc[id][3] == nil and 1e9 or nil, fc[id][4] end end
     F.ForecastT = function() return at end
@@ -6439,15 +6455,16 @@ step("call engine", function()
     end
     -- what a buy makes: the forecast from the price now, less the fees and the deposits it'll likely lose
     px[A], fc[A] = 1500, { 0.30, 1500 }
-    assert(math.abs(C.Score(A) - 0.22) < 1e-9, "+30% less the 8%")
-    assert(C.Score(A, 1800) < 0.05 and C.Score(A, 1300) > 0.35, "a price that moved since: that much less, or more")
+    assert(math.abs(C.Score(A) - 0.20) < 1e-9, "+30% less the 10%")
+    assert(C.Score(A, 1800) < 0.05 and C.Score(A, 1300) > 0.33, "a price that moved since: that much less, or more")
     FT.SellPriceKnown = function() return 200 end
-    assert(math.abs(C.Score(A) - (0.22 - 8 * 40 / 1500)) < 1e-9, "its deposit, eight times over")
+    assert(math.abs(C.Score(A) - (0.20 - 8 * 40 / 1500)) < 1e-9, "its deposit, eight times over")
     FT.SellPriceKnown = function() return 0 end
     assert(C.Score(B) == nil, "not read: no word")
     -- never over the most it's worth paying, whatever the forecast says
     fc[A] = { 0.30, 1500, 1499 }; assert(C.Score(A) == 0, "a copper over its ceiling: no buy")
-    fc[A] = { 0.30, 1500, 1500 }; assert(C.Score(A) > 0.2, "at it: a buy")
+    fc[A] = { 0.30, 1500, 1500 }; assert(C.Score(A) > 0.19, "at it: a buy")
+    assert(C.Score(A, 19) == 0, "a copper item: no buy, whatever it promises")
     fc[A] = { 0.30, 1500, false }; assert(C.Score(A) == 0, "none sent: not one to buy")
     -- a listing's fee: the game's vendor price, the robot's when the game hasn't loaded it, a guess when nobody knows; the
     -- auction house's own word over all of them
@@ -6482,7 +6499,7 @@ step("call engine", function()
     FT.db.engineT = nil; assert(not C.On(), "never seen here: the older rules")
     F.ForecastT = fct
     at = time() - 9 * 3600; assert(not C.Fresh(), "nine hours old: too old for a buy"); at = time() - 600
-    -- the call and its plan, on a small purse (8% a buy) and a big one (3%)
+    -- the call and its plan, on a small purse (8% a buy) and a big one (5%)
     E.Forget()
     local c = E.Call(A)
     assert(c.verdict == "BUY" and c.strong and c.score, "a strong buy")
@@ -6490,11 +6507,23 @@ step("call engine", function()
     gold = 100000
     local p = C.PlanFor(A)
     assert(p.n == 5 and p.spend == 7500, "10g: 8% of it, 5 at 15s: " .. p.n)
-    assert(p.sell == math.floor(1500 * 1.8 / (0.99 * (1 - FT.Cut())) + 0.5), "sold at 80% more, the cut paid")
+    assert(p.sell == math.floor(1500 * 1.35 / (0.99 * (1 - FT.Cut())) + 0.5), "sold at 35% more, the cut paid")
+    assert(p.out == math.floor(1500 * 0.5 / (0.99 * (1 - FT.Cut())) + 0.5) and p.lose == 3750, "out at half, and what that loses")
     assert(p.last - time() == 7 * 86400 and p.out < 1500 and p.expected > 0, "a week at most, and a way out")
     gold = 8000000
     p = C.PlanFor(A)
-    assert(p.n == 100, "800g: 160 by its gold, no more than 5% of a day's 2,000: " .. p.n)
+    assert(p.n == 200, "800g: 266 by its gold, no more than a tenth of a day's 2,000: " .. p.n)
+    -- the same call for everybody, smaller where more Wolf users are around
+    do
+      local count = FT.Share.Count
+      FT.Share.Count = function() return 8 end; assert(C.Crowd() == 1 and C.PlanFor(A).n == 200, "nine of you: the full amount")
+      FT.Share.Count = function() return 99 end; assert(C.Crowd() == 10 and C.PlanFor(A).n == 20, "a hundred: a tenth of it, " .. C.PlanFor(A).n)
+      FT.Share.Count = heard
+      local side = FT.Side(); local was = side.peers
+      side.peers = { a = { n = "a", t = time(), house = FT.houseKey }, b = { n = "b", t = time() - 9 * 86400, house = FT.houseKey }, c = { n = "c", t = time(), house = "elsewhere" } }
+      mock.now = mock.now + 700; assert(FT.Share.Count(3) == 1, "heard from in three days, on this auction house: " .. FT.Share.Count(3))
+      side.peers = was; mock.now = keep.now; FT.Share.Count = count
+    end
     E.UpAt = function() return 30 end
     assert(C.PlanFor(A).n == 30, "no more than what's up at that price")
     E.UpAt = function() return 500 end
@@ -6504,7 +6533,7 @@ step("call engine", function()
       local scan = I.Scan
       local row = { id = A, now = 1500, usual = 2000, dev = -0.25, perDay = 2000, c = E.Call(A) }
       I.Scan = function() return { buys = { row } } end
-      E.Forget(); assert(#I.Buys() == 1 and row.m.n == 100, "a buy")
+      E.Forget(); assert(#I.Buys() == 1 and row.m.n == 200, "a buy")
       assert(FT.Scanner.BuyIds()[1] == A and FT.Scanner.BookIds()[1] == A, "looked at first when the auction house opens")
       E.UpAt = function() return 12 end; assert(I.Buys()[1].m.n == 12, "12 left: 12")
       E.UpAt = function() return 500 end
@@ -6517,7 +6546,19 @@ step("call engine", function()
     gold = 1000
     assert(C.PlanFor(A) == nil, "10 silver: can't buy one at 15")
     gold = 8000000
-    assert(#C.PlanLines(p) == 3 and Plain(C.PlanText(p)):find("^Buy 100 at"), "the plan in words: " .. Plain(C.PlanText(p)))
+    assert(#C.PlanLines(p) == 3 and Plain(C.PlanText(p)):find("^Buy 200 at") and Plain(C.PlanText(p)):find("get out at", 1, true) and C.PlanLines(p)[2]:find("lose about", 1, true), "the plan in words: " .. Plain(C.PlanText(p)))
+    -- its market falling doesn't stop what the engine backs; a story that it goes down does
+    E.GroupState = function() return { state = "falling", name = "Herbs" } end
+    E.Forget(); assert(E.Call(A).verdict == "BUY", "herbs are falling, this one's backed: a buy")
+    do
+      local I2 = FT.Intel
+      local on, ent = I2.On, I2.Entries
+      I2.On = function() return true end
+      I2.Entries = function() return { { lean = "down", items = { A }, title = "Thing nerfed", seen = date("%Y-%m-%d", time() - 3600) } } end
+      FT.Fire("FT_INTEL_CHANGED"); E.Forget(); assert(E.Call(A).verdict ~= "BUY", "and nerfed this week: no buy")
+      I2.On, I2.Entries = on, ent; FT.Fire("FT_INTEL_CHANGED")
+    end
+    E.GroupState = function() return nil end; E.Forget()
     -- a dip that doesn't pay for its fees isn't a buy, and says "Not now"
     px[B], fc[B] = 1500, { 0.05, 1500 }
     E.Forget()
@@ -6549,12 +6590,13 @@ step("call engine", function()
     a = SA.For(A)
     assert(a and a.how == "time", "its week is up: " .. tostring(a and a.how))
     mock.now = keep.now; at = time() - 600
-    -- small purse, a run still going: kept past its price
-    local lot = { unit = 1000, t = time(), small = true, last = time() + 86400 }
+    -- one silly listing isn't a price: it sold for 15s to 20s, somebody asks 99g
+    local lot = { unit = 2000, t = time(), last = time() + 86400 }
     fc[D], px[D] = { 0.2, 3000 }, 3000
-    assert(C.Exit(D, lot, 3000) == nil, "tripled and still rising: let it run")
-    fc[D] = { 0, 3000 }
-    assert(C.Exit(D, lot, 3000) == "profit", "done rising: sell")
+    assert(C.Real(D, 990000) == 2560 and C.Real(D, 1700) == 1700 and C.Real(12345, 990000) == 990000, "1.6 times what it sold for at the most; not read: as it is")
+    assert(C.Exit(D, lot, 990000) == nil, "99g asked: nobody pays it, no sell alert")
+    lot.unit = 1000
+    assert(C.Exit(D, lot, 990000) == "profit", "bought at 10s, it really sells at its price: sell")
     assert(C.Exit(D, nil, 3000) == nil and C.Exit(D, lot, 0) == nil, "nothing to judge: nothing")
     -- bought for an event still weeks off: the event says when, not a week's plan
     FT.db.sellAlerts = nil
@@ -6570,15 +6612,33 @@ step("call engine", function()
     local r = { output = X, outputQty = 1, name = "Thing", reagents = {} }
     local k = C.Craft(r, { complete = true, cost = 1000 })
     assert(k and k.n == 100 and k.profit > 300 and k.expected == k.profit * 100, "10s to make, 15s sold: 5% of a day's sales, " .. tostring(k and k.n))
-    assert(C.Craft(r, { complete = true, cost = 1300 }) == nil, "under 12% after the fees: no")
+    assert(C.Craft(r, { complete = true, cost = 1350 }) == nil, "under 2% after the fees: no")
+    assert(k.top == 1367 and k.over == 1.1, "materials: worth it up to 13s 67c, a tenth over today's price at most, " .. k.top)
+    assert(math.abs(C.MatsOver(r, { complete = true, cost = 1300 }) - 1.0516) < 0.001, "a thin one: 5% over at most, " .. C.MatsOver(r, { complete = true, cost = 1300 }))
+    assert(C.MatsOver(r, { complete = true, cost = 5000 }) == 1.1, "not one of Wolf's: as before")
     assert(C.Craft(r, { complete = false, cost = 100 }) == nil and C.Craft(r, {}) == nil, "a material with no price: no")
     assert(C.Craft({ output = X, outputQty = 1, name = "Transmute: Thing" }, { complete = true, cost = 1000 }).n == 1, "a cooldown: one")
     gold = 10000
-    assert(C.Craft(r, { complete = true, cost = 1000 }).n == 1, "1g: a fifth of it, one")
+    assert(C.Craft(r, { complete = true, cost = 1000 }).n == 1, "1g: an eighth of it, one")
     gold = 8000000
     -- the records, in gold; too few: none
     assert(C.RecordText("craft") == "Crafts like this, last 4 weeks: 134 of 166 made gold. 100g in, 122g back after fees.", C.RecordText("craft"))
     assert(C.RecordText("plain") == nil, "12 graded: too few to say")
+    -- and how they did for you: what you bought on Wolf's calls, and what you made
+    do
+      local J, sum, mine = FT.Journal, FT.Journal.Summary, SA.Mine
+      local rows = { { id = A, sold = 10, cost = 20000, income = 23000, deposits = 1000, soldMade = 0 }, { id = B, sold = 5, cost = 90000, income = 10000, deposits = 0, soldMade = 0 },
+        { id = X, sold = 5, cost = 30000, income = 39000, deposits = -5, soldMade = 5 } }
+      J.Summary = function() return {}, rows end
+      SA.Mine = function() return { [A] = time() } end
+      FT.Fire("FT_JOURNAL_CHANGED")
+      assert(C.Yours("buy").per100 == 110 and C.Yours("craft").per100 == 130, "yours: " .. C.Yours("buy").per100)
+      assert(C.YoursText("craft") == "Your own crafts: 100g in, 130g back." and C.YoursText("buy"):find("110g back", 1, true), "in words")
+      rows[1].cost = 5000; FT.Fire("FT_JOURNAL_CHANGED"); assert(C.Yours("buy") == nil, "under 1g: nothing to say")
+      J.Summary, SA.Mine = sum, mine; FT.Fire("FT_JOURNAL_CHANGED")
+      FT.db.sellAlerts = nil; px[A], fc[A] = 1500, { 0.30, 1500 }; E.Forget(); SA.Bought(A, 10, 1500)
+      assert(SA.Mine()[A], "a buy on Wolf's call is remembered"); SA.Store().mine[A] = time() - 30 * 86400; assert(not SA.Mine()[A], "for four weeks")
+    end
     -- listed under what a vendor pays
     px[D] = 100
     FT.SellPriceKnown = function(id) return id == D and 150 or 0 end
@@ -6600,6 +6660,7 @@ step("call engine", function()
   end)
   F.Forecast, F.ForecastT, F.EngineRecord, F.Read, F.ReadT, FT.Price, FT.Sales.Rate, GetMoney = keep.fc, keep.fct, keep.er, keep.read, keep.readT, keep.price, keep.rate, keep.money
   FT.SellPriceKnown, P.Count, E.GroupState, E.NewsDown, FT.db.sellAlerts, UnitGUID, FT.Net.WolfsHere = keep.vendor, keep.count, keep.group, keep.news, keep.store, keep.guid, keep.wolfs
+  FT.Share.Count = heard
   E.UpAt, F.ReadIDs, FT.EventPicks.Picks, FT.db.engineT, mock.now, FT.VendorItem = keep.up, keep.ids, keep.picks, keep.engT, keep.now, keep.vi
   E.Forget()
   assert(ok, err)

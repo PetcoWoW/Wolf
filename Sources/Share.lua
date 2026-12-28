@@ -453,6 +453,18 @@ function X.Recent(n, within)
     for i = 1, math.min(n or 5, #list) do out[i] = list[i].n end
     return out
 end
+-- (Update 187) how many of them, heard from in the last `days` days on this auction house (the calls' amounts, Extra/UI1.lua)
+local counted, countedAt = 0, nil
+function X.Count(days)
+    if not FT.db then return 0 end
+    if countedAt and time() - countedAt < 600 and time() >= countedAt then return counted end
+    local n, since = 0, time() - (days or 3) * 86400
+    for _, p in pairs(Peers()) do
+        if type(p) == "table" and (p.t or 0) >= since and (not p.house or p.house == FT.houseKey) then n = n + 1 end
+    end
+    counted, countedAt = n, time()
+    return n
+end
 -- (Update 181) Settings' line under Share prices: "14 Wolf users known · prices from Bjorn 6m ago" - the Wolf users
 -- heard from in the last four weeks (on this auction house), and the newest prices another Wolf brought
 function X.StatusLine()
