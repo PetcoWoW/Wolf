@@ -1212,6 +1212,8 @@ local function WhatToDo(id)
     if sig == "VENDOR" then return FT.C("text", L["VENDOR"]) .. "  " .. FT.C("dim", FT.Sales.Word(id) == "rarely" and L["rarely sells"] or L["a vendor pays more"]) end
     if sig == "DE" then return FT.C("purple", label or L["DISENCHANT"]) end
     if sig == "WATCH" then return FT.C("orange", label or L["FALLING"]) end
+    local plan = FT.SellAlerts and FT.SellAlerts.PlanLine and FT.SellAlerts.PlanLine(id)
+    if plan then return FT.C("text", L["KEEP"]) .. "  " .. FT.C("dim", plan) end -- (Update 187) bought on Wolf's call
     local c = FT.Engine and FT.Engine.Call(id)
     local word = FT.Sales.WordText and FT.Sales.WordText(id)
     return FT.C("text", L["KEEP"]) .. "  " .. FT.C("dim", (c and c.where) or (word and word:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) or "")

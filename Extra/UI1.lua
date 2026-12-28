@@ -199,6 +199,21 @@ function C.Craft(r, e, perDay, budget)
     return { n = math.max(n, 0), cost = cost, sell = sell, profit = profit, expected = profit * math.max(n, 0), score = score, gone = gone, listed = listed }
 end
 
+-- the crafts worth making on this character now: what your characters know, that pays, the ones that are yours (C.Mine), the
+-- most gold first: { id, c (Craft.ProfitCrafts' row), k (C.Craft's) }. nil: still being worked out (fn is called then)
+function C.Crafts(fn, budget)
+    local Craft = FT.Craft
+    local list = Craft and Craft.ProfitCrafts and Craft.ProfitCrafts(fn)
+    if not list then return nil end
+    local out = {}
+    for _, c in ipairs(list) do
+        local k = c.known and c.call and c.mode == "sell" and C.Craft(c.recipe, nil, c.perDay, budget)
+        if k and k.n >= 1 and k.expected >= 1000 and not (Craft.TimerOf and Craft.TimerOf(c.id)) then out[#out + 1] = { id = c.id, c = c, k = k } end
+    end
+    table.sort(out, function(a, b) if a.k.expected ~= b.k.expected then return a.k.expected > b.k.expected end return a.id < b.id end)
+    return C.Mine(out)
+end
+
 ---------------------------------------------------------------------------
 -- How calls like it have done: in gold (the robot's paper record: bought at what was really up, sold by the plan at the
 -- cheapest listing, the cut and the deposits off)

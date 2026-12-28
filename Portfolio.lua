@@ -212,6 +212,11 @@ function P.HeldCall(id, s, total)
         local why = FT.Sales.WhyText(x.why)
         return "DE", 2, L["Disenchanting brings more than selling it"] .. (why and (": " .. why) or ""), L["DISENCHANT"]
     end
+    -- (Update 187) bought on Wolf's call: its plan is the call - keep it to its price, or sell it now
+    local SA = FT.SellAlerts
+    local line, plan
+    if SA and SA.PlanLine then line, plan = SA.PlanLine(id) end
+    if plan then return plan.how and "SELL" or "HOLD", plan.how and 2 or 1, line, nil end
     local c = FT.Engine and FT.Engine.Call(id)
     if c and (c.trap or (c.tag or ""):find("^group_")) then return "WATCH", 2, c.plain, L["FALLING"] end
     total = total or P.Count(id)

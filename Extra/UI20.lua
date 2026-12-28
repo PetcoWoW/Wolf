@@ -186,6 +186,10 @@ function SA.Bought(id, qty, unit)
     local E = FT.Engine
     local c = E and E.Call and E.Call(id)
     if not (c and c.verdict == "BUY") then return end
+    -- (Update 187) bought for an event it's still 2 to 4 weeks to: the event says when to sell, not a week's plan
+    local EP = FT.EventPicks
+    local ok, picks = pcall(function() return EP and EP.Picks and EP.Picks() end)
+    for _, p in ipairs(ok and type(picks) == "table" and picks or {}) do if p.id == id and p.tag == "BUY" then return end end
     local r = FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
     local usual = r and r.usual
     if not usual and FT.An and FT.An.Stats then

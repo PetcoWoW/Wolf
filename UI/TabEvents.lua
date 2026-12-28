@@ -265,6 +265,9 @@ local function Card3(parent)
     return c
 end
 
+local function CraftSay(x)
+    return string.format(L["Make %s: %s each to make, %s at the auction house"], FT.Num(x.m.n), Money(x.now), Money(x.m.sell))
+end
 local function DipWhy(x)
     local c = x.c
     return (c and c.plain) or string.format(L["%d%% under its usual"], math.floor((1 - x.now / x.usual) * 100 + 0.5))
@@ -275,8 +278,8 @@ end
 -- on Wolf's calls and the More ways tiles went: the section bar above is the way to the rest
 local LIST_ROW = 26
 -- the list's columns, right to left from the Buy button: { key, header, width, justify }
-local COLS = { { "buy", "", 52 }, { "rec", "Right", 62 }, { "gain", "If you buy", 78 }, { "per", "Sells/day", 56 },
-    { "under", "Under", 44 }, { "sell", "Sell at", 72 }, { "now", "Now", 72 }, { "call", "Call", 108, "LEFT" } }
+local COLS = { { "buy", "", 52 }, { "rec", "Made gold", 76 }, { "gain", "Should make", 78 }, { "per", "Sells/day", 56 },
+    { "under", "Under", 44 }, { "sell", "Sell at", 72 }, { "now", "Cost", 72 }, { "call", "Call", 108, "LEFT" } }
 local COL_GAP = 10
 local function PlaceCols(row, cells, header)
     local right = -10
@@ -294,8 +297,13 @@ local function PlaceCols(row, cells, header)
     return right -- (where Item ends)
 end
 
+-- (Update 187) the crafts are worked out in the background: the page fills in when they are
+local homePage
+FT.On("FT_CRAFTS_READY", function() if homePage and homePage:IsVisible() then H.FillHome(homePage) end end)
+
 function H.BuildHome(parent)
     local f = CreateFrame("Frame", nil, parent)
+    homePage = f
     f:SetAllPoints()
     f.home = true
     -- your gold and Wolf's share, on the section bar's line (right of it)
@@ -333,6 +341,7 @@ function H.BuildHome(parent)
     if hero.side.SetMaxLines then hero.side:SetMaxLines(2) end
     hero.buy = UI.Button(hero, L["Buy"], 210, 30, "primary", function(self)
         local x = hero.x
+        if x and x.craft then FT.OpenRecipe(x.craft.key) return end
         if not (x and FT.Shop and FT.Shop.Add) then return end
         if FT.Shop.Add(x.id, hero.n or 1, x.now and math.floor(x.now * 1.05) or nil, true) then
             self:SetLabel(L["On the Buy list"])
@@ -423,6 +432,7 @@ function H.BuildHome(parent)
             end
             row.cells.buy = UI.Button(row, L["Buy"], 44, 18, "primary", function(self)
                 local x = self.x
+                if x and x.craft then FT.OpenRecipe(x.craft.key) return end
                 if not (x and FT.Shop and FT.Shop.Add) then return end
                 if FT.Shop.Add(x.id, x.m and x.m.n or 1, x.now and math.floor(x.now * 1.05) or nil, true) then self:SetLabel(L["On list"]) end
             end)
@@ -439,23 +449,39 @@ function H.BuildHome(parent)
             local c, m = x.c, x.m
             row.icon:SetItem(x.id)
             UI.FitBits(row.name, FT.Name(x.id) or FT.ItemText(x.id, 30))
-            local strong = c and c.strong
-            row.cells.call:SetText(FT.C("up", strong and L["STRONG BUY"] or L["BUY"]) .. " " .. FT.C("dim", c and c.tag == "snipe" and L["cheap listing"] or x.now <= x.usual * 0.95 and L["clean dip"] or L["good price"]))
-            row.cells.now:SetText(Money(x.now))
-            row.cells.sell:SetText(FT.C("dim", Money(m.plan and m.plan.sell or x.usual))) -- (Update 187) what to sell it at, not its usual
-            row.cells.under:SetText(x.now < x.usual * 0.995 and FT.C("up", math.floor((1 - x.now / x.usual) * 100 + 0.5) .. "%") or FT.C("dim", "-"))
+            row.cells.buy.x = x
+            row.bg2:SetShown(idx % 2 == 0)
             row.cells.per:SetText(FT.C("dim", FT.Num(math.floor((x.perDay or 0) + 0.5))))
             row.cells.gain:SetText(FT.C("up", "+" .. FT.Money(math.floor(m.expected), m.expected >= 100000 and "gold" or "short")))
+            row.cells.now:SetText(Money(x.now))
+            if x.craft then
+                local rec = FT.Calls.Record("craft")
+                row.cells.call:SetText(FT.C("up", L["CRAFT"]) .. " " .. FT.C("dim", x.who))
+                row.cells.sell:SetText(FT.C("dim", Money(m.sell)))
+                row.cells.under:SetText(FT.C("dim", "-"))
+                row.cells.rec:SetText(FT.C("dim", rec and string.format(L["%d of %d"], rec.made, rec.n) or "-"))
+                row.cells.buy:SetLabel(L["Craft"])
+                return
+            end
+            local strong = c and c.strong
+            row.cells.call:SetText(FT.C("up", strong and L["STRONG BUY"] or L["BUY"]) .. " " .. FT.C("dim", c and c.tag == "snipe" and L["cheap listing"] or x.now <= x.usual * 0.95 and L["clean dip"] or L["good price"]))
+            row.cells.sell:SetText(FT.C("dim", Money(m.plan and m.plan.sell or x.usual))) -- (Update 187) what to sell it at, not its usual
+            row.cells.under:SetText(x.now < x.usual * 0.995 and FT.C("up", math.floor((1 - x.now / x.usual) * 100 + 0.5) .. "%") or FT.C("dim", "-"))
             row.cells.rec:SetText(FT.C("dim", c and c.record and string.format(L["%d of %d"], c.record.right, c.record.n) or "-"))
-            row.cells.buy.x = x
             row.cells.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(x.id) and L["On list"] or L["Buy"])
-            row.bg2:SetShown(idx % 2 == 0)
         end,
         onClick = function(x) if UI.ItemClick(x.id) then return end FT.PeekItem(x.id) end,
         onEnter = function(row, x)
             UI.TipItem(row, x.id)
             local E = FT.Engine
             GameTooltip:AddLine(" ")
+            if x.craft then
+                GameTooltip:AddLine(CraftSay(x) .. ". " .. string.format(L["+%s after the cut and the listing fee, for all %s."], FT.Money(math.floor(x.m.expected), "short"), FT.Num(x.m.n)), 0.25, 0.81, 0.43, true)
+                local rec = FT.Calls.RecordText("craft")
+                if rec then GameTooltip:AddLine(rec, 0.6, 0.64, 0.7, true) end
+                GameTooltip:Show()
+                return
+            end
             GameTooltip:AddLine(DipWhy(x), 0.85, 0.87, 0.9, true)
             if x.c and x.c.record and E and E.RecordText then GameTooltip:AddLine(E.RecordText(x.c.record), 0.6, 0.64, 0.7, true) end
             GameTooltip:AddLine(string.format(L["Buy %s (%s): if it does what calls like it did, +%s after the cut"], FT.Num(x.m.n),
@@ -474,6 +500,22 @@ function H.BuildHome(parent)
 end
 
 
+-- (Update 187, Jay: the best call by your gold and your professions) the crafts your characters can make now, as rows beside the
+-- buys: one list, the most gold first
+local function CraftRows(fn)
+    local CL = FT.Calls
+    if not (CL and CL.On()) then return {} end
+    local out = {}
+    for i, x in ipairs(CL.Crafts(fn) or {}) do
+        if i > 12 then break end
+        local r, k = x.c.recipe, x.k
+        local qty = r.outputQty or 1
+        out[#out + 1] = { id = x.id, craft = r, k = k, now = k.cost / qty, usual = k.sell, perDay = x.c.perDay, who = FT.Craft.KnownByText(r) or "",
+            m = { n = k.n * qty, spend = k.cost * k.n, expected = k.expected, sell = k.sell } }
+    end
+    return out
+end
+
 function H.FillHome(f)
     local hero = f.hero
     local gold = GetMoney and GetMoney() or 0
@@ -483,20 +525,43 @@ function H.FillHome(f)
     -- the buys Wolf backs, the kind that's been right most often first (Update 187: FT.Invest.Buys)
     local buys = FT.Invest and FT.Invest.Buys and FT.Invest.Buys(function() if f:IsVisible() then H.FillHome(f) end end)
     local acc = buys
+    local crafts = CraftRows(function() if f:IsVisible() then H.FillHome(f) end end)
+    if #crafts > 0 and acc then
+        local both = {}
+        for _, b in ipairs(buys) do both[#both + 1] = b end
+        for _, b in ipairs(crafts) do both[#both + 1] = b end
+        table.sort(both, function(a, b) if a.m.expected ~= b.m.expected then return a.m.expected > b.m.expected end return a.id < b.id end)
+        buys = both
+    end
     buys = buys or {}
     local x = buys[1]
     hero.x = x
     for _, w in ipairs({ hero.icon, hero.tag, hero.kind, hero.name, hero.figs, hero.rec, hero.side, hero.buy, hero.watch }) do w:SetShown(x ~= nil) end
     hero.empty:SetShown(x == nil)
     if not x then
-        hero.empty:SetText(acc and L["No buy worth it right now: nothing is cheap enough to pay for the fees and still make gold. Prices come in every hour, and Wolf's alert bar tells you when one comes up."]
+        hero.empty:SetText(acc and L["No call worth it right now: nothing is cheap enough to pay for the fees and still make gold. Prices come in every hour, and Wolf's alert bar tells you when one comes up."] .. ((FT.Calls and FT.Calls.On() and FT.Craft.AnyKnown and not FT.Craft.AnyKnown()) and " " .. L["Open your profession window once and the crafts that pay show here too."] or "")
             or L["Reading the market..."])
+    elseif x.craft then
+        local m, CL = x.m, FT.Calls
+        hero.n = m.n
+        hero.icon:SetItem(x.id)
+        hero.tag:Set(L["CRAFT"], "up")
+        hero.kind:SetText(L["Wolf's best call right now"] .. "  ·  " .. (x.who ~= "" and string.format(L["%s knows it"], x.who) or L["you know it"]))
+        UI.FitBits(hero.name, FT.Name(x.id) or FT.ItemText(x.id, 40))
+        local dot = "      "
+        hero.figs:SetText(FT.C("dim", L["to make"] .. " ") .. Money(x.now) .. dot .. FT.C("dim", L["sells for"] .. " ") .. Money(m.sell)
+            .. dot .. FT.C("dim", L["sells a day"] .. " ") .. FT.Num(math.floor((x.perDay or 0) + 0.5)))
+        hero.rec:SetText(CL.RecordText("craft") or L["No track record on your server yet: Wolf grades every call 3 days later."])
+        hero.side:SetText(string.format(L["Make %s (%s of materials), sell at %s"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"), Money(m.sell))
+            .. "  ·  " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short")))
+        hero.buy:SetLabel(L["Open the recipe"])
+        hero.watch:SetLabel(FT.Market and FT.Market.IsWatched and FT.Market.IsWatched(x.id) and L["Watching"] or L["Watch it instead"])
     else
         local m, c = x.m, x.c
         hero.n = m.n
         hero.icon:SetItem(x.id)
         hero.tag:Set(c and c.strong and L["STRONG BUY"] or L["BUY"], "up")
-        hero.kind:SetText(L["Wolf's best buy right now"] .. "  ·  " .. (c and c.tag == "snipe" and L["a cheap listing"] or x.now <= x.usual * 0.95 and L["a clean dip"] or L["a good price"]))
+        hero.kind:SetText(L["Wolf's best call right now"] .. "  ·  " .. (c and c.tag == "snipe" and L["a cheap listing"] or x.now <= x.usual * 0.95 and L["a clean dip"] or L["a good price"]))
         UI.FitBits(hero.name, FT.Name(x.id) or FT.ItemText(x.id, 40))
         local dot = "      "
         hero.figs:SetText(FT.C("dim", L["now"] .. " ") .. Money(x.now) .. dot .. FT.C("dim", L["usual"] .. " ") .. Money(x.usual)
@@ -514,7 +579,8 @@ function H.FillHome(f)
     local cards = {}
     local y = buys[2]
     if y then
-        cards[#cards + 1] = { id = y.id, tag = L["BUY"], color = "up", kind = y.c and y.c.tag == "snipe" and L["a cheap listing"] or L["a clean dip"], line = DipWhy(y),
+        cards[#cards + 1] = y.craft and { id = y.id, tag = L["CRAFT"], color = "up", kind = y.who, line = CraftSay(y), gold = "+" .. FT.Money(math.floor(y.m.expected), "short") }
+            or { id = y.id, tag = L["BUY"], color = "up", kind = y.c and y.c.tag == "snipe" and L["a cheap listing"] or L["a clean dip"], line = DipWhy(y),
             gold = "+" .. FT.Money(math.floor(y.m.expected), "short") }
     end
     local EP = FT.EventPicks
@@ -561,11 +627,11 @@ function H.FillHome(f)
     local list = {}
     for i, b in ipairs(buys) do
         local ok = i > 1
-        if ok and f.show == "strong" then ok = b.c and b.c.strong end
+        if ok and f.show == "strong" then ok = b.craft ~= nil and b.k.score >= 0.25 or b.c ~= nil and b.c.strong end
         if ok and f.show == "afford" then ok = b.now and b.now <= gold end
         if ok then list[#list + 1] = b end
     end
-    f.listLab:SetText((L["Every buy Wolf backs right now"] .. "  ·  " .. FT.Num(#buys)):upper())
+    f.listLab:SetText(((#crafts > 0 and L["Every buy and craft Wolf backs right now"] or L["Every buy Wolf backs right now"]) .. "  ·  " .. FT.Num(#buys)):upper())
     for key, b in pairs(f.showBtns) do UI.SetTextColor(b.text, f.show == key and "accent" or "dim") end
     f.list:SetItems(list, true)
 end

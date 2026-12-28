@@ -354,14 +354,7 @@ local function FromCrafts(out, p)
     -- don't have them. As many as really sell for one player, and not the same ones for every Wolf (FT.Calls.Mine)
     local C = FT.Calls
     if C and C.On() then
-        local mine = {}
-        for _, c in ipairs(list) do
-            local r = c.recipe
-            local k = c.known and c.call and c.mode == "sell" and C.Craft(r, nil, c.perDay, p and p.spend)
-            if k and k.n >= 1 and k.expected >= 1000 and not (FT.Craft.TimerOf and FT.Craft.TimerOf(c.id)) then mine[#mine + 1] = { id = c.id, c = c, k = k } end
-        end
-        table.sort(mine, function(a, b) if a.k.expected ~= b.k.expected then return a.k.expected > b.k.expected end return a.id < b.id end)
-        for i, x in ipairs(C.Mine(mine)) do
+        for i, x in ipairs(C.Crafts(nil, p and p.spend) or {}) do
             if i > 8 then break end
             local r, k = x.c.recipe, x.k
             local qty = r.outputQty or 1

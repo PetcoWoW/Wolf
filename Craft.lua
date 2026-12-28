@@ -109,6 +109,11 @@ function C.Professions()
     return out
 end
 
+-- one of your characters knows a recipe (a profession window opened once)
+function C.AnyKnown()
+    for _, r in ipairs(C.AllRecipes()) do if next(r.knownBy or {}) then return true end end
+    return false
+end
 function C.KnownByText(r)
     local who = {}
     for name in pairs(r.knownBy) do who[#who + 1] = name end
