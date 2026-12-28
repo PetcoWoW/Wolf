@@ -106,7 +106,7 @@ local function BuildDips(p)
     if wide.text.SetWordWrap then wide.text:SetWordWrap(true) end
     if wide.text.SetMaxLines then wide.text:SetMaxLines(2) end
 
-    local left = Box(f, L["BUYS WOLF BACKS"], L["a clean dip: the item fell on its own, sells over 100 a day, and its cheapest listing agrees"])
+    local left = Box(f, L["BUYS WOLF BACKS"], L["clean dips and cheap listings on items that sell over 100 a day, the kinds that have been right most often first"])
     f.left = left
     left.foot = UI.Text(left, 10, "dim")
     left.foot:SetPoint("BOTTOMLEFT", PAD, 12)
@@ -255,7 +255,7 @@ local function BuildDips(p)
 end
 
 local function FillDips(f)
-    local acc = I.Scan(function() if f:IsVisible() then FillDips(f) end end)
+    local buys, acc = I.Buys(function() if f:IsVisible() then FillDips(f) end end)
     local held = I.Held()
     -- the wide drop: the story's own words where there is one
     local story = held[1] and held[1].story
@@ -271,14 +271,14 @@ local function FillDips(f)
     f:Lay()
     local left = f.left
     if acc then
-        left.title:SetText(L["BUYS WOLF BACKS"] .. FT.C("dim", "  ·  " .. #acc.buys))
-        left.list:SetEmptyText(L["No clean dip right now: nothing fell on its own while selling over 100 a day with its cheapest listing agreeing."])
+        left.title:SetText(L["BUYS WOLF BACKS"] .. FT.C("dim", "  ·  " .. #buys))
+        left.list:SetEmptyText(L["No buy worth it right now: nothing is listed cheap while selling over 100 a day, or its kind hasn't been paying."])
         -- (Update 145, F2) the buys the newest read ended follow, once
         local ended = I.FreshEnded and I.FreshEnded() or {}
-        local rows = acc.buys
+        local rows = buys
         if #ended > 0 then
             rows = {}
-            for _, x in ipairs(acc.buys) do rows[#rows + 1] = x end
+            for _, x in ipairs(buys) do rows[#rows + 1] = x end
             for _, x in ipairs(ended) do rows[#rows + 1] = x end
             if f:IsVisible() and I.FreshSeen then I.FreshSeen() end
         end
@@ -1209,11 +1209,43 @@ local function FarmKind(x, hour)
     return "MOBS"
 end
 
+-- whose level the farms are for: Farm's "For", else the character you're on - a bank alt under 10 isn't who farms:
+-- your highest then
+local BANK_ALT = 10
+function I.FarmFor()
+    local Me = FT.Me
+    if not Me then return nil end
+    local lv = Me.FarmLevel and Me.FarmLevel()
+    if lv then return lv end
+    lv = Me.Level and Me.Level()
+    if lv and lv < BANK_ALT and Me.MainLevel then return Me.MainLevel() end
+    return lv
+end
+-- the lowest level the farms really start at (a lone early one aside: the third lowest)
+function I.FarmFrom()
+    local all = {}
+    for _, x in ipairs(FT.Spots and FT.Spots.All() or {}) do
+        local lo = x.spot.lv and tonumber(tostring(x.spot.lv):match("^(%d+)"))
+        if lo then all[#all + 1] = lo end
+    end
+    table.sort(all)
+    return all[3] or all[1]
+end
+local function NoSpot()
+    local lv, from = I.FarmFor(), I.FarmFrom()
+    if lv and from and lv + 2 < from then
+        return string.format(L["Nothing here pays at level %d yet: most farms start around level %d. Every spot › shows them."], lv, from)
+    end
+    return L["No spot for that here: every spot › shows the rest."]
+end
+
 -- the spots: for your levels (and worth the trip), or every spot
 function I.FarmRows()
     local S = FT.Spots
     if not S then return {}, 0 end
-    local lv = FT.Me and FT.Me.FarmLevel and FT.Me.FarmLevel()
+    -- (Update 186, the check-up: a level 12 saw level 56 farms under "for your levels") the character you're on, unless
+    -- Farm's "For" picked another
+    local lv = I.FarmFor()
     local floor = FarmFloor()
     local out, newN = {}, 0
     for _, x in ipairs(I.farmAll and S.All() or S.List()) do
@@ -1222,6 +1254,8 @@ function I.FarmRows()
         local skip = false
         if not I.farmAll then
             if lv and x.hi and x.hi < lv - LOW_LEVELS then skip = true end
+            local lo = sp.lv and tonumber(tostring(sp.lv):match("^(%d+)"))
+            if lv and lo and lo > lv + 2 then skip = true end
             if not missing and hour < floor then skip = true end
         end
         -- (Update 160: the farm scout refreshes daily, FT.SPOTS_REFRESH a UTC day - a find is new for three days)
@@ -1616,7 +1650,7 @@ function I.FillFarm()
     f.hot.newSpots:SetShown(newN > 0)
     f.hot.newSpots:SetLabel(I.farmNewOnly and L["every spot ›"] or string.format(newN == 1 and L["%d new spot from the refresh"] or L["%d new spots from the refresh"], newN))
     f.hot.newSpots:FitText(16) -- (Update 137: as wide as its words, at every text size)
-    f.list:SetEmptyText(L["No spot for that here: every spot › shows the rest."])
+    f.list:SetEmptyText(NoSpot())
     f.list:SetItems(rows, true)
     local picked
     for _, r in ipairs(all) do if r.sp.n == I.farmPick then picked = r end end
@@ -1631,7 +1665,7 @@ function I.FillFarm()
         FillFarmCard(side.card, picked)
         return
     end
-    side.title:SetText(L["WOLF'S PICKS  ·  FOR YOUR LEVELS"])
+    side.title:SetText(I.FarmFor() and string.format(L["WOLF'S PICKS  ·  FOR LEVEL %d"], I.FarmFor()) or L["WOLF'S PICKS"])
     local y = -22
     local n = 0
     for _, r in ipairs(rows) do
@@ -1654,7 +1688,7 @@ function I.FillFarm()
     end
     for i = n + 1, #side.picks do side.picks[i]:Hide() end
     side.empty:SetShown(n == 0)
-    side.empty:SetText(L["No spot your characters can farm here: every spot › shows the rest."])
+    side.empty:SetText(NoSpot())
 end
 
 ---------------------------------------------------------------------------

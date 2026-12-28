@@ -25,7 +25,9 @@ FT.Engine = E
 
 local DIP = 0.85          -- a market dip: the day's trading price 15%+ under its usual
 local CHEAP = 0.80        -- a lone cheap listing: 20%+ under its usual low...
-local NORMAL = 0.95       -- ...while the trading price is normal
+local CHEAP_SOLD, CHEAP_TOP = 0.75, 1.30 -- (Update 186) ...and 25%+ under what it sells for, not on a spike
+local AGREE = 0.10        -- (Update 186) a dip is there to buy: its cheapest listing 10% over what it sold for at most
+local NORMAL = 0.90       -- ...while the trading price is normal (Update 186: as the robot grades it)
 local UNSOLD, CALM, SHOCK = 0.30, 0.10, 3
 local VOL_LOW, VOL_HIGH = 0.5, 2
 local GROUP_DOWN = 0.85   -- the group's day: down 15%+
@@ -355,6 +357,7 @@ function E.Read(id)
     x.now, x.t, x.src = now, t, src
     if not r then return x end
     x.usual, x.swing, x.vwap = r.usual, r.swing, r.vwap
+    x.gone, x.low = gone, r.low
     x.dev = r.vwap and (r.vwap / r.usual - 1) or nil
     local flags = {}
     if r.vwap and r.vwap <= r.usual * DIP then
@@ -373,7 +376,10 @@ function E.Read(id)
     -- a saved one (after a reload Wolf can't tell whose it was)
     local seen = FT.Net and FT.Net.OWN_SOURCES or { full = true, mine = true, live = true, search = true, snipe = true, feed = true, auctionator = true }
     -- (Update 185) nor one that's sold out: its last price stands, but there's nothing to buy at it
-    if now and t and not gone and seen[src or ""] and time() - t <= LIVE_AGE and (not r.vwap or r.vwap >= r.usual * NORMAL) then
+    -- (Update 186) as the robot grades it: 25%+ under what it sells for, on an item that sells (graded Dec 9-23 at the
+    -- listings that were there: right 75% of the time)
+    if now and t and not gone and seen[src or ""] and time() - t <= LIVE_AGE and now <= r.usual * CHEAP_SOLD
+        and r.vwap and r.vwap >= r.usual * NORMAL and r.vwap <= r.usual * CHEAP_TOP and not (r.thru and r.thru < UNSOLD) then
         local low = UsualLow(id)
         if low and now <= low * CHEAP then x.cheap, x.usualLow = true, low end
     end
@@ -407,6 +413,7 @@ end
 -- at 55-70%, and under 55% (20 or more graded) the call goes quiet until it recovers. Fewer than 10 graded: no word.
 ---------------------------------------------------------------------------
 E.STRONG, E.QUIET, E.QUIET_N, E.RECORD_MIN = 0.70, 0.55, 20, 10
+E.STRONG_N = 50 -- (Update 186) a buy is STRONG on 50 graded of its kind or more
 local RECORD_OF = { dip = "dip", snipe = "cheap", trap = "trap" }
 E.RECORD_OF = RECORD_OF
 -- kind's record: { n, right, even, wrong, rate } (nil: too few graded, or an older feed)
@@ -416,6 +423,50 @@ function E.Record(kind)
     r.rate = r.right / r.n
     return r
 end
+-- (Update 186, the check-up: Wolf's #1 buy was right 43% of the time) a buy's record is its own kind of item's: dips on
+-- herbs and dips on cooking materials are different calls, and one score for all of them put the worst first. The
+-- robot grades each kind at the listings that were there (F.BuyRecord); an older feed: every dip's, as before
+function E.BuyRecord(id, tag, usual)
+    local F = FT.Feed
+    local g, name = nil, nil
+    if id then g, name = Group(id) end
+    local r = F and F.BuyRecord and F.BuyRecord(tag == "snipe" and "c" or "d", g, usual)
+    if not r then return E.Record(RECORD_OF[tag or ""]) end
+    r.rate = r.right / r.n
+    r.name = r.kind and name or nil
+    return r
+end
+
+-- (Update 186) how many of a buy to say: what's up at about its lowest price (your own look at its listings, else the
+-- robot's count, else a tenth of what's listed), no more than 60% of what sells in a day, and what the gold buys.
+-- Deeper into the pile the price climbs and the gain is gone (graded: the cheapest one +6%, the cheapest quarter 0%)
+local UP_NEAR, UP_SHARE, DAY_SHARE = 1.02, 0.10, 0.6
+function E.BuyCount(id, now, perDay, budget)
+    if not (id and now and now > 0) then return 0 end
+    local up
+    local H = FT.Hist
+    local b = H and H.Book and H.Book(id)
+    if b and b.t and time() - b.t <= E.BOOK_AGE then
+        up = 0
+        for i = 1, H.Depth(b) do
+            local p, q = H.LevelAt(b, i)
+            if not p or p > now * UP_NEAR then break end
+            up = up + (q or 0)
+        end
+        if up == 0 then up = nil end
+    end
+    local r = not up and FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
+    if r and r.low and r.low > 0 then up = r.low end
+    if not up then
+        local _, _, _, listed = FT.Price(id)
+        up = listed and listed > 0 and math.ceil(listed * UP_SHARE) or nil
+    end
+    local n = math.max(1, math.floor((perDay or 1) * DAY_SHARE + 0.5))
+    if up then n = math.min(n, up) end
+    if budget then n = math.min(n, math.floor(budget / now)) end
+    return math.max(0, n)
+end
+
 -- (Update 170, the update audit: Invest's hero, Today's moves and the buy alerts each worked out a buy's gold their
 -- own way - three numbers for one call) a buy's expected gold, the one way: each one bought sells back at its usual
 -- after the auction house's cut, times how often calls like it have been right on this house (its record; no record
@@ -440,9 +491,14 @@ function E.ResellAt(id, c, now, usual)
 end
 -- (Update 176) what's too little to bother with, as the sniper has it: under 50 silver, or under 10% on what it costs
 E.MIN_GOLD, E.MIN_MARGIN = 5000, 0.10
-function E.ExpectedGold(c, now, usual, n, id)
+-- (Update 186) with the kind's own record: what buys of its kind typically made, the ones that lost counted (it was the
+-- gain when right times how often, as if a wrong one cost nothing) - never more than its usual price would bring.
+-- floor: the least worth saying (a character with 2 gold: 5 silver is)
+function E.MinGold(budget) return math.max(500, math.min(E.MIN_GOLD, math.floor((budget or 1e9) * 0.02))) end
+function E.ExpectedGold(c, now, usual, n, id, floor)
     if not (now and now > 0 and usual and n and n > 0) then return 0, 0 end
     local rate = c and c.record and c.record.rate or E.DIP_RATE
+    local typical = c and c.record and c.record.typical
     id = id or (c and c.id)
     local sell = E.ResellAt(id, c, now, usual) or usual
     -- (Update 176) the deposits it'll likely lose before it sells, each (Sales.Expect's rule)
@@ -450,13 +506,14 @@ function E.ExpectedGold(c, now, usual, n, id)
     local lost = (id and Sa and Sa.Deposit and Sa.LostDeposits) and Sa.Deposit(id, 1) * Sa.LostDeposits(id, sell) or 0
     local each = sell * (1 - FT.Cut()) - now - lost
     if each < now * E.MIN_MARGIN then return 0, rate end
-    local gold = n * each * rate
-    if gold < E.MIN_GOLD then return 0, rate end
+    local gold = typical and n * math.min(each, now * typical) or n * each * rate
+    if gold < (floor or E.MIN_GOLD) then return 0, rate end
     return gold, rate
 end
 -- the record in words, for the hover lines: "Calls like this: right 25 of 34 these 4 weeks"
 function E.RecordText(r)
     if not r then return nil end
+    if r.name then return string.format(L["Buys like this on %s: right %d of %d these 4 weeks (%d wrong)"], r.name, r.right, r.n, r.wrong) end
     return string.format(L["Calls like this: right %d of %d these 4 weeks (%d wrong)"], r.right, r.n, r.wrong)
 end
 local QUIET_SAY = {
@@ -467,20 +524,20 @@ local QUIET_SAY = {
 -- the record on a call: strong, plain or quiet (a quiet call becomes "nothing to do", with the reason)
 function E.Judge(id, c)
     local kind = RECORD_OF[c.tag or ""]
-    local r = E.Record(kind)
+    local r = (c.tag == "dip" or c.tag == "snipe") and E.BuyRecord(id, c.tag, c.market and c.market.normal) or E.Record(kind)
     if not r then return c end
     c.record = r
     c.why = c.why or {}
     c.why[#c.why + 1] = E.RecordText(r)
     if r.n >= E.QUIET_N and r.rate < E.QUIET then
-        local say = string.format(L[QUIET_SAY[c.tag]], r.right, r.n)
+        local say = (r.name and (r.name .. ": ") or "") .. string.format(L[QUIET_SAY[c.tag]], r.right, r.n)
         c.quiet, c.wasTag, c.wasVerdict = true, c.tag, c.verdict
         c.verdict, c.tag, c.rule = "HOLD", "quiet", "e_quiet"
         c.plain, c.short = say, say
         c.have, c.none = L["Keep"], L["Not now"]
         c.say = L["Not now"] .. "  ·  " .. (c.where and (c.where .. "  ·  ") or "") .. say
         c.trap, c.size, c.act, c.strength = nil, "", nil, 1
-    elseif r.rate >= E.STRONG then
+    elseif r.rate >= E.STRONG and (r.typical == nil or r.n >= E.STRONG_N) then
         c.strong = true
         c.strength = 3
         if c.verdict == "BUY" then c.none = L["Strong buy"]; c.say = L["Strong buy"] .. c.say:sub(#L["Buy"] + 1) end
@@ -524,6 +581,15 @@ function E.StrongWord(id, v)
     return nil
 end
 
+-- (Update 186) one normal price everywhere: the engine's (what it sold for, the middle of the week before; a new normal
+-- once a moved price settles), else the pages' own week. Every "N% under normal" goes through here
+function FT.Normal(id, s)
+    local r = id and FT.Feed and FT.Feed.Read and FT.Feed.Read(id)
+    if r and r.usual and r.usual > 0 then return r.usual end
+    s = s or (id and FT.An and FT.An.Stats(id))
+    return s and (s.avg or s.fair) or nil
+end
+
 -- the call, in the shape the pages already read (verdict BUY / WAIT / HOLD / SKIP, have / none / say / plain / why,
 -- market, strength, rule), plus trap, flags, group
 function E.Call(id)
@@ -555,7 +621,7 @@ function E.Call(id)
         plain = string.format(L[GROUP_SAY[gs.state]], gs.name or L["its group"])
     elseif x.cheap then
         verdict, tag = "BUY", "snipe"
-        plain = string.format(L["a cheap listing, %d%% under its usual low"], math.floor((1 - x.now / x.usualLow) * 100 + 0.5))
+        plain = string.format(L["a cheap listing, %d%% under what it sells for"], math.floor((1 - x.now / x.usual) * 100 + 0.5))
     elseif x.dip and nn and nn.state == "moving" and nn.now < nn.old then
         -- (Update 159) still finding its price after a fall: a third kept falling, 1 in 6 came back (Dec 19, all US
         -- houses) - no buy until it settles
@@ -581,9 +647,14 @@ function E.Call(id)
         verdict, tag = "WAIT", "risky"
         plain = L["risky dip"] .. ": " .. L[FLAG_WORDS[x.flags[1]]]
         short = L[FLAG_WORDS[x.flags[1]]]
+    elseif x.dip and (x.gone or not x.now or not x.vwap or x.now > x.vwap * (1 + AGREE)) then
+        -- (Update 186) it sold cheap, but nothing's up at that price now: buying at today's listings was right 22% of
+        -- the time
+        verdict, tag = "HOLD", "bounced"
+        plain = L["it sold cheap, but its listings are back up: nothing cheap to buy"]
     elseif x.dip then
         verdict, tag = "BUY", "dip"
-        plain = L["selling normally: dips like this usually bounce"]
+        plain = L["it fell on its own, and it's still selling"]
     end
     -- (Update 170, from Better Price Tracker) when it's usually cheapest (the robot's, only where the pattern beat a flat
     -- price on the last week): said on every call; nothing else to do and the next cheap hour within a day, 5%+ under
@@ -608,8 +679,11 @@ function E.Call(id)
     end
     local where
     if x.dev and x.usual then
-        local pc = math.floor(math.abs(x.dev) * 100 + 0.5)
-        where = x.dev <= -0.03 and string.format(L["%d%% under its usual"], pc) or x.dev >= 0.03 and string.format(L["%d%% over its usual"], pc) or L["at its usual price"]
+        -- (Update 186) the price you see against its usual - it was the day's sales against it, so one item said "24%
+        -- under" here and another number beside its price
+        local dev = x.now and x.now / x.usual - 1 or x.dev
+        local pc = math.floor(math.abs(dev) * 100 + 0.5)
+        where = dev <= -0.03 and string.format(L["%d%% under its usual"], pc) or dev >= 0.03 and string.format(L["%d%% over its usual"], pc) or L["at its usual price"]
     end
     local HAVE = { BUY = L["Add more"], WAIT = (tag == "risky" or tag == "timing") and L["Keep"] or L["Falling: watch it"], HOLD = L["Keep"] }
     local NONE = { BUY = L["Buy"], WAIT = tag == "risky" and L["Not now"] or tag == "timing" and L["Wait"] or L["Don't buy"], HOLD = L["Not now"] }

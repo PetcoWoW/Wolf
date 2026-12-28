@@ -134,7 +134,6 @@ SA.BACK, SA.UP, SA.STUCK, SA.STUCK_DAYS = 0.95, 1.10, 0.90, 3
 SA.MIN = 10000            -- 1g: what an alert must be worth
 SA.KEEP_DAYS = 14         -- a Wolf buy is remembered this long
 SA.SHOW, SA.FADE = 12, 1  -- seconds shown, seconds to fade (Update 170, T1: 12)
-SA.BUY_STACK = 20         -- (Update 170) a strong buy's gold: on a day's sales, 20 at most
 local LIVE_AGE = 90 * 60
 
 local function Today() return date("%Y-%m-%d") end
@@ -464,8 +463,11 @@ local function StrongBuy(id)
     local c = E and E.Call and E.Call(id)
     if not (c and c.verdict == "BUY" and c.strong and c.market and c.market.normal and c.market.now) then return nil end
     local per = PerDay(id) or 1
-    local q = math.max(1, math.min(SA.BUY_STACK, math.floor(per + 0.5)))
-    local gain = E.ExpectedGold(c, c.market.now, c.market.normal, q) -- (Update 170: the one way, with the record)
+    -- (Update 186) as many as Invest says: what's really up at that price, within Wolf's share of your gold
+    local budget = (GetMoney and GetMoney() or 0) * (FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5)
+    local q = E.BuyCount(id, c.market.now, per, budget)
+    if q < 1 then return nil end
+    local gain = E.ExpectedGold(c, c.market.now, c.market.normal, q, id) -- (Update 170: the one way, with the record)
     if gain < SA.MIN then return nil end
     return { id = id, kind = "strong", buy = true, strong = true, tag = L["BUY"], right = Money(c.market.now), qty = q,
         held = Held(id), worth = gain, gold = gain,

@@ -479,7 +479,8 @@ end
 -- (Update 131) the robot's read of an item (tools/feed/build.mjs readHouse; the price study of Dec 11): { usual, swing,
 -- vwap, thru, salesx, p24, l24, p6, fell } - usual and vwap in copper, the rest as fractions (1 = its usual); a field
 -- the robot couldn't fill is nil. nil for an item it doesn't read (sells under 10 a day) or a feed from before.
-local READ_KEYS = { "usual", "swing", "vwap", "thru", "salesx", "p24", "l24", "p6", "fell" }
+-- (Update 186) low: how many are up at the lowest price
+local READ_KEYS = { "usual", "swing", "vwap", "thru", "salesx", "p24", "l24", "p6", "fell", "low" }
 local function ReadPart(part, out)
     local i = 0
     for v in (part .. ","):gmatch("([^,]*),") do
@@ -487,7 +488,7 @@ local function ReadPart(part, out)
         local k = READ_KEYS[i]
         if not k then break end
         local n = v ~= "" and tonumber(v, 36) or nil
-        if n and i > 1 and k ~= "vwap" then n = n / 1000 end
+        if n and i > 1 and k ~= "vwap" and k ~= "low" then n = n / 1000 end
         out[k] = n
     end
     return out
@@ -596,6 +597,32 @@ function F.Record(kind, house)
     local n, r, e, w = text:match(kind .. "=(%w+),(%w+),(%w+),(%w+);")
     if not n then return nil end
     return { n = Dec(n) or 0, right = Dec(r) or 0, even = Dec(e) or 0, wrong = Dec(w) or 0 }
+end
+
+-- (Update 186) the buys' record by kind of item (the robot's tools/feed/buys.mjs: each buy graded at the listing that
+-- was there when Wolf showed it, over every auction house of the region): type "d" (a dip) or "c" (a cheap listing),
+-- the item's group (class x 100 + subclass) and what it usually sells for -> { n, right, even, wrong, typical (the
+-- middle result after the cut, a share of the cost: 0.12 = +12%), kind (true: this group's own, false: every item in
+-- its price band, or every buy of the type) }; nil: an older feed
+local buyRec, buyRecOf = nil, nil
+local BUY_KIND_N = 20
+function F.BuyRecord(kind, group, usual, house)
+    local h = F.House(house)
+    local text = h and h.rec
+    if type(text) ~= "string" then return nil end
+    if buyRecOf ~= text then
+        buyRec, buyRecOf = {}, text
+        for k, n, r, e, w, t in (";" .. text):gmatch("%f[^;]b([cd]%w*)=(%w+),(%w+),(%w+),(%w+),(%w+)%f[;]") do
+            n, r, e, w, t = Dec(n), Dec(r), Dec(e), Dec(w), Dec(t)
+            if n and r and e and w and t and n > 0 and r + e + w == n then buyRec[k] = { n = n, right = r, even = e, wrong = w, typical = t / 1000 - 1 } end
+        end
+    end
+    local band = (usual or 0) < 10000 and "a" or "b"
+    local r = group and buyRec[kind .. group .. band]
+    local own = r and r.n >= BUY_KIND_N
+    if not own then r = buyRec[kind .. band] or buyRec[kind] end
+    if not (r and r.n >= BUY_KIND_N) then return nil end
+    return { n = r.n, right = r.right, even = r.even, wrong = r.wrong, typical = r.typical, kind = own or false }
 end
 
 -- (Update 170) when the item is usually cheapest on this house (the robot's, only where it beat "the price stays flat"

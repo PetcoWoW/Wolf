@@ -555,8 +555,15 @@ jobs:
               const versions = JSON.parse(require("fs").readFileSync("/tmp/cf-versions.json", "utf8"));
               const forever = types.filter(t => /forever/i.test(t.name || "") || /forever/i.test(t.slug || "")).map(t => t.id);
               console.error("CurseForge version types:", types.map(t => t.id + "=" + t.name).join(", "));
-              const pick = versions.filter(v => forever.includes(v.gameVersionTypeID)).sort((a, b) => b.id - a.id)[0];
-              if (pick) { console.error("picked", pick.id, pick.name); console.log(String(pick.id)); }
+              // (Update 186) the versions the addon says it runs on (its TOC: 16001 is 1.60.1), each of them - it was the
+              // newest one CurseForge knows, which is the test realm s own while a patch is being tested
+              const toc = (require("fs").readFileSync("WolfOfBootyBay.toc", "utf8").match(/^## Interface: *(.*)$/m) || ["", ""])[1];
+              const names = toc.split(",").map(x => Number(x.trim())).filter(Boolean).map(n => `${Math.floor(n / 10000)}.${Math.floor(n / 100) % 100}.${n % 100}`);
+              const all = versions.filter(v => forever.includes(v.gameVersionTypeID)).sort((a, b) => b.id - a.id);
+              const said = all.filter(v => names.includes(v.name));
+              const pick = said.length ? said : all.slice(0, 1);
+              console.error("picked", pick.map(v => v.id + " " + v.name).join(", "));
+              console.log(pick.map(v => v.id).join(","));
             ')
           fi
           if [ -z "$CF_GAME_VERSIONS" ]; then
@@ -641,8 +648,15 @@ jobs:
               const types = JSON.parse(require("fs").readFileSync("/tmp/cf-types.json", "utf8"));
               const versions = JSON.parse(require("fs").readFileSync("/tmp/cf-versions.json", "utf8"));
               const forever = types.filter(t => /forever/i.test(t.name || "") || /forever/i.test(t.slug || "")).map(t => t.id);
-              const pick = versions.filter(v => forever.includes(v.gameVersionTypeID)).sort((a, b) => b.id - a.id)[0];
-              if (pick) console.log(String(pick.id));
+              // (Update 186) the versions the addon says it runs on (its TOC: 16001 is 1.60.1), each of them - it was the
+              // newest one CurseForge knows, which is the test realm s own while a patch is being tested
+              const toc = (require("fs").readFileSync("WolfOfBootyBay.toc", "utf8").match(/^## Interface: *(.*)$/m) || ["", ""])[1];
+              const names = toc.split(",").map(x => Number(x.trim())).filter(Boolean).map(n => `${Math.floor(n / 10000)}.${Math.floor(n / 100) % 100}.${n % 100}`);
+              const all = versions.filter(v => forever.includes(v.gameVersionTypeID)).sort((a, b) => b.id - a.id);
+              const said = all.filter(v => names.includes(v.name));
+              const pick = said.length ? said : all.slice(0, 1);
+              console.error("picked", pick.map(v => v.id + " " + v.name).join(", "));
+              console.log(pick.map(v => v.id).join(","));
             ')
           fi
           if [ -z "$CF_GAME_VERSIONS" ]; then echo "::warning::No WoW Forever game version found on CurseForge"; exit 1; fi
