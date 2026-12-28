@@ -1175,6 +1175,19 @@ FT.On("MAIL_SEND_SUCCESS", function()
 end)
 FT.On("MAIL_FAILED", function() sending = nil end)
 
+-- (Update 187, Jay: "Holdings can be a bit bugged") what the auction house mails you - what you just bought, an auction taken
+-- off - is yours from that moment: on its way to this character until its mailbox is opened (its reading has it then).
+-- Before, 120g of bars bought made Holdings 120g poorer, bars nowhere. cost: what a buy cost each (nil: taken off)
+function G.Coming(id, qty, cost)
+    if not (FT.charKey and FT.db and type(id) == "number" and qty and qty > 0) then return end
+    local me = FT.db.chars[FT.charKey] or {}
+    FT.db.transit = FT.db.transit or {}
+    table.insert(FT.db.transit, { to = FT.charKey, toName = me.name or "?", side = FT.sideKey, ah = true, items = { [id] = qty }, gold = 0,
+        cost = cost, t = time() })
+    InvChanged()
+end
+FT.On("FT_AH_BUY", function(id, qty, unit) G.Coming(id, qty, unit) end)
+
 -- this character's mailbox was just read: letters from your characters that are there now are counted by it
 function G.Arrived(from)
     local list, now = FT.db.transit, time()
@@ -1182,7 +1195,7 @@ function G.Arrived(from)
     for i = #list, 1, -1 do
         local x = list[i]
         if now - (x.t or 0) > 30 * 86400
-            or (x.to == FT.charKey and ((x.fromName and from[x.fromName]) or now - (x.t or 0) > 3700)) then
+            or (x.to == FT.charKey and (x.ah or (x.fromName and from[x.fromName]) or now - (x.t or 0) > 3700)) then
             table.remove(list, i)
         end
     end

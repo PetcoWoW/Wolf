@@ -47,8 +47,8 @@ local SORT_GET = {
 -- farmed and made things were worth the day you got them, what you had before Wolf its price the first day seen
 -- (FT.Position, the Book's basis), and how far the price is from it
 local HOLD_COLS = {
-    { "name", "Item", "fill" }, { "qty", "Qty", 56 }, { "how", "How you got it", 136 }, { "cost", "Cost each", 82 },
-    { "price", "Now", 82 }, { "since", "Since", 58 }, { "value", "Value", 90 },
+    { "name", "Item", "fill" }, { "qty", "Qty", 56 }, { "how", "How you got it", 130 }, { "cost", "Cost each", 72 },
+    { "price", "Now", 74 }, { "since", "Since", 58 }, { "value", "Value", 90 },
 }
 
 local function HoldColumns()
@@ -74,15 +74,17 @@ end
 
 -- the name line: (Update 69) your listings of it - "40 listed · undercut by 2s"; (Update 74, the rulebook 14) an
 -- item a quarter or more of what you're worth (one market's fall would hurt)
-local function HoldingLine(id)
+local function HoldingLine(id, x)
     local bits = { FT.ItemText(id, 40) }
     local mine = FT.Owned and FT.Owned.Mine and FT.Owned.Mine(id)
-    if mine and mine.qty > 0 then
-        bits[#bits + 1] = FT.C("dim", L["%s listed"]:format(FT.Num(mine.qty)))
-        if mine.low and mine.unit then
+    local listed = math.max(mine and mine.qty or 0, x and x.listed or 0) -- (your other characters' too)
+    if listed > 0 then
+        bits[#bits + 1] = FT.C("dim", L["%s listed"]:format(FT.Num(listed)))
+        if mine and mine.low and mine.unit then
             bits[#bits + 1] = FT.C("down", L["undercut by %s"]:format(FT.Money(math.max(1, math.ceil(mine.unit) - mine.low), "short")))
         end
     end
+    if x and (x.ended or 0) > 0 then bits[#bits + 1] = FT.C("accent", L["%s in the mail?"]:format(FT.Num(x.ended))) end
     local share = FT.Port.Share and FT.Port.Share(id)
     if share and share >= 0.25 then bits[#bits + 1] = FT.C("accent", L["%d%% of your worth"]:format(math.floor(share * 100 + 0.5))) end
     return table.concat(bits, FT.C("dim", "  ·  "))
@@ -118,7 +120,7 @@ local function DrawHolding(row, x)
     local c = row.cells
     c.name.icon:SetPoint("LEFT", 14, 0)
     c.name.icon:SetItem(x.id)
-    UI.FitBits(c.name.text, HoldingLine(x.id))
+    UI.FitBits(c.name.text, HoldingLine(x.id, x))
     -- (Update 161) counted only from readings a week old or more: dimmer (the hover says how old)
     c.qty:SetText(AllOld(x) and FT.C("dim", FT.Num(x.qty)) or FT.Num(x.qty))
     local how, cost, since = T.HowGot(x)
@@ -163,6 +165,7 @@ local function AgeLine(name, c)
 end
 -- every unit of it from readings a week old or more (not live, not Bagnon's): its count shows dimmer
 AllOld = function(x)
+    if (x.listed or 0) > 0 or (x.ended or 0) > 0 then return false end
     local now = time()
     for name, c in pairs(x.chars or {}) do
         local a = FT.Port.Ages(name)
@@ -194,6 +197,15 @@ local function HoldingTip(row, x)
         GameTooltip:AddDoubleLine(name, WhereText(x.chars[name]), 0.9, 0.9, 0.9, 0.6, 0.65, 0.7)
         local ages = AgeLine(name, x.chars[name])
         if ages then GameTooltip:AddLine("   " .. ages, 0.5, 0.53, 0.58, true) end
+    end
+    -- (Update 187) and what isn't in anybody's bags
+    if (x.listed or 0) > 0 then GameTooltip:AddDoubleLine(L["On the AH"], FT.Num(x.listed), 0.9, 0.9, 0.9, 0.6, 0.65, 0.7) end
+    if (x.ended or 0) > 0 then
+        GameTooltip:AddDoubleLine(L["Auctions that ended"], FT.Num(x.ended), 0.9, 0.9, 0.9, 0.6, 0.65, 0.7)
+        GameTooltip:AddLine("   " .. L["back in your mail, or sold: open the mailbox"], 0.5, 0.53, 0.58, true)
+    end
+    if (x.listed or 0) > 0 or (x.ended or 0) > 0 then
+        GameTooltip:AddLine("   " .. L["counted by how often it sells, so for less than in your bags"], 0.5, 0.53, 0.58, true)
     end
     -- (Update 81) what you paid, plainly (how you got it and since when: the row's own columns, which already held
     -- what the Book said - Update 170 folded the Book in with nothing to add here)
@@ -417,6 +429,15 @@ local function Pieces(rows)
             end
         end
     end
+    -- (Update 187) auctions that ended, their letters not opened yet
+    for _, x in ipairs(FT.Owned.InMail and (FT.Owned.InMail()) or {}) do
+        local s = FT.An.Stats(x.a.itemID)
+        local v = FT.Port.UnitValue(x.a.itemID, s)
+        if v then
+            local qty = x.a.qty or 1
+            out[#out + 1] = { id = x.a.itemID, loc = "mail", ended = qty, qty = qty, value = v * qty * FT.Port.SellOdds(x.a.itemID), stats = s }
+        end
+    end
     return out
 end
 
@@ -424,7 +445,7 @@ local function SliceOf(piece)
     if donutView == "where" then return piece.loc end
     if donutView == "what" then return WhatOf(piece.row and piece.row.id or piece.id) end
     if piece.loc == "ah" then return "ah" end
-    return Liquidity(piece.row.id, piece.row.qty)
+    return Liquidity(piece.row and piece.row.id or piece.id, piece.row and piece.row.qty or piece.qty)
 end
 
 -- the parts as numbers: { key, label, color, value, share, top = { names } }, biggest first (the small ones in
@@ -557,6 +578,7 @@ function T.FillDonut()
     local box = T.donutBox
     local gold = FT.Port.Gold() or 0
     local parts, total = T.WorthParts()
+    local _, owed = FT.Port.InMail() -- (Update 187) sold, the gold not collected yet
     -- the small ones together, past what fits in the box's height
     local top0 = 40 + UI.Size(20) + UI.Size(11) + 16
     local fit = MAX_PARTS
@@ -575,7 +597,7 @@ function T.FillDonut()
     for _, pt in ipairs(parts) do T.worth.byKey[pt.key] = pt end
     if donutPick and not T.worth.byKey[donutPick] then donutPick = nil end
     T.worth.picked = donutPick
-    box.total:SetText(FT.Money(total + gold, "gold"))
+    box.total:SetText(FT.Money(total + gold + owed, "gold"))
     local under = 0
     if FT.Owned and FT.Owned.List then
         for _, a in ipairs((FT.Owned.List()) or {}) do if not a.sold and FT.Owned.Undercut(a) then under = under + 1 end end
@@ -586,7 +608,8 @@ function T.FillDonut()
         box.undercut:SetLabel(FT.C("down", string.format(under == 1 and L["%d undercut"] or L["%d undercut"], under)))
         box.undercut:FitText(16)
     end
-    UI.FitBits(box.sub, L["all you own"] .. FT.C("dim", "  ·  ") .. (gold > 0 and (FT.Money(gold, "gold") .. " " .. L["in coins"]) or L["no coins on you"]))
+    UI.FitBits(box.sub, L["all you own"] .. FT.C("dim", "  ·  ") .. (gold > 0 and (FT.Money(gold, "gold") .. " " .. L["in coins"]) or L["no coins on you"])
+        .. (owed >= 10000 and (FT.C("dim", "  ·  ") .. string.format(L["%s sold, in the mail"], FT.Money(owed, "gold"))) or ""))
     for i, r in ipairs(box.parts) do
         local pt = parts[i]
         r:SetShown(pt ~= nil)
@@ -612,12 +635,14 @@ function T.FillDonut()
     end
 end
 
--- the table's rows for the chosen slice: the part of each item that's there (nil: every row whole)
+-- the table's rows for the chosen slice: the part of each item that's there; none chosen: every part. (Update 187) The whole
+-- table is made the same way: what's on the auction house was in the parts' numbers but not in the table, so an item posted
+-- went off it and the table never added up to the left side. And these are the table's own rows: sorting them used to
+-- shuffle the ones every other page reads
 function T.SliceRows(rows)
-    if not donutPick then return rows end
     local out, byId = {}, {}
     for _, piece in ipairs(Pieces(rows)) do
-        if SliceOf(piece) == donutPick then
+        if not donutPick or SliceOf(piece) == donutPick then
             local base = piece.row
             if not base then
                 local s = piece.stats
@@ -628,11 +653,13 @@ function T.SliceRows(rows)
             if not x then
                 x = {}
                 for k, v in pairs(base) do x[k] = v end
-                x.qty, x.value = 0, 0
+                x.qty, x.value, x.listed, x.ended = 0, 0, 0, 0
                 byId[key] = x
                 out[#out + 1] = x
             end
             x.qty = x.qty + piece.qty
+            if piece.loc == "ah" then x.listed = x.listed + piece.qty end
+            x.ended = x.ended + (piece.ended or 0)
             x.value = x.value + piece.value
         end
     end

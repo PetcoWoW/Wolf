@@ -3987,6 +3987,78 @@ step("holdings stay true", function()
   assert(P.Holdings() and not FT.BagAddons.On(), "an odd format switches it off")
   _G.BrotherBags = keep.bb
 
+  -- (Update 187, Jay: "Holdings can be a bit bugged") what you own stays the same whatever you do with it
+  do
+    local O, T, S = FT.Owned, FT.Tabs.portfolio, 14047
+    local k2 = { inv = FT.db.inv[me], transit = FT.db.transit, owned = FT.db.owned, inbox = mock.inbox, open = FT.ahOpen, cut = FT.Cut, price = FT.Worth(S), money = mock.money, bags = mock.bags }
+    local function Near(x, y, what) assert(math.abs(x - y) <= math.max(2, y * 1e-6), what .. ": " .. x .. " vs " .. y) end
+    local function Sums(what)
+      T.rows, T.total = P.Rows()
+      local parts, left = T.WorthParts()
+      local v = 0; for _, r in ipairs(T.SliceRows(T.rows)) do v = v + r.value end
+      Near(v, left, what .. ": the table and the left side")
+      local c = 0; for _, x in ipairs(P.Characters()) do c = c + x.total end
+      Near(c, P.Worth(), what .. ": the characters add up")
+    end
+    mock.bags = {}
+    FT.db.inv[me] = { bags = {}, bank = {}, t = time(), mail = {}, mailLots = {}, mailT = time() - 7200 }
+    FT.db.transit, FT.db.owned = {}, {}
+    FT.Fire("FT_OWNED_CHANGED"); FT.Fire("FT_INVENTORY_CHANGED")
+    local n0, w0 = P.Count(S), P.Worth()
+    Sums("before")
+    -- bought: it's yours at once, on its way by mail, at what it cost; not on another character, not in your bags
+    FT.Fire("FT_AH_BOUGHT", S, 10, 10 * 123); mock.run(2, 0.5)
+    assert(P.Count(S) == n0 + 10, "bought: yours before the mailbox is opened, " .. P.Count(S))
+    Near(P.Worth(), w0 + 10 * P.UnitValue(S), "and counted")
+    assert(P.Holdings()[S].chars[FT.db.chars[me].name].post == 10, "on its way")
+    local here, away = P.Here(S), P.Away(S)
+    FT.db.transit = {}; FT.Fire("FT_INVENTORY_CHANGED")
+    assert(P.Away(S) == away and P.Here(S) == here, "never as another character's, nor as in hand")
+    -- the mailbox opened: its reading has it, once
+    FT.Fire("FT_AH_BOUGHT", S, 10, 10 * 123); mock.run(2, 0.5)
+    mock.inbox = { { sender = "Auction House", items = { { S, 10 } }, days = 30 } }
+    mock.fire("MAIL_SHOW"); mock.fire("MAIL_INBOX_UPDATE"); mock.run(2, 0.5)
+    assert(P.Count(S) == n0 + 10, "in the mailbox: counted once, " .. P.Count(S))
+    mock.fire("MAIL_CLOSED"); mock.inbox = {}
+    Sums("bought")
+    -- posted, before the server ever listed your auctions, and gone from the auction house at once: kept
+    FT.ahOpen = true; FT.Fire("FT_HOUSE_CHANGED")
+    FT.db.inv[me] = { bags = {}, bank = {}, t = time(), mail = {}, mailLots = {}, mailT = time() - 7200 }
+    FT.Fire("FT_INVENTORY_CHANGED")
+    O.Add({ auctionID = 991, itemID = S, qty = 10, unit = 200, seconds = 7200 })
+    FT.ahOpen = false; mock.fire("AUCTION_HOUSE_CLOSED")
+    local l = O.List(); assert(#l == 1 and l[1].auctionID == 991, "still known away from the auction house: " .. #l)
+    Sums("posted")
+    local row; for _, r in ipairs(T.SliceRows((P.Rows()))) do if r.id == S then row = r end end
+    assert(row and row.listed == 10, "and still in the table")
+    -- it ran out, the mailbox not opened: it's in there, or sold; opened: whatever it says
+    local kept = FT.db.owned[me].list[1]
+    kept.at = time() - 8000; FT.db.inv[me].mailT = time() - 7900; FT.Fire("FT_OWNED_CHANGED")
+    assert(#(O.List()) == 0 and #(O.InMail()) == 1, "ended: waiting in the mail")
+    Sums("ended")
+    FT.db.inv[me].mailT = time(); assert(#(O.InMail()) == 0, "the mailbox read since: it knows")
+    -- sold: its gold after the cut, until the mailbox is read
+    kept.sold, kept.at = true, time() - 60; FT.db.inv[me].mailT = time() - 7900
+    local g, sold = P.InMail(); Near(sold, 10 * 200 * (1 - FT.Cut()), "sold: the gold on its way"); assert(g == 0)
+    Sums("sold")
+    -- taken off: on its way back
+    kept.sold, kept.at = nil, time(); FT.db.transit = {}
+    FT.ahOpen = true; O.Add({ auctionID = 992, itemID = S, qty = 7, unit = 200, seconds = 7200 }); O.Remove(992); O.Remove(992)
+    FT.Fire("FT_INVENTORY_CHANGED")
+    assert(#FT.db.transit == 1 and FT.db.transit[1].items[S] == 7, "cancelled: back by mail, once")
+    FT.ahOpen = false; mock.fire("AUCTION_HOUSE_CLOSED")
+    Sums("cancelled")
+    -- sorting the table leaves everyone else's rows alone
+    assert(T.SliceRows((P.Rows())) ~= P.Rows(), "the table's rows are its own")
+    -- a share is of all you own
+    FT.db.chars["Player-1-RICH"] = { name = "Rich", side = FT.sideKey, money = 1e9 }
+    FT.Fire("FT_INVENTORY_CHANGED")
+    local r1 = (P.Rows())[1]; assert(r1 and (P.Share(r1.id) or 1) < 0.5, "the bank alt's gold counts")
+    FT.db.chars["Player-1-RICH"] = nil
+    FT.db.inv[me], FT.db.transit, FT.db.owned, mock.inbox, FT.ahOpen, mock.money, mock.bags = k2.inv, k2.transit, k2.owned, k2.inbox, k2.open, k2.money, k2.bags
+    FT.Fire("FT_HOUSE_CHANGED"); FT.Fire("FT_INVENTORY_CHANGED")
+  end
+
   -- right-click "Not there any more", and forgetting a character
   P.ClearReading("Truealt", "bags", 2589)
   FT.Fire("FT_INVENTORY_CHANGED")

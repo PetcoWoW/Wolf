@@ -29,6 +29,11 @@ the same: on his house the old buys turned 500g into 317g. Everything below was 
 - **Small bets, many of them:** 3% of your gold a buy (8% under 200g), a little kept back for listing fees.
 - **Events:** buy 2 to 4 weeks ahead, sell as it opens. In the last two weeks Wolf says it's too late to buy for it.
 - **Two new alerts:** a story in the news about something in your bags, and items listed under what a vendor pays.
+- **Holdings stays true whatever you do** (Jay: "Holdings can be a bit bugged"). What you buy counts the moment you buy it, not
+  when you open the mailbox: 120g of bars used to make you 120g poorer until then, enough for "under your peak" to hold back
+  Wolf's buys. The same for auctions you take off, ones that run out and ones that sold. What you've listed stays in the table
+  ("40 listed"), so the table, the left side and your characters all add up to the same total. Posting and closing the
+  auction house at once no longer loses the listing. "% of your worth" counts your other characters' gold.
 - **"Not now"** in place of "Don't buy".
 - **Sessions, best runs first** (Jay's pick S1). Your best run on top; every run with what it got; click one for each herb
   and vein - how many nodes, how many you got, the gold - the nodes an hour, the time in each zone, how it did against

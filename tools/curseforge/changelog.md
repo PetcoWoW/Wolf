@@ -12,6 +12,8 @@
 - New alerts: news about something in your bags, and items listed for less than a vendor pays.
 - Event buys come 2 to 4 weeks ahead, when they pay.
 - Click a market on Today to open its card: what's going on, what moved most, what you hold in it.
+- Holdings: what you buy, cancel, list or sell keeps counting while it's in the mail or on the auction house, and the
+  totals add up everywhere.
 - Farm shows spots for the level of the character you're on.
 - Ready for patch 1.60.2.
 

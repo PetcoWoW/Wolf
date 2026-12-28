@@ -153,6 +153,10 @@ function P.Away(itemID)
     if inv then
         mine = (inv.bags and inv.bags[itemID] or 0) + (inv.bank and inv.bank[itemID] or 0)
             + ((inv.mailT and inv.mail and inv.mail[itemID]) or 0)
+        -- (Update 187) and what's on its way to this one
+        for _, x in ipairs(FT.db.transit or {}) do
+            if x.to == FT.charKey then mine = mine + (x.items and x.items[itemID] or 0) end
+        end
     end
     return math.max(0, total - mine)
 end
@@ -284,10 +288,10 @@ function P.Share(id)
     local rows = FT.Market and FT.Market.Rows and FT.Market.Rows()
     if shareFor ~= rows or not shareBy then
         shareFor, shareBy = rows, {}
-        local items
-        items, shareTotal = P.Rows()
-        shareTotal = (shareTotal or 0) + (GetMoney and GetMoney() or 0)
-        for _, x in ipairs(items) do shareBy[x.id] = x.value end
+        -- (Update 187) of all you own: your other characters' gold and what's listed too (a bank alt's 5,000g was left out,
+        -- and 20g of cloth was "a third of your worth")
+        shareTotal = P.Worth()
+        for _, x in ipairs((P.Rows())) do shareBy[x.id] = x.value end
     end
     if not (shareTotal and shareTotal >= 1000000 and shareBy[id]) then return nil end
     return shareBy[id] / shareTotal
@@ -373,6 +377,20 @@ function P.ListedWorth()
     return total
 end
 
+-- (Update 187) auctions that ended and whose letters aren't opened yet (FT.Owned.InMail): the goods at the same odds a listing
+-- has, the gold of the sold ones after the cut. -> goods' worth, gold
+function P.InMail()
+    if not (FT.Owned and FT.Owned.InMail) then return 0, 0 end
+    local goods, sold = FT.Owned.InMail()
+    local g, s = 0, 0
+    for _, x in ipairs(goods) do
+        local v = P.UnitValue(x.a.itemID)
+        if v then g = g + v * (x.a.qty or 1) * SellOdds(x.a.itemID) end
+    end
+    for _, x in ipairs(sold) do s = s + x.a.unit * (x.a.qty or 1) * (1 - FT.Cut()) end
+    return g, s
+end
+
 -- items (bags, bank, mail, on the way), listings and gold: what Today's "Everything you own" says. (Update 161) The
 -- items' part is worked out once per holdings and prices (Today, Holdings and the share math all ask for it)
 local itemsMemo = {}
@@ -390,7 +408,8 @@ local function ItemsWorth()
     return total
 end
 function P.Worth()
-    return ItemsWorth() + P.ListedWorth() + P.Gold()
+    local goods, sold = P.InMail()
+    return ItemsWorth() + P.ListedWorth() + goods + sold + P.Gold()
 end
 
 -- (Update 161, Jay: "people ask how do I have so much gold in my holdings?") what it would really bring if you sold
@@ -417,7 +436,8 @@ function P.WeekWorth()
             total = total + r.value
         end
     end
-    return total + P.ListedWorth() + P.Gold(), worst
+    local goods, sold = P.InMail()
+    return total + P.ListedWorth() + goods + sold + P.Gold(), worst
 end
 
 function P.Snaps()
@@ -638,6 +658,20 @@ function P.Characters()
             worth[name] = (worth[name] or 0) + h.price * (c.bags + c.bank + c.mail + (c.post or 0))
         end
     end
+    -- (Update 187) and what each has on the auction house, or in the letters of auctions that ended: the characters add up
+    -- to what Holdings says you own
+    local function Listed(guid, a)
+        local c, v = guid and FT.db.chars[guid], a.itemID and not a.sold and P.UnitValue(a.itemID)
+        if c and v then worth[c.name or "?"] = (worth[c.name or "?"] or 0) + v * (a.qty or 1) * SellOdds(a.itemID) end
+    end
+    local owed = {}
+    if FT.Owned and FT.Owned.InMail then
+        for _, a in ipairs((FT.Owned.List())) do Listed(FT.charKey, a) end
+        for _, a in ipairs((FT.Owned.OthersLive())) do Listed(a.guid, a) end
+        local goods, sold = FT.Owned.InMail()
+        for _, x in ipairs(goods) do Listed(x.guid, x.a) end
+        for _, x in ipairs(sold) do owed[x.guid] = (owed[x.guid] or 0) + x.a.unit * (x.a.qty or 1) * (1 - FT.Cut()) end
+    end
     local out = {}
     local names = {}
     for guid, c in pairs(FT.db.chars) do
@@ -645,7 +679,7 @@ function P.Characters()
             names[(c.name or "?"):lower()] = true
             local inv = FT.db.inv[guid] or {}
             local current = guid == FT.charKey
-            local gold = (current and GetMoney() or (type(c.money) == "number" and c.money or 0)) + P.MailGold(guid)
+            local gold = (current and GetMoney() or (type(c.money) == "number" and c.money or 0)) + P.MailGold(guid) + (owed[guid] or 0)
             out[#out + 1] = {
                 guid = guid, name = c.name or "?", classFile = c.classFile, current = current,
                 gold = gold, worth = worth[c.name or "?"] or 0, seenT = current and time() or c.seenT,
@@ -2644,9 +2678,20 @@ function FT.Position(itemID, held)
             cost, have = boughtEach * bought, bought
         end
     end
+    -- (Update 187) just bought, its letter not opened yet: what it cost, not "had it"
+    if not (paid and paid.manual) then
+        for _, x in ipairs(FT.db.transit or {}) do
+            local n = x.ah and x.cost and x.items and x.items[itemID] or 0
+            n = math.min(n, held - have)
+            if n > 0 then
+                cost, have, bought = cost + n * x.cost, have + n, bought + n
+                boughtEach = cost / have
+            end
+        end
+    end
     local b = Basis()
     local x = b[itemID]
-    local picked, seededQ, madeQ, since = 0, 0, 0, paid and paid.first
+    local picked, seededQ, madeQ, since = 0, 0, 0, paid and paid.first or bought > 0 and time() or nil
     if have < held then
         if not x then x = { t = time() }; b[itemID] = x end
         local lots = LotsOf(x)

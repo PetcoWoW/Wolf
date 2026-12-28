@@ -78,11 +78,38 @@ function O.OthersLive()
         local char = guid and FT.db.chars[guid]
         if key ~= mine and type(kept) == "table" and char and not char.forgot and FT.SameSide(char.side) then
             for _, a in ipairs(kept.list or {}) do
-                if Live(a, kept.t, now) then out[#out + 1] = a end
+                if Live(a, kept.t, now) then a.guid = guid; out[#out + 1] = a end -- (Update 187: whose it is)
             end
         end
     end
     return out
+end
+
+-- (Update 187) auctions that ended with the mailbox not opened since: sold, the gold is there or on its way; run out, the
+-- goods are (or the gold, if somebody bought them last). Yours all the same: -> goods { auction, ... }, sold { auction, ... },
+-- each with guid. Out once that mailbox is read, or after the 30 days a letter lasts
+function O.InMail()
+    local now, goods, sold = time(), {}, {}
+    for key, kept in pairs(Saved()) do
+        local guid = type(key) == "string" and (key:match("^(.-)@") or key)
+        local char = guid and FT.db.chars[guid]
+        if type(kept) == "table" and char and not char.forgot and FT.SameSide(char.side) then
+            local inv = FT.db.inv and FT.db.inv[guid]
+            local mailT = inv and inv.mailT or 0
+            for _, a in ipairs(kept.list or {}) do
+                local from = a.at or kept.t or now
+                if a.itemID and not a.ended and now - from < 32 * 86400 then
+                    if a.sold then
+                        if a.unit and mailT < from + 3600 then sold[#sold + 1] = { a = a, guid = guid } end
+                    elseif not Live(a, kept.t, now) then
+                        local most = a.timeLeft ~= nil and BAND_MOST[a.timeLeft] or 172800
+                        if mailT < from + ((a.seconds and a.seconds > 0) and a.seconds or most) then goods[#goods + 1] = { a = a, guid = guid } end
+                    end
+                end
+            end
+        end
+    end
+    return goods, sold
 end
 
 -- both lists: the one kept from the last visit, this visit's
@@ -122,7 +149,12 @@ end
 function O.Remove(auctionID)
     if not list or not auctionID then return end
     for i = #list, 1, -1 do
-        if list[i].auctionID == auctionID then table.remove(list, i) end
+        local a = list[i]
+        if a.auctionID == auctionID then
+            table.remove(list, i)
+            -- (Update 187) it's on its way back by mail
+            if not a.sold and not a.ended and FT.Game and FT.Game.Coming then FT.Game.Coming(a.itemID, a.qty or 1) end
+        end
     end
     FT.Fire("FT_OWNED_CHANGED")
 end
@@ -130,8 +162,13 @@ end
 -- a = { auctionID, itemID, link, qty, unit, seconds }: its time counted from now
 function O.Add(a)
     a.at = time()
-    list = list or {}
-    readAt = readAt or a.at
+    -- (Update 187) before the server's first list this visit: on top of what was kept, and kept too (posted and gone at once,
+    -- it was in no list at all: out of your bags and not on the auction house)
+    if not list then
+        list, readAt = (O.List()), a.at
+        for _, x in ipairs(list) do x.at = x.at or (Saved()[MyKey() or ""] or {}).t end
+        if MyKey() then Saved()[MyKey()] = { t = a.at, list = list } end
+    end
     table.insert(list, 1, a)
     FT.Fire("FT_OWNED_CHANGED")
 end
