@@ -1629,6 +1629,78 @@ function Ses.Stop(why, at)
 end
 
 function Ses.List() return FT.db.sessions or {} end
+
+-- (Update 187, Jay's Sessions mock-up 2) what a run's loot really sold for. The auction house's letters say what sold, not which
+-- run it came from: everything you got is lined up by when (a run's loot, what you bought, what you crafted), and a sale or a
+-- craft takes from the oldest first. So two Felwood runs don't both claim the same Dreamfoil, and herbs you bought to resell
+-- aren't a run's.
+-- { [run] = { gold (after the cut), est (what Wolf said those were worth), items = { [id] = { q, gold, used (in your crafts) } } } }
+local soldBy
+function Ses.EstOf(s, id, qty)
+    local all = s.items and s.items[id] or 0
+    local v = s ~= FT.db.session and ((s.vals and s.vals[id]) or (s.found and s.found[id])) or nil
+    if v and all > 0 then return v * qty / all end
+    return (Ses.UnitValue(id) or 0) * qty
+end
+function Ses.Sold(s)
+    if not soldBy then
+        soldBy = setmetatable({}, { __mode = "k" })
+        local runs, line, looted = {}, {}, {}
+        for _, x in ipairs(Ses.List()) do runs[#runs + 1] = x end
+        if FT.db.session then runs[#runs + 1] = FT.db.session end
+        for _, x in ipairs(runs) do
+            soldBy[x] = { gold = 0, est = 0, items = {} }
+            for id in pairs(x.items or {}) do looted[id] = true end
+            line[#line + 1] = { t = x.start or 0, run = x }
+        end
+        for i, e in ipairs(FT.Journal and FT.Journal.Events and FT.Journal.Events() or {}) do
+            if e.k == "M" or ((e.k == "S" or e.k == "B") and looted[e.id]) then line[#line + 1] = { t = e.t, e = e, n = i } end
+        end
+        table.sort(line, function(a, b)
+            if a.t ~= b.t then return a.t < b.t end
+            if (a.run ~= nil) ~= (b.run ~= nil) then return a.run ~= nil end
+            return (a.n or 0) < (b.n or 0)
+        end)
+        local have = {}
+        local function In(id, q, run) have[id] = have[id] or {}; table.insert(have[id], { q = q, run = run }) end
+        local function Out(id, need, each)
+            local lots = have[id]
+            while lots and lots[1] and need > 0 do
+                local lot = lots[1]
+                local t = math.min(lot.q, need)
+                lot.q, need = lot.q - t, need - t
+                if lot.run then
+                    local r = soldBy[lot.run]
+                    local it = r.items[id] or { q = 0, gold = 0, used = 0 }
+                    r.items[id] = it
+                    if each then
+                        it.q, it.gold = it.q + t, it.gold + t * each
+                        r.gold, r.est = r.gold + t * each, r.est + Ses.EstOf(lot.run, id, t)
+                    else
+                        it.used = it.used + t
+                    end
+                end
+                if lot.q <= 0 then table.remove(lots, 1) end
+            end
+        end
+        for _, x in ipairs(line) do
+            if x.run then
+                for id, q in pairs(x.run.items or {}) do In(id, q, x.run) end
+            elseif x.e.k == "B" then In(x.e.id, x.e.q)
+            elseif x.e.k == "S" then Out(x.e.id, x.e.q, (x.e.v - (x.e.f or 0)) / x.e.q)
+            else
+                local r = FT.Craft and FT.Craft.RecipeFor and FT.Craft.RecipeFor(x.e.id)
+                local crafts = r and x.e.q / math.max(1, r.outputQty or 1) or 0
+                for _, part in ipairs(r and r.reagents or {}) do
+                    if part.itemID and looted[part.itemID] then Out(part.itemID, (part.qty or 1) * crafts) end
+                end
+                if looted[x.e.id] then In(x.e.id, x.e.q) end
+            end
+        end
+    end
+    return soldBy[s] or { gold = 0, est = 0, items = {} }
+end
+for _, e in ipairs({ "FT_JOURNAL_CHANGED", "FT_SESSION_CHANGED", "FT_DATA_CLEARED" }) do FT.On(e, function() soldBy = nil end) end
 -- a session's gold an hour (nil: under 10 minutes, too short to say)
 function Ses.RateOf(s)
     return (s.secs or 0) >= RATE_AFTER and (s.worth or 0) / s.secs * 3600 or nil

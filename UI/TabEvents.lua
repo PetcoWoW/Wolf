@@ -345,7 +345,7 @@ function H.BuildHome(parent)
         if not (x and FT.Shop and FT.Shop.Add) then return end
         if FT.Shop.Add(x.id, hero.n or 1, x.m.plan and x.m.plan.max or x.now and math.floor(x.now * 1.05) or nil, true) then
             self:SetLabel(L["On the Buy list"])
-            if FT.ahOpen and FT.SnipePanel and FT.SnipePanel.SetView then FT.SnipePanel.SetView("buy") end
+            if FT.ahOpen and FT.SnipePanel and FT.SnipePanel.SetView then FT.SnipePanel.SetView("shop") end
         end
     end)
     hero.buy:SetPoint("TOPRIGHT", -18, -54)

@@ -255,7 +255,7 @@ function K.Menu(id, anchor, extras)
     if FT.Farm and FT.Farm.Wowhead then items[#items + 1] = { L["Wowhead link"], function() FT.Farm.Wowhead(id) end } end
     if FT.Shop and FT.Shop.Add then
         if FT.Shop.Has and FT.Shop.Has(id) then
-            items[#items + 1] = { FT.C("dim", L["On your Buy list"]) }
+            items[#items + 1] = { L["Take it off the Buy list"], function() FT.Shop.Remove(id) end }
         else
             items[#items + 1] = { L["Add to Buy list"], function()
                 local p = FT.Price(id)

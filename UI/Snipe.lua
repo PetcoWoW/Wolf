@@ -582,6 +582,63 @@ function P.SnipeRows()
 end
 
 ---------------------------------------------------------------------------
+-- (Update 187, Jay's 3B) the Buy list: what you're shopping for (Extra/Logic2.lua), one row each, the next one marked
+---------------------------------------------------------------------------
+local BOOK_FOR = 900        -- seconds a look at an item's own listings counts
+local WAIT_OVER = 0.20      -- this far over normal today: worth waiting a day
+-- how many of them are up at that most to pay, and what they cost, cheapest first (nil: not looked at lately)
+local function UpTo(id, max, want)
+    local H = FT.Hist
+    local b = H and H.Book and H.Book(id)
+    if not (b and b.t and time() - b.t <= BOOK_FOR) then return nil end
+    local got, cost, low = 0, 0, nil
+    for i = 1, H.Depth(b) do
+        local p, q = H.LevelAt(b, i)
+        if not p then break end
+        low = low or p
+        if p > max or got >= want then break end
+        local t = math.min(q or 0, want - got)
+        got, cost = got + t, cost + t * p
+    end
+    return got, cost, low
+end
+function P.ShopRows()
+    local Sh = FT.Shop
+    if not Sh then return {} end
+    local items, name, collect = Sh.Items()
+    P.shopName, P.shopCollect = name, collect
+    local out, total = {}, 0
+    for _, m in ipairs(items) do
+        local st = FT.An and FT.An.Stats(m.id)
+        local price = FT.Price(m.id)
+        local usual = (st and (st.avg or st.price)) or price
+        local max = m.max or math.floor(1.3 * (math.max(price or 0, usual or 0)))
+        local got, cost, low = UpTo(m.id, max, m.qty)
+        if low then price = low end
+        local x = { id = m.id, kind = "SHOP", qty = m.qty, need = m.need, own = m.own, max = max, price = price, usual = usual, from = m.from }
+        x.over = price and usual and usual > 0 and price / usual - 1 or nil
+        if not price or price > max or got == 0 then
+            x.none, x.why = true, not price and L["none seen"] or L["too dear"]
+        else
+            x.buyQty = got or m.qty
+            x.total = got and got >= m.qty and cost or math.floor(price * m.qty)
+            x.buyCost = got and cost or x.total
+            x.wait = x.over and x.over >= WAIT_OVER or nil
+        end
+        total = total + (x.total or (price and price * m.qty) or 0)
+        out[#out + 1] = x
+    end
+    P.shopTotal = total
+    return out
+end
+-- a row's last word: a click on it skips it for this visit, or takes it back
+function P.ShopSkip(id)
+    P.skip.shop[id] = not P.skip.shop[id] or nil
+    if P.pick.shop == id then P.pick.shop = nil end
+    P.Refresh()
+end
+
+---------------------------------------------------------------------------
 -- (Update 78) Sell: your bags, each with the brain's call for someone who has it
 ---------------------------------------------------------------------------
 local Container = C_Container
@@ -825,9 +882,9 @@ end
 ---------------------------------------------------------------------------
 -- Next: one action per press, on the row marked
 ---------------------------------------------------------------------------
-P.rows = { buy = {}, sell = {}, mine = {} }
-P.skip = { buy = {}, sell = {}, mine = {} }
-P.done = { buy = {}, sell = {}, mine = {} }
+P.rows = { buy = {}, shop = {}, sell = {}, mine = {} }
+P.skip = { buy = {}, shop = {}, sell = {}, mine = {} }
+P.done = { buy = {}, shop = {}, sell = {}, mine = {} }
 P.pick = {}
 local ask      -- { spec, ready } the server's question, waiting for Next
 local inPress  -- a question asked inside the press itself is answered by it (the press was the yes)
@@ -837,6 +894,8 @@ local function Key(view, x)
 end
 local function Actionable(view, x)
     if view == "buy" then return not x.none end
+    -- (Update 187) one dear today waits, unless you click it
+    if view == "shop" then return not x.none and (not x.wait or P.pick.shop == x.id) end
     if view == "sell" then return x.call == "SELL" and x.unit ~= nil end
     return x.act and true or false
 end
@@ -904,7 +963,12 @@ end
 
 -- (Update 78) the most a visit spends: a share of the gold you came with (Settings: 25% unless changed). With it,
 -- and never paying over a row's most, pressing Next over and over can't put you in a hole.
-function P.Budget()
+function P.Budget(view)
+    -- (Update 187) the Buy list is yours to fill: only your gold (and your gold floor) caps it, not a share of it
+    if (view or P.view) == "shop" then
+        local left = math.max(0, math.min(GetMoney(), FT.Spendable()))
+        return left, left
+    end
     local v = FT.AHVisit.Current()
     local gold0 = v and v.gold0 or GetMoney()
     local share = (tonumber(FT.S.ahBudget) or 25) / 100
@@ -917,7 +981,7 @@ end
 -- the purchase waiting for its yes is over the row's most or the budget left: Next won't buy it
 local function TooDear(p)
     if type(p) ~= "table" or not p.itemID then return nil end
-    local cur = P.Current("buy")
+    local cur = P.Current(P.view == "shop" and "shop" or "buy")
     local unit = p.unit or (p.kind == "item" and p.price)
     if cur and cur.id == p.itemID and cur.max and unit and unit > cur.max * 1.02 then
         return string.format(L["Over its most to pay (%s each): not bought."], FT.Money(math.floor(cur.max), "short"))
@@ -933,14 +997,15 @@ end
 P.SETTLE = 0.5
 function P.Press(fromKey)
     -- (Update 164, from GoldCap) a key or the mouse wheel presses only what has shown for P.SETTLE seconds
-    local btn = panel and panel.bar and (P.view == "buy" and panel.bar.buy or panel.bar.next)
+    local buying = P.view == "buy" or P.view == "shop"
+    local btn = panel and panel.bar and (buying and panel.bar.buy or panel.bar.next)
     if fromKey and btn and btn.shownAt and GetTime() - btn.shownAt < P.SETTLE then return end
     if ask then
         if GetTime() < ask.ready then return end
         local spec = ask.spec
         ask = nil
         -- too dear: the press lets it go instead
-        if P.view == "buy" and TooDear(spec.owner) then
+        if buying and TooDear(spec.owner) then
             if spec.onCancel then spec.onCancel() end
             local cur = P.Current(P.view)
             if cur then P.skip[P.view][Key(P.view, cur)] = true end
@@ -956,7 +1021,7 @@ function P.Press(fromKey)
     if Busy() then return end
     local view = P.view
     -- (Update 79) no buy on old prices while fresh ones are coming
-    if view == "buy" and Scanning() then return end
+    if buying and Scanning() then return end
     local x = P.Current(view)
     if not x then
         -- (Update 129) Snipe with nothing to buy: the press sends the next search now
@@ -965,7 +1030,18 @@ function P.Press(fromKey)
     end
     local job = view
     inPress = true
-    if job == "buy" then
+    if job == "shop" then
+        -- (Update 187) the Buy list's next: what's up at its most to pay, as far as your gold goes
+        local n = math.min(x.buyQty, math.floor(P.Budget("shop") / math.max(x.price or x.max, 1)))
+        if n < 1 then
+            inPress = false
+            FT.Tell(L["Not enough gold for this one (or it would take you under your gold floor)."])
+            P.DrawBar()
+            return
+        end
+        P.missed = nil
+        FT.Buy.Start(x.id, n, x.price, P.snipeOpts)
+    elseif job == "buy" then
         -- no more than the budget left buys, at the row's most
         local left = P.Budget()
         local n = math.min(x.buyQty or x.qty, math.floor(left / math.max(x.max, 1)))
@@ -990,7 +1066,8 @@ function P.Press(fromKey)
         FT.Owned.Cancel(x.a, P.inline)
     end
     inPress = false
-    P.pick[view] = nil
+    -- (the Buy list's clicked one stays the one until it's bought: its price is still to be agreed)
+    if view ~= "shop" then P.pick[view] = nil end
     P.DrawBar()
     Watch()
 end
@@ -1149,7 +1226,11 @@ function P.DrawBar()
     bar.custom:Hide()
     -- (Update 164, S3) the Snipe view's foot: a line of words, your gold after the buy, and a green Buy that says what
     -- it takes ("Buy 3 for 52g 20s"); the other views keep their Next bar
-    local snipe = view == "buy" and panel.snipeAdd ~= nil
+    local shop = view == "shop"
+    local snipe = shop or view == "buy" and panel.snipeAdd ~= nil
+    bar.shopTitle:SetShown(shop)
+    bar.shopLine:SetShown(shop)
+    bar.hint:SetShown(not shop)
     -- (one slim row under the Snipe view's table)
     bar:SetHeight(snipe and (UI.ControlH(34) + 18) or bar.fullH)
     bar.next:SetShown(not snipe)
@@ -1173,7 +1254,10 @@ function P.DrawBar()
         btn:SetLabel(t)
     end
     local function Words(title, detail)
-        if snipe then
+        if shop then
+            UI.FitBits(bar.shopTitle, title or "")
+            UI.FitBits(bar.shopLine, detail or "")
+        elseif snipe then
             UI.FitBits(bar.hint, (title or "") .. ((detail and detail ~= "") and ("  " .. detail) or ""))
         else
             UI.FitBits(bar.title, title or "")
@@ -1181,7 +1265,7 @@ function P.DrawBar()
         end
     end
     bar.after:SetText("")
-    if panel.snipeAdd and view == "buy" then P.DrawSnipe() end
+    if panel.snipeAdd and view == "buy" then P.DrawSnipe() elseif shop then P.DrawShop() end
     bar.size:SetValue(P.custom and "custom" or P.Size())
     -- (Update 128) the Snipe view reads its own item live: the house's price age means nothing there
     if not snipe then UI.FitBits(bar.hint, P.PriceAge and P.PriceAge() or "") end
@@ -1192,7 +1276,7 @@ function P.DrawBar()
         local detail = table.concat(lines, "  ")
         -- over the row's most or the budget: Next lets it go
         local p = ask.spec.owner
-        local dear = view == "buy" and TooDear(p)
+        local dear = snipe and TooDear(p)
         if dear then detail = FT.C("down", dear) end
         bar.icon:SetItem(type(p) == "table" and p.itemID or nil)
         Words(first, detail)
@@ -1201,12 +1285,12 @@ function P.DrawBar()
         if GetTime() < ask.ready then C_Timer.After(ask.ready - GetTime() + 0.05, P.DrawBar) end
         bar.skip:SetLabel(L["Stop"])
         bar.skip:SetUsable(true)
-        bar.skip:Show()
+        bar.skip:SetShown(not shop) -- (the Buy list's own row skips it; its price runs out by itself)
         return
     end
     bar.skip:SetLabel(L["Skip"])
     -- (Update 128) Snipe: just Buy; Skip only shows to stop a purchase in flight (above)
-    bar.skip:SetShown(view ~= "buy")
+    bar.skip:SetShown(not snipe)
     if Busy() then
         Words(L["Waiting for the auction house..."], "")
         btn:SetUsable(false)
@@ -1214,6 +1298,26 @@ function P.DrawBar()
         return
     end
     local x = P.Current(view)
+    if shop then
+        local miss = MissText()
+        if not x then
+            local rows = P.rows.shop
+            Words(#rows == 0 and L["Nothing to buy."] or L["Nothing left to buy at these prices right now."],
+                miss or #rows > 0 and L["Click a row to buy it anyway, or come back later."] or L["Add items above, or from Craft, Invest and any item's right-click menu."])
+            Label(L["Buy"])
+            btn:SetUsable(false)
+            return
+        end
+        FT.Buy.IsCommodity(x.id)
+        local n = math.min(x.buyQty, math.floor(P.Budget("shop") / math.max(x.price or x.max, 1)))
+        local cost = n >= x.buyQty and x.buyCost or n * x.price
+        Words(string.format(L["%s %s, at most %s each"], FT.Num(n), FT.ItemText(x.id, 30), FT.Money(math.floor(x.max), "short")),
+            miss and FT.C("orange", miss .. ".") or FT.ahOpen and L["Press once for the auction house's price, again to buy. Then the next one comes up."]
+                or L["Talk to an auctioneer to buy."])
+        Label(string.format(L["Buy %s  %s"], FT.Num(n), FT.Money(cost, "short")))
+        btn:SetUsable(FT.ahOpen and n > 0 and true or false)
+        return
+    end
     if not x then
         bar.icon:SetIcon(EMPTY_ICON)
         local sniping = view == "buy" and FT.Snipe and FT.Snipe.Running()
@@ -1292,6 +1396,9 @@ local function Build(parent)
     -- auctions choice here (Holdings sells), and the head says what it is
     f.seg:Hide()
     f.head:SetText(L["Snipe"])
+    -- (Update 187, Jay's 3B) Snipe | Buy list
+    f.top = UI.Segmented(f, { { "buy", L["Snipe"] }, { "shop", L["Buy list"] } }, function(v) P.SetView(v) end, 22)
+    f.top:SetPoint("TOPLEFT", 10, -7)
     -- (Update 164, S3) how much of the server's minute is left (every request counts: yours, other add-ons', Wolf's)
     f.budget = UI.Text(f, 12, "muted", "RIGHT")
     f.budget:SetPoint("TOPRIGHT", -14, -12)
@@ -1336,6 +1443,14 @@ local function Build(parent)
     bar.buy:SetScript("OnMouseWheel", function() P.Press(true) end)
     bar.buy:SetPoint("RIGHT", -10, 0)
     bar.buy:Hide()
+    -- (Update 187) the Buy list's two lines: what the next press buys, and how it goes
+    bar.shopTitle = UI.Text(bar, 13, "text")
+    bar.shopTitle:SetPoint("BOTTOMLEFT", bar, "LEFT", 12, 1)
+    bar.shopTitle:SetPoint("RIGHT", bar.buy, "LEFT", -12, 0)
+    bar.shopLine = UI.Text(bar, 11, "dim")
+    bar.shopLine:SetPoint("TOPLEFT", bar, "LEFT", 12, -3)
+    bar.shopLine:SetPoint("RIGHT", bar.buy, "LEFT", -12, 0)
+    for _, t in ipairs({ bar.shopTitle, bar.shopLine }) do if t.SetWordWrap then t:SetWordWrap(false) end t:Hide() end
     bar.after = UI.Text(bar, 12, "muted", "RIGHT")
     bar.after:SetPoint("RIGHT", bar.buy, "LEFT", -12, 0)
     -- (Update 79) the size of each buy, right above Next
@@ -1588,39 +1703,179 @@ local function Build(parent)
     snipeList:ClearAllPoints()
     snipeList:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, 0)
     snipeList:SetPoint("BOTTOMRIGHT", -9, 4)
-    -- the matches under the box: a click picks one
-    add.drop = Box(f)
-    add.drop:SetFrameStrata("DIALOG")
-    add.drop:SetPoint("TOPLEFT", add.item, "BOTTOMLEFT", 0, -2)
-    add.drop:SetPoint("RIGHT", add.item, "RIGHT", 0, 0)
-    add.drop.rows = {}
-    for i = 1, 6 do
-        local r = CreateFrame("Button", nil, add.drop)
-        r:SetHeight(26)
-        r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 26)
-        r:SetPoint("RIGHT", -4, 0)
-        r.hl = UI.Tex(r, "BACKGROUND", "hl", 1)
-        r.hl:SetAllPoints()
-        r.hl:Hide()
-        r.icon = UI.Icon(r, 20)
-        r.icon:SetPoint("LEFT", 2, 0)
-        -- (Update 164) its normal price and how many sell a day, at the right
-        r.info = UI.Text(r, 11, "dim", "RIGHT")
-        r.info:SetPoint("RIGHT", -4, 0)
-        r.name = UI.Text(r, 13, "text")
-        r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
-        r.name:SetPoint("RIGHT", r.info, "LEFT", -8, 0)
-        r:SetScript("OnEnter", function(self) self.hl:Show() end)
-        r:SetScript("OnLeave", function(self) self.hl:Hide() end)
-        r:SetScript("OnClick", function(self) P.SnipePick(self.id) end)
-        add.drop.rows[i] = r
+    -- the matches under a box: a click picks one (Update 187: the Buy list's box has them too)
+    local function Matches(input, pick)
+        local drop = Box(f)
+        drop:SetFrameStrata("DIALOG")
+        drop:SetPoint("TOPLEFT", input, "BOTTOMLEFT", 0, -2)
+        drop:SetPoint("RIGHT", input, "RIGHT", 0, 0)
+        drop.rows = {}
+        for i = 1, 6 do
+            local r = CreateFrame("Button", nil, drop)
+            r:SetHeight(26)
+            r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 26)
+            r:SetPoint("RIGHT", -4, 0)
+            r.hl = UI.Tex(r, "BACKGROUND", "hl", 1)
+            r.hl:SetAllPoints()
+            r.hl:Hide()
+            r.icon = UI.Icon(r, 20)
+            r.icon:SetPoint("LEFT", 2, 0)
+            -- (Update 164) its normal price and how many sell a day, at the right
+            r.info = UI.Text(r, 11, "dim", "RIGHT")
+            r.info:SetPoint("RIGHT", -4, 0)
+            r.name = UI.Text(r, 13, "text")
+            r.name:SetPoint("LEFT", r.icon, "RIGHT", 6, 0)
+            r.name:SetPoint("RIGHT", r.info, "LEFT", -8, 0)
+            r:SetScript("OnEnter", function(self) self.hl:Show() end)
+            r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+            r:SetScript("OnClick", function(self) pick(self.id) end)
+            drop.rows[i] = r
+        end
+        drop.hint = UI.Text(drop, 10, "dim")
+        drop.hint:SetPoint("BOTTOMLEFT", 8, 6)
+        drop.hint:SetPoint("RIGHT", -8, 0)
+        drop.hint:SetText(L["Typos are fine. Or shift-click an item in your bags or chat."])
+        drop:Hide()
+        input:HookScript("OnEditFocusLost", function() C_Timer.After(0.2, function() drop:Hide() end) end)
+        return drop
     end
-    add.drop.hint = UI.Text(add.drop, 10, "dim")
-    add.drop.hint:SetPoint("BOTTOMLEFT", 8, 6)
-    add.drop.hint:SetPoint("RIGHT", -8, 0)
-    add.drop.hint:SetText(L["Typos are fine. Or shift-click an item in your bags or chat."])
-    add.drop:Hide()
-    add.item:HookScript("OnEditFocusLost", function() C_Timer.After(0.2, function() add.drop:Hide() end) end)
+    add.drop = Matches(add.item, function(id) P.SnipePick(id) end)
+
+    -- (Update 187, Jay's 3B) the Buy list: a box to add to it, what your other characters already hold, the list, and the
+    -- next one marked; the same Buy under it as Snipe's
+    local SHOP = { 0.408, 0.552, 0.722, 0.856, 0.984 } -- To buy, Each now, Against normal, Total, the last word (right edges)
+    local function PlaceShop(frame, cells)
+        local w = frame:GetWidth() or 0
+        if w <= 0 or frame.shopW == w then return end
+        frame.shopW = w
+        for i, c in ipairs(cells) do
+            c:ClearAllPoints()
+            c:SetPoint("RIGHT", frame, "LEFT", math.floor(w * SHOP[i]), 0)
+            if i > 1 then c:SetWidth(math.floor(w * (SHOP[i] - SHOP[i - 1])) - 8) end
+        end
+    end
+    local shopList = List("shop", function(row, x)
+        PlaceShop(row, row.cells)
+        local cur = P.cur == x
+        row.tint:SetShown(cur)
+        row.edge:SetShown(cur)
+        local c = row.cells
+        c[1]:SetText(FT.Num(x.qty))
+        row.name:SetPoint("RIGHT", c[1], "LEFT", -8, 0)
+        UI.FitBits(row.name, FT.Name(x.id) or FT.ItemText(x.id, 34))
+        c[2]:SetText(x.price and FT.Money(x.price, "short") or FT.C("dim", "-"))
+        local vs = ""
+        if x.over then
+            local d = math.floor(math.abs(x.over) * 100 + 0.5)
+            vs = d == 0 and FT.C("dim", L["normal"]) or FT.C(x.over < 0 and "up" or x.over >= WAIT_OVER and "orange" or "muted", (x.over < 0 and "-" or "+") .. d .. "%")
+        end
+        c[3]:SetText(vs)
+        c[4]:SetText(x.total and FT.Money(x.total, "short") or FT.C("dim", "-"))
+        local skipped = P.skip.shop[x.id]
+        row.say.x = x
+        row.say.text:SetText(x.none and FT.C("orange", x.why) or cur and FT.C("accent", L["buying"]) or skipped and FT.C("dim", L["skipped"])
+            or x.wait and FT.C("orange", L["wait a day"]) or L["Skip"])
+        row:SetAlpha((skipped or x.none) and not cur and 0.6 or 1)
+    end, function(x)
+        if x.own > 0 then GameTooltip:AddLine(string.format(L["You need %s: %s are on your other characters, %s to buy."], FT.Num(x.need), FT.Num(x.own), FT.Num(x.qty)), 0.6, 0.9, 0.6, true) end
+        GameTooltip:AddLine(string.format(L["At most %s each. For: %s."], FT.Money(math.floor(x.max)), table.concat(x.from or {}, ", ")), 0.6, 0.64, 0.7, true)
+        if x.buyQty and x.buyQty < x.qty then GameTooltip:AddLine(string.format(L["%s of them are up at that price right now."], FT.Num(x.buyQty)), 0.95, 0.8, 0.4, true) end
+        if x.wait then GameTooltip:AddLine(string.format(L["%d%% over its normal price today: Buy passes it over. Click it to buy it anyway."], math.floor(x.over * 100 + 0.5)), 0.95, 0.8, 0.4, true) end
+    end, L["Nothing on your Buy list. Type an item above, or shift-click one. Craft's Shopping list, Invest's Buy and any item's right-click menu put things here too."],
+        nil, { rowHeight = UI.RowH(31), setup = function(row)
+            row.tint = UI.Tex(row, "BACKGROUND", "accent", 0.12)
+            row.tint:SetAllPoints()
+            row.edge = UI.Tex(row, "ARTWORK", "accent", 1)
+            row.edge:SetWidth(3)
+            row.edge:SetPoint("TOPLEFT", 0, 0)
+            row.edge:SetPoint("BOTTOMLEFT", 0, 0)
+            row.icon = UI.Icon(row, 20)
+            row.icon:SetPoint("LEFT", 12, 0)
+            row.name = UI.Text(row, 13, "text")
+            row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+            if row.name.SetWordWrap then row.name:SetWordWrap(false) end
+            row.cells = {}
+            for i = 1, 4 do
+                row.cells[i] = UI.Text(row, 13, "text", "RIGHT")
+                if row.cells[i].SetWordWrap then row.cells[i]:SetWordWrap(false) end
+            end
+            -- the last word is a button of its own: Skip, or take a skipped one back
+            row.say = CreateFrame("Button", nil, row)
+            row.say:SetHeight(24)
+            row.say.text = UI.Text(row.say, 12, "dim", "RIGHT")
+            row.say.text:SetPoint("RIGHT", 0, 0)
+            row.say:SetScript("OnClick", function(self) if self.x and not self.x.none then P.ShopSkip(self.x.id) end end)
+            row.cells[5] = row.say
+        end })
+    local shop = f.views.shop
+    local bring = CreateFrame("Frame", nil, shop)
+    bring:SetPoint("TOPLEFT", 8, -8)
+    bring:SetPoint("RIGHT", -8, 0)
+    bring:SetHeight(UI.ControlH(28))
+    f.shopAdd = bring
+    bring.go = UI.Button(bring, L["Add"], 80, 28, "default", function() P.ShopAdd() end)
+    bring.go:SetPoint("RIGHT", 0, 0)
+    bring.qty = UI.Input(bring, 92, 28, L["how many"], nil, function() P.ShopAdd() end)
+    bring.qty:SetPoint("RIGHT", bring.go, "LEFT", -8, 0)
+    if bring.qty.SetNumeric then bring.qty:SetNumeric(true) end
+    bring.item = UI.Input(bring, 220, 28, L["Add an item: type it, or shift-click it"], function(t) P.ShopTyped(t) end, function() P.ShopAdd() end)
+    bring.item:SetPoint("LEFT", 0, 0)
+    bring.item:SetPoint("RIGHT", bring.qty, "LEFT", -8, 0)
+    bring.drop = Matches(bring.item, function(id) P.ShopPick(id) end)
+    -- what your other characters hold
+    local own = CreateFrame("Button", nil, shop)
+    own:SetPoint("TOPLEFT", bring, "BOTTOMLEFT", 0, -6)
+    own:SetPoint("RIGHT", -8, 0)
+    own:SetHeight(UI.ControlH(28))
+    own.bg = UI.Tex(own, "BACKGROUND", "up", 0.08)
+    own.bg:SetAllPoints()
+    UI.Border(own, "up", 0.35)
+    own.all = UI.Text(own, 11, "dim", "RIGHT")
+    own.all:SetPoint("RIGHT", -12, 0)
+    own.text = UI.Text(own, 12, "text")
+    own.text:SetPoint("LEFT", 12, 0)
+    own.text:SetPoint("RIGHT", own.all, "LEFT", -12, 0)
+    if own.text.SetWordWrap then own.text:SetWordWrap(false) end
+    own:SetScript("OnClick", function() FT.Shop.UseOwn(not FT.Shop.UsesOwn()) end)
+    own:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(L["On your other characters"])
+        for _, w in ipairs(P.shopCollect or {}) do
+            local bits = {}
+            for _, x in ipairs(w.items) do bits[#bits + 1] = FT.Num(x.n) .. " " .. (FT.Name(x.id) or "?") end
+            GameTooltip:AddLine(w.name .. ": " .. table.concat(bits, ", "), 0.8, 0.8, 0.8, true)
+        end
+        GameTooltip:AddLine(L["Mail them over and buy only the rest. Click: buy it all instead, or back."], 0.6, 0.64, 0.7, true)
+        GameTooltip:Show()
+    end)
+    own:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.shopOwn = own
+    local shead = CreateFrame("Frame", nil, shop)
+    shead:SetHeight(UI.ControlH(22))
+    shead:SetPoint("RIGHT", -8, 0)
+    shead.line = UI.HLine(shead, "line", 0.6)
+    shead.line:SetPoint("BOTTOMLEFT", 0, 0)
+    shead.line:SetPoint("BOTTOMRIGHT", 0, 0)
+    shead.item = UI.Text(shead, 11, "accent")
+    shead.item:SetPoint("LEFT", 12, 0)
+    shead.item:SetText(L["Item"])
+    shead.cells = {}
+    for i, t in ipairs({ L["To buy"], L["Each now"], L["Against normal"], L["Total"] }) do
+        shead.cells[i] = UI.Text(shead, 11, "accent", "RIGHT")
+        shead.cells[i]:SetText(t)
+    end
+    shead:SetScript("OnSizeChanged", function(self) self.shopW = nil; PlaceShop(self, self.cells) end)
+    f.shopHead = shead
+    shopList:ClearAllPoints()
+    shopList:SetPoint("TOPLEFT", shead, "BOTTOMLEFT", 0, 0)
+    shopList:SetPoint("BOTTOMRIGHT", -9, 4)
+    f.shopClear = UI.Button(f, L["Clear"], 50, 22, "ghost", function() FT.Shop.Clear() end)
+    f.shopClear:SetPoint("TOPRIGHT", -10, -7)
+    f.shopClear:SetTip(L["Clear"], L["Takes everything off your Buy list. One item: right-click it."])
+    f.shopSub = UI.Text(f, 12, "muted")
+    f.shopSub:SetPoint("LEFT", f.top, "RIGHT", 14, 0)
+    f.shopSub:SetPoint("RIGHT", f.shopClear, "LEFT", -10, 0)
+    if f.shopSub.SetWordWrap then f.shopSub:SetWordWrap(false) end
     f.snipeList = snipeList
     List("sell", function(row, x)
         row.name:SetText(FT.ItemText(x.id, 34) .. FT.C("dim", "  x" .. FT.Num(x.qty)))
@@ -1705,8 +1960,10 @@ function P.SnipeTyped(text)
     local add = panel and panel.snipeAdd
     if not add then return end
     P.snipePick, P.maxFor = nil, nil -- (a new item: the most typed for the last one isn't its)
-    local ids = add.item:HasFocus() and P.SnipeMatches(text) or {}
-    for i, r in ipairs(add.drop.rows) do
+    P.FillDrop(add.drop, add.item:HasFocus() and P.SnipeMatches(text) or {})
+end
+function P.FillDrop(drop, ids)
+    for i, r in ipairs(drop.rows) do
         r.id = ids[i]
         r:SetShown(ids[i] ~= nil)
         if ids[i] then
@@ -1722,9 +1979,68 @@ function P.SnipeTyped(text)
             UI.FitBits(r.name, FT.ItemText(ids[i], 36))
         end
     end
-    add.drop:SetHeight(#ids * 26 + 28)
-    add.drop:SetShown(#ids > 0)
-    if #ids > 0 then add.drop:Raise() end
+    drop:SetHeight(#ids * 26 + 28)
+    drop:SetShown(#ids > 0)
+    if #ids > 0 then drop:Raise() end
+end
+-- (Update 187) the Buy list's own box: the item, how many, Add
+function P.ShopTyped(text)
+    local add = panel and panel.shopAdd
+    if not add then return end
+    P.shopPick = nil
+    P.FillDrop(add.drop, add.item:HasFocus() and P.SnipeMatches(text) or {})
+end
+function P.ShopPick(id)
+    local add = panel and panel.shopAdd
+    if not (add and id) then return end
+    add.item:SetText(FT.Name(id) or tostring(id))
+    P.shopPick = id
+    add.drop:Hide()
+    add.item:ClearFocus()
+    add.qty:SetFocus()
+end
+function P.ShopAdd()
+    local add = panel and panel.shopAdd
+    if not add then return end
+    local id = P.shopPick or P.SnipeMatches(add.item:GetText())[1]
+    if not id then FT.Tell(L["Type an item first: a letter off still finds it."]) return end
+    local n = math.max(1, math.floor(tonumber(add.qty:GetText()) or 1))
+    -- the most to pay: 15% over its normal price, or today's when that's more
+    local st = FT.An and FT.An.Stats(id)
+    local usual = st and (st.avg or st.price)
+    local top = math.max((usual or 0) * 1.15, (FT.Price(id) or 0) * 1.02)
+    FT.Shop.Add(id, n, top > 0 and top or nil)
+    P.shopPick = nil
+    P.skip.shop[id] = nil
+    add.item:SetText("")
+    add.qty:SetText("")
+    add.drop:Hide()
+    add.item:ClearFocus()
+    add.qty:ClearFocus()
+    if FT.ahOpen and FT.Scanner and FT.Scanner.LiveNow then FT.Scanner.LiveNow(id) end
+end
+-- the page's lines over the list
+function P.DrawShop()
+    local n = #(P.rows.shop or {})
+    local sub = panel.shopSub
+    sub:SetText(n > 0 and table.concat({ P.shopName or L["Buy list"], string.format(L["%d to buy"], n),
+        string.format(L["about %s"], FT.Money(math.floor(P.shopTotal or 0), "short")) }, "  ·  ") or "")
+    local own, bits, any = panel.shopOwn, {}, false
+    for _, w in ipairs(P.shopCollect or {}) do
+        any = true
+        local t = {}
+        for i, x in ipairs(w.items) do if i <= 3 then t[#t + 1] = FT.Num(x.n) .. " " .. (FT.Name(x.id) or "?") end end
+        if #w.items > 3 then t[#t + 1] = string.format(L["%d more"], #w.items - 3) end
+        bits[#bits + 1] = FT.C("text", w.name .. ": ") .. table.concat(t, ", ")
+    end
+    local off = not FT.Shop.UsesOwn()
+    own:SetShown(any or off)
+    own.all:SetText(off and L["use them"] or L["buy it all"])
+    UI.FitBits(own.text, off and FT.C("muted", L["Buying it all: what your other characters hold isn't used"]) or FT.C("up", L["Collect first"]) .. "   " .. table.concat(bits, FT.C("dim", "  ·  ")))
+    panel.shopHead:ClearAllPoints()
+    panel.shopHead:SetPoint("TOPLEFT", own:IsShown() and own or panel.shopAdd, "BOTTOMLEFT", 0, -4)
+    panel.shopHead:SetPoint("RIGHT", -8, 0)
+    panel.shopClear:SetShown(n > 0 or any)
 end
 function P.SnipePick(id)
     local add = panel and panel.snipeAdd
@@ -1779,10 +2095,10 @@ end
 -- a shift-click while the box has the focus puts the item in it
 if hooksecurefunc and ChatEdit_InsertLink then
     hooksecurefunc("ChatEdit_InsertLink", function(link)
-        local add = panel and panel.snipeAdd
-        if add and add.item:HasFocus() and link then
+        local add, shop = panel and panel.snipeAdd, panel and panel.shopAdd
+        if add and link and (add.item:HasFocus() or shop.item:HasFocus()) then
             local id = FT.ItemIDFromLink(link)
-            if id then P.SnipePick(id) end
+            if id and shop.item:HasFocus() then P.ShopPick(id) elseif id then P.SnipePick(id) end
         end
     end)
 end
@@ -1800,22 +2116,33 @@ function P.SetView(view)
     -- (Update 123: Flip's view is gone with it - "flip" opens Buy)
     -- (Update 128) the tab is Snipe; posting from your bags and your auctions open only from Today's "Sell it"
     -- (no choice of them on the tab: "keep the snipe tab super simple, it's just designed for snipes")
-    if view == "next" or view == "flip" then view = "buy" elseif view ~= "buy" and view ~= "sell" and view ~= "mine" then view = "buy" end
+    if view == "next" or view == "flip" then view = "buy" elseif view ~= "buy" and view ~= "shop" and view ~= "sell" and view ~= "mine" then view = "buy" end
     P.view = view
+    -- (Update 187) the Buy list searches its own items: the sniper stops, or the two share the server's searches
+    if view ~= "buy" and FT.Snipe and FT.Snipe.Running() then FT.Snipe.Stop() end
     -- (Update 79.1) posting or taking off: the price check Wolf started by itself steps aside
     if view ~= "buy" and FT.Scanner and FT.Scanner.auto then FT.Scanner.Stop("yield", true) end
     if not panel then return end
     panel.seg:SetValue(view)
-    panel.head:SetText(({ buy = L["Snipe"], sell = L["Sell"], mine = L["Your auctions"] })[view])
+    panel.head:SetText(({ buy = L["Snipe"], shop = L["Buy list"], sell = L["Sell"], mine = L["Your auctions"] })[view])
+    local shop = view == "shop"
+    panel.top:SetShown(shop or view == "buy")
+    panel.top:SetValue(view)
+    panel.head:SetShown(not (shop or view == "buy"))
+    panel.shopSub:SetShown(shop)
+    panel.shopClear:SetShown(shop)
     -- (Update 164, S3) the Snipe view: the searches left this minute at the top right, no Open Wolf or sub-line, and
     -- the terminal starts right under the head
     local snipe = view == "buy"
     panel.budget:SetShown(snipe)
-    panel.open:SetShown(not snipe)
-    panel.sub:SetShown(not snipe)
+    panel.open:SetShown(not snipe and not shop)
+    panel.sub:SetShown(not snipe and not shop)
     panel.views.buy:ClearAllPoints()
     panel.views.buy:SetPoint("TOPLEFT", 10, -34)
     panel.views.buy:SetPoint("BOTTOMRIGHT", panel.bar, "TOPRIGHT", 0, 8)
+    panel.views.shop:ClearAllPoints()
+    panel.views.shop:SetPoint("TOPLEFT", 10, -34)
+    panel.views.shop:SetPoint("BOTTOMRIGHT", panel.bar, "TOPRIGHT", 0, 8)
     for k, v in pairs(panel.views) do v:SetShown(k == view) end
     P.Refresh()
 end
@@ -1843,14 +2170,15 @@ local SUB = {
 }
 function P.Refresh()
     if not (panel and panel:IsShown()) then return end
-    if not P.view then return P.SetView("buy") end
+    -- (Update 187) something on the Buy list: the tab opens there; nothing: Snipe, as always
+    if not P.view then return P.SetView(FT.Shop and FT.db.shop and #(FT.Shop.Items()) > 0 and "shop" or "buy") end
     local view = P.view
-    local rows = view == "buy" and P.SnipeRows() or view == "sell" and P.SellRows() or P.MineRows()
+    local rows = view == "buy" and P.SnipeRows() or view == "shop" and P.ShopRows() or view == "sell" and P.SellRows() or P.MineRows()
     P.rows[view] = rows
     -- (Update 79) the ready-to-sell count, whichever job is open (Update 128: not on Snipe - its tabs are hidden, and
     -- it refreshes several times a second)
     local ready = 0
-    if view ~= "buy" then
+    if view ~= "buy" and view ~= "shop" then
         for _, x in ipairs(view == "sell" and rows or P.SellRows()) do if x.ready then ready = ready + 1 end end
     end
     panel.badge.text:SetText(ready)
@@ -1858,7 +2186,7 @@ function P.Refresh()
     panel.badge:SetShown(ready > 0)
     P.cur = P.Current(view)
     panel.lists[view]:SetItems(rows, true)
-    UI.FitBits(panel.sub, L[SUB[view]])
+    UI.FitBits(panel.sub, SUB[view] and L[SUB[view]] or "")
     P.DrawBar()
 end
 
@@ -1909,6 +2237,7 @@ FT.On("AUCTION_HOUSE_CLOSED", function()
     for _, t in pairs(P.skip) do wipe(t) end
     for _, t in pairs(P.done) do wipe(t) end
     wipe(P.pick)
+    if P.view == "buy" or P.view == "shop" then P.view = nil end -- (the next visit picks its page afresh)
     wipe(P.seenBuy)
     P.seenN = 0
     if ask then
@@ -1919,6 +2248,7 @@ FT.On("AUCTION_HOUSE_CLOSED", function()
 end)
 FT.On("FT_AH_BOUGHT", function(id)
     if id then P.done.buy[id] = true end
+    if P.pick.shop == id then P.pick.shop = nil end
     -- (Update 79) your own number was for that one buy
     if P.custom and P.custom.id == id then P.custom = nil end
     P.cache = nil

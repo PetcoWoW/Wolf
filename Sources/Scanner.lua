@@ -1404,6 +1404,9 @@ function S.BookIds()
         end
     end
     -- (Update 187) Wolf's buys first: a buy is only as good as what's still up
+    -- your Buy list before all: what you came for
+    local okS, shop = pcall(function() return FT.Shop and (FT.Shop.Items()) end)
+    for _, x in ipairs(okS and shop or {}) do Add(x.id) end
     for _, id in ipairs(S.BuyIds()) do Add(id) end
     local T = FT.Tabs and FT.Tabs.desk
     local ok, list = pcall(function() return T and T.list or (FT.Desk and FT.Desk.List and (FT.Desk.List())) end)

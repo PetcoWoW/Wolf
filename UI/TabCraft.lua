@@ -1285,6 +1285,12 @@ end
 -- (Update 170, Jay's Train mock-up) the next step on top: the profession and where you are, what to make next, what
 -- it takes to 300 today, and the Shopping list
 local TRAIN_H = 76
+-- (Update 187) the route onto the Buy list: a part of its own for each profession, for the character whose route it is
+local function ShopRoute(btn)
+    local plan, prof = T.routePlan, T.routeProf
+    FT.Shop.Click(btn, L["Wolf: Level it up"], FT.Level and plan and FT.Level.ShoppingAll(plan) or {}, plan and prof and { key = "level:" .. prof, who = plan.key,
+        label = string.format(L["%s, %d to %d"], ProfName(prof), plan.skill or 1, plan.to or 300) } or nil)
+end
 local function BuildTrainCard(p)
     local c = CreateFrame("Frame", nil, p)
     c:SetPoint("TOPLEFT", 8, -74)
@@ -1300,7 +1306,7 @@ local function BuildTrainCard(p)
     c.line = UI.Text(c, 11, "muted")
     c.line:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -4)
     c.shop = UI.Button(c, L["Shopping list"], 110, 26, "primary", function(self)
-        FT.Shop.Click(self, L["Wolf: Level it up"], FT.Level and FT.Level.ShoppingAll(T.routePlan) or {})
+        ShopRoute(self)
     end)
     c.shop:SetPoint("RIGHT", -16, 14)
     -- (Update 187) the step's craft, from here: as many as your materials make; your profession window closed, it opens
@@ -1314,7 +1320,14 @@ local function BuildTrainCard(p)
     c.shop:SetTip(L["Shopping list"], L["What the route still needs that you don't hold (bags and bank) and doesn't make on the way, and the recipes it needs that the auction house has: on the auction house tab's Buy list, first, each with how many and the most to pay, counting down as you buy. With Auctionator installed, it's an Auctionator shopping list too."])
     c.total = UI.Text(c, 18, "text", "RIGHT")
     c.total:SetPoint("RIGHT", c, "RIGHT", -146, 2)
-    -- (Update 187) what selling the crafts brings back
+    -- (Update 187, Jay's 3A) the cost before what your other characters hold, struck through beside it
+    c.was = UI.Text(c, 12, "dim", "RIGHT")
+    c.was:SetPoint("RIGHT", c.total, "LEFT", -8, 0)
+    c.strike = UI.Tex(c, "OVERLAY", "dim", 0.9)
+    c.strike:SetHeight(1)
+    c.strike:SetPoint("LEFT", c.was, "LEFT", 0, 0)
+    c.strike:SetPoint("RIGHT", c.was, "RIGHT", 0, 0)
+    -- what you already own of it, or what selling the crafts brings back
     c.back = UI.Text(c, 10, "up", "RIGHT")
     c.back:SetPoint("TOPRIGHT", c.total, "BOTTOMRIGHT", 0, -3)
     c.totalSub = UI.Text(c, 10, "dim", "RIGHT")
@@ -1354,7 +1367,7 @@ local function BuildGrow(p)
     burn.sub:SetPoint("RIGHT", 0, 0)
     UI.WordWrap(burn.sub, true)
     if burn.sub.SetMaxLines then burn.sub:SetMaxLines(2) end
-    burn.sub:SetText(L["From the auction house, top to bottom as the route on the left needs them: each with the skill where it starts."])
+    burn.sub:SetText(L["What to buy, top to bottom as the route on the left needs it. What your other characters hold is taken off."])
     local function MatCell(row)
         local c = CreateFrame("Frame", nil, row)
         c:SetHeight(26)
@@ -1365,7 +1378,11 @@ local function BuildGrow(p)
         c.icon:SetPoint("LEFT", 58, 0)
         c.name = UI.Text(c, 12, "text")
         c.name:SetPoint("LEFT", c.icon, "RIGHT", 8, 0)
-        c.name:SetPoint("RIGHT", 0, 0)
+        -- (Update 187, 3A) "60 on Bank Petco", at the end of its room
+        c.own = UI.Text(c, 11, "up", "RIGHT")
+        c.own:SetPoint("RIGHT", 0, 0)
+        c.name:SetPoint("RIGHT", c.own, "LEFT", -8, 0)
+        for _, t in ipairs({ c.name, c.own }) do if t.SetWordWrap then t:SetWordWrap(false) end end
         return c
     end
     burn.list = UI.List(burn, {
@@ -1380,27 +1397,62 @@ local function BuildGrow(p)
             UI.FitSize(c.mat.range, m.from and m.to and (m.from .. "–" .. m.to) or "", 11, 3)
             UI.SetTextColor(c.mat.range, m.first and "accent" or "dim")
             c.mat.icon:SetItem(m.id)
+            c.mat.own:SetText((m.own or 0) > 0 and m.ownText or "")
             -- (Jay: "some of the items are cut off") a long name shrinks a little before it's cut
             UI.FitSize(c.mat.name, FT.Name(m.id) or ("item " .. m.id), 12, 2)
             if (c.mat.name:GetStringWidth() or 0) > (c.mat.name:GetWidth() or 0) + 0.5 then UI.Ellipsis(c.mat.name, FT.Name(m.id) or "?", 10) end
-            c.need:SetText(FT.C("dim", string.format(L["need %s"], FT.Num(m.qty))))
+            local buy = m.qty - (m.own or 0)
+            c.need:SetText(buy <= 0 and FT.C("up", L["have it"]) or FT.C((m.own or 0) > 0 and "text" or "dim", string.format(L["buy %s"], FT.Num(buy))))
             c.price:SetText(m.unit and Money(m.unit) or FT.C("dim", "-"))
         end,
         onClick = function(m) if UI.ItemClick(m.id) then return end FT.PeekItem(m.id) end,
-        onEnter = function(row, m) UI.TipItem(row, m.id) end,
+        onEnter = function(row, m)
+            UI.TipItem(row, m.id)
+            if (m.own or 0) > 0 then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(string.format(L["The route needs %s. Your other characters hold %s of it:"], FT.Num(m.qty), FT.Num(m.own)), 0.6, 0.9, 0.6, true)
+                for name, n in pairs(m.by) do GameTooltip:AddDoubleLine(name, FT.Num(n), 0.8, 0.8, 0.8, 1, 1, 1) end
+                GameTooltip:Show()
+            end
+        end,
     })
+    -- (Update 187, 3A) what to fetch from your other characters before you buy
+    burn.collect = CreateFrame("Frame", nil, burn)
+    burn.collect:SetHeight(UI.RowH(46))
+    burn.collect:SetPoint("BOTTOMLEFT", 0, 68)
+    burn.collect:SetPoint("RIGHT", 0, 0)
+    burn.collect.bg = UI.Tex(burn.collect, "BACKGROUND", "up", 0.08)
+    burn.collect.bg:SetAllPoints()
+    UI.Border(burn.collect, "up", 0.35)
+    burn.collect.title = UI.Text(burn.collect, 11, "up")
+    burn.collect.title:SetPoint("TOPLEFT", 12, -8)
+    burn.collect.title:SetText(L["COLLECT FIRST"])
+    burn.collect.text = UI.Text(burn.collect, 12, "text")
+    burn.collect.text:SetPoint("BOTTOMLEFT", 12, 8)
+    burn.collect.text:SetPoint("RIGHT", -12, 0)
+    if burn.collect.text.SetWordWrap then burn.collect.text:SetWordWrap(false) end
+    burn.collect:EnableMouse(true)
+    burn.collect:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(L["On your other characters"])
+        for _, w in ipairs(burn.fetch or {}) do GameTooltip:AddLine(w.name .. ": " .. table.concat(w.bits, ", "), 0.8, 0.8, 0.8, true) end
+        GameTooltip:AddLine(L["Mail them over before you buy: the Shopping list leaves them out."], 0.6, 0.64, 0.7, true)
+        GameTooltip:Show()
+    end)
+    burn.collect:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    burn.collect:Hide()
     burn.list:SetPoint("TOPLEFT", 0, -48)
     burn.list:SetPoint("BOTTOMRIGHT", 0, 72)
     burn.list:SetEmptyText(L["The route needs nothing you don't hold."])
     burn.vendor = UI.Text(burn, 11, "dim")
-    burn.vendor:SetPoint("TOPLEFT", burn.list, "BOTTOMLEFT", 0, -6)
+    burn.vendor:SetPoint("BOTTOMLEFT", 0, 30)
     burn.vendor:SetPoint("RIGHT", 0, 0)
     UI.WordWrap(burn.vendor, true)
     if burn.vendor.SetMaxLines then burn.vendor:SetMaxLines(2) end
     left.matsLeft = UI.Text(burn, 12, "text")
     left.matsLeft:SetPoint("BOTTOMLEFT", 0, 6)
     left.shop = UI.Button(burn, L["Shopping list"], 110, 24, "primary", function()
-        FT.Shop.Click(left.shop, L["Wolf: Level it up"], FT.Level and FT.Level.ShoppingAll(T.routePlan) or {})
+        ShopRoute(left.shop)
     end)
     left.shop:SetPoint("BOTTOMRIGHT", 0, 0)
     left.shop:SetTip(L["Shopping list"], L["What the route still needs that you don't hold (bags and bank) and doesn't make on the way, and the recipes it needs that the auction house has: on the auction house tab's Buy list, first, each with how many and the most to pay, counting down as you buy. With Auctionator installed, it's an Auctionator shopping list too."])
@@ -1533,7 +1585,20 @@ function T.RefreshGrow()
         card.shop:ClearAllPoints()
         card.shop:SetPoint("RIGHT", -16, can and 14 or 0)
     end
-    T.FillBurn(plan, finished)
+    -- (Update 187, 3A) less what your other characters hold already
+    local owned = T.FillBurn(plan, finished) or 0
+    if card then
+        local total = check and check.total or 0
+        local some = owned >= 100 and total > 0
+        card.total:SetText(Gold(math.max(0, total - owned)))
+        card.was:SetText(some and Gold(total) or "")
+        card.strike:SetShown(some and card.total:IsShown())
+        card.was:SetShown(some and card.total:IsShown())
+        local back = card.back:GetText() or ""
+        left.matsLeft:SetText(plan and not finished and (L["Mats left:"] .. " " .. FT.C("accent", Gold(math.max(0, total - owned)))
+            .. (some and back ~= "" and FT.C("dim", "  ·  ") .. FT.C("up", back) or "")) or "")
+        if some and not finished then card.back:SetText(string.format(L["you already own %s of the materials"], FT.Money(math.floor(owned), "short"))) end
+    end
     -- (Update 135: no line over the panel - the route's own title says where you are, as the signed picture has it)
 end
 
@@ -1544,11 +1609,41 @@ function T.FillBurn(plan, finished)
     local items, vendor = {}, {}
     if plan and not finished and FT.Level and FT.Level.ShoppingInOrder then items, vendor = FT.Level.ShoppingInOrder(plan) end
     if items[1] then items[1].first = true end
+    -- (Update 187, Jay's 3A) what your other characters hold of each, and who has what
+    local owned, fetch, at = 0, {}, {}
+    for _, m in ipairs(items) do
+        local n, by = 0, {}
+        if FT.Shop and FT.Shop.Others then n, by = FT.Shop.Others(m.id, plan.key or FT.charKey) end
+        m.own, m.by = math.min(n, m.qty), by
+        if m.own > 0 then
+            owned = owned + (m.unit or 0) * m.own
+            local who = {}
+            for name, c in pairs(by) do who[#who + 1] = { name = name, n = c } end
+            table.sort(who, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.name < b.name end)
+            local want, from = m.own, {}
+            for _, w in ipairs(who) do
+                if want <= 0 then break end
+                local t = math.min(w.n, want)
+                want = want - t
+                from[#from + 1] = w.name
+                if not at[w.name] then at[w.name] = { name = w.name, bits = {} }; fetch[#fetch + 1] = at[w.name] end
+                table.insert(at[w.name].bits, FT.Num(t) .. " " .. (FT.Name(m.id) or "?"))
+            end
+            m.ownText = #from == 1 and string.format(L["%s on %s"], FT.Num(m.own), #from[1] > 12 and from[1]:match("^%S+") or from[1]) or string.format(L["%s on %d characters"], FT.Num(m.own), #from)
+        end
+    end
+    burn.fetch = fetch
+    burn.collect:SetShown(#fetch > 0)
+    burn.list:SetPoint("BOTTOMRIGHT", 0, #fetch > 0 and 68 + UI.RowH(46) + 8 or 72)
+    local bits = {}
+    for _, w in ipairs(fetch) do bits[#bits + 1] = w.name .. ": " .. table.concat(w.bits, ", ") end
+    UI.FitBits(burn.collect.text, table.concat(bits, FT.C("dim", "  ·  ")))
     burn.list:SetItems(items, true)
     local names = {}
     for _, id in ipairs(vendor) do names[#names + 1] = FT.Name(id) or ("item " .. id) end
     table.sort(names)
     burn.vendor:SetText(#names > 0 and string.format(L["From a vendor, apart: %s."], table.concat(names, ", ")) or "")
+    return owned
 end
 
 ---------------------------------------------------------------------------

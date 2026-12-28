@@ -1178,7 +1178,7 @@ local open              -- the run opened (a saved one, or the one running)
 local openedOnce        -- (the best run comes opened the first time; after that it's yours)
 local show, sort = "all", "rate" -- the filter and the order
 local DAY = 86400
-local ROW_H, PICK_H, SIDE_W = 46, 27, 310
+local ROW_H, PICK_H, SIDE_W = 46, 27, 226
 local PICKS = 8         -- lines of loot in an opened run
 local RARE = 2          -- one or two of a thing out of nodes: a rare find
 
@@ -1450,16 +1450,24 @@ local function Bar(parent, h, color)
     b:SetHeight(h)
     b.bg = UI.Tex(b, "BACKGROUND", "bg0", 1)
     b.bg:SetAllPoints()
+    -- (Update 187) dim: the whole of it; the bright part on top is what's sold (a bar with no second part: all bright)
+    b.rest = UI.Tex(b, "BORDER", { 0.43, 0.353, 0.063 }, 1)
+    b.rest:SetPoint("TOPLEFT")
+    b.rest:SetPoint("BOTTOMLEFT")
+    b.rest:Hide()
     b.fill = UI.Tex(b, "ARTWORK", color, 1)
     b.fill:SetPoint("TOPLEFT")
     b.fill:SetPoint("BOTTOMLEFT")
-    function b:Set(x)
-        self.x = x
+    function b:Set(x, part)
+        self.x, self.part = x, part
         local w = (self:GetWidth() or 0) * math.max(0, math.min(1, x or 0))
+        self.rest:SetShown(part ~= nil and w >= 1)
+        self.rest:SetWidth(math.max(1, w))
+        w = w * math.max(0, math.min(1, part or 1))
         self.fill:SetShown(w >= 1)
         self.fill:SetWidth(math.max(1, w))
     end
-    b:SetScript("OnSizeChanged", function(self) if self.x then self:Set(self.x) end end)
+    b:SetScript("OnSizeChanged", function(self) if self.x then self:Set(self.x, self.part) end end)
     return b
 end
 local function OneLine(t) if t.SetWordWrap then t:SetWordWrap(false) end return t end
@@ -1487,8 +1495,12 @@ local function RunRow(parent)
     r.rate:SetPoint("RIGHT", -18, 0)
     r.rate:SetWidth(92) -- (three figures an hour fit)
     r.bar = Bar(r, 8, "accent")
-    r.bar:SetPoint("RIGHT", -122, 0)
+    r.bar:SetPoint("RIGHT", -122, 6)
     r.bar:SetWidth(120)
+    -- (Update 187, 2) what of it is sold
+    r.sold = OneLine(UI.Text(r, 11, "up"))
+    r.sold:SetPoint("TOPLEFT", r.bar, "BOTTOMLEFT", 0, -4)
+    r.sold:SetWidth(124)
     r.made = OneLine(UI.Text(r, 16, "text", "RIGHT"))
     r.made:SetPoint("RIGHT", -254, 0)
     r.made:SetWidth(70)
@@ -1527,8 +1539,8 @@ local function Body(parent)
     b.picks = {}
     for i = 1, PICKS do
         local p = CreateFrame("Button", nil, b)
-        p:SetPoint("TOPLEFT", 48, -2 - (i - 1) * PICK_H)
-        p:SetPoint("RIGHT", b, "RIGHT", -(18 + SIDE_W + 36), 0)
+        p:SetPoint("TOPLEFT", 48, -22 - (i - 1) * PICK_H)
+        p:SetPoint("RIGHT", b, "RIGHT", -(18 + SIDE_W + 14), 0)
         p:SetHeight(PICK_H)
         p.name = OneLine(UI.Text(p, 15, "text"))
         p.name:SetPoint("LEFT", 0, 0)
@@ -1540,15 +1552,30 @@ local function Body(parent)
         p.got:SetPoint("LEFT", 312, 0)
         p.got:SetWidth(60)
         p.gold = OneLine(UI.Text(p, 15, "text", "RIGHT"))
-        p.gold:SetPoint("RIGHT", 0, 0)
+        p.gold:SetPoint("RIGHT", -190, 0)
         p.gold:SetWidth(76)
+        -- (Update 187, 2) what they sold for, and what's left of them
+        p.sold = OneLine(UI.Text(p, 14, "up", "RIGHT"))
+        p.sold:SetPoint("RIGHT", -84, 0)
+        p.sold:SetWidth(96)
+        p.left = OneLine(UI.Text(p, 12, "orange"))
+        p.left:SetPoint("RIGHT", 0, 0)
+        p.left:SetWidth(76)
         p.bar = Bar(p, 10, { 0.725, 0.541, 0.11 })
         p.bar:SetPoint("LEFT", 386, 0)
-        p.bar:SetPoint("RIGHT", -90, 0)
+        p.bar:SetPoint("RIGHT", -280, 0)
         p:SetScript("OnClick", function(self) if self.id and not UI.ItemClick(self.id) then FT.PeekItem(self.id) end end)
         p:SetScript("OnEnter", function(self) if self.id then UI.TipItem(self, self.id) end end)
         p:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b.picks[i] = p
+    end
+    -- (Update 187, 2) the three numbers' names
+    b.heads = {}
+    for i, h in ipairs({ { "got", L["got"] }, { "gold", L["worth then"] }, { "sold", L["sold for"] } }) do
+        local t = OneLine(UI.Text(b, 11, "dim", "RIGHT"))
+        t:SetPoint("BOTTOMRIGHT", b.picks[1][h[1]], "TOPRIGHT", 0, 4)
+        t:SetText(h[2])
+        b.heads[i] = t
     end
     b.side = {}
     for i = 1, 4 do
@@ -1591,7 +1618,10 @@ function ST.Build(p)
     best.name = OneLine(UI.Text(best, 24, "text"))
     best.name:SetPoint("TOPLEFT", best.lab, "BOTTOMLEFT", 0, -4)
     best.say = OneLine(UI.Text(best, 15, "text", "RIGHT"))
-    best.say:SetPoint("RIGHT", -18, 0)
+    best.say:SetPoint("RIGHT", -18, 11)
+    -- (Update 187, 2) what it really sold for so far
+    best.sold = OneLine(UI.Text(best, 14, "up", "RIGHT"))
+    best.sold:SetPoint("RIGHT", -18, -13)
     best.say:SetAlpha(0.85)
     best.name:SetPoint("RIGHT", best.say, "LEFT", -22, 0)
     f.best = best
@@ -1674,6 +1704,19 @@ local function FillBody(b, s)
     local rows, nodes = PicksOf(s)
     local top = rows[1] and rows[1].gold or 0
     local shown = math.min(#rows, PICKS)
+    local so = FT.Session.Sold(s)
+    -- (two veins of one ore: what sold goes on the first, as much as it gave, then the next)
+    local taken = {}
+    local function SoldOf(r)
+        local it = r.id and so.items[r.id]
+        if r.coin then return nil, nil end
+        local before = taken[r.id] or 0
+        taken[r.id] = before + (r.qty or 0)
+        local q = it and math.max(0, math.min(r.qty or 0, it.q - before)) or 0
+        local out = it and math.max(0, math.min(r.qty or 0, it.q + it.used - before)) or 0
+        return q, it and it.q > 0 and it.gold * q / it.q or 0, (r.qty or 0) - out, math.max(0, out - q)
+    end
+    for _, t in ipairs(b.heads) do t:SetShown(shown > 0) end
     for i, p in ipairs(b.picks) do
         local r = rows[i]
         local more = i == PICKS and #rows > PICKS
@@ -1686,6 +1729,10 @@ local function FillBody(b, s)
             p.nodes:SetText(""); p.got:SetText("")
             p.gold:SetText(Gold(gold))
             p.bar:Set(top > 0 and gold / top or 0)
+            local rest = 0
+            for k = PICKS, #rows do local _, g = SoldOf(rows[k]); rest = rest + (g or 0) end
+            p.sold:SetText(rest > 0 and Gold(rest) or "")
+            p.left:SetText("")
         elseif r then
             UI.FitBits(p.name, PickName(r))
             local n = r.nodes
@@ -1693,6 +1740,10 @@ local function FillBody(b, s)
             p.got:SetText(r.coin and "" or r.vein and string.format(L["%s ore"], FT.Num(r.qty)) or FT.Num(r.qty or 0))
             p.gold:SetText(Gold(r.gold))
             p.bar:Set(top > 0 and r.gold / top or 0)
+            local q, gold, rest, used = SoldOf(r)
+            local held = r.id and rest and math.min(rest, FT.Port and FT.Port.Count(r.id) or 0) or 0
+            p.sold:SetText(not q and "" or q > 0 and FT.Money(math.floor(gold), "short") or FT.C("dim", (held > 0 or s == FT.Session.Current()) and L["not yet"] or used > 0 and L["used"] or "-"))
+            p.left:SetText(held <= 0 and "" or q == 0 and L["in your bags"] or string.format(L["%s left"], FT.Num(held)))
         end
     end
     -- the right side: how many nodes, where, how it did, what's left
@@ -1711,19 +1762,19 @@ local function FillBody(b, s)
         t:SetShown(say[i] and true or false)
         if say[i] then
             t:ClearAllPoints()
-            t:SetPoint("TOPLEFT", b, "TOPRIGHT", -(18 + SIDE_W), -y)
+            t:SetPoint("TOPLEFT", b, "TOPRIGHT", -(18 + SIDE_W), -y - 12)
             t:SetWidth(i == 4 and id and SIDE_W - 68 or SIDE_W)
             t:SetText(say[i])
             local h = math.ceil(t:GetStringHeight() or 16)
             if i == 4 and id then
                 b.sell:ClearAllPoints()
-                b.sell:SetPoint("TOPRIGHT", b, "TOPRIGHT", -18, -(y + math.max(0, (h - 26) / 2)))
+                b.sell:SetPoint("TOPRIGHT", b, "TOPRIGHT", -18, -(y + 12 + math.max(0, (h - 26) / 2)))
                 h = math.max(h, 26)
             end
             y = y + h + 7
         end
     end
-    return math.max(2 + shown * PICK_H, y) + 12
+    return math.max(22 + shown * PICK_H, y + 12) + 12
 end
 
 -- the rows in view, where they are now
@@ -1751,7 +1802,10 @@ function ST.Place()
                 UI.FitBits(r.sum, x.sum)
                 r.dur:SetText(FT.Duration(x.secs))
                 r.made:SetText(Gold(x.worth))
-                r.bar:Set(x.rate and f.top > 0 and x.rate / f.top or 0)
+                local so = FT.Session.Sold(s)
+                local coin = (s.money or 0) + (s.trade or 0)
+                r.bar:Set(x.rate and f.top > 0 and x.rate / f.top or 0, x.worth > 0 and (so.est + coin) / x.worth or 0)
+                r.sold:SetText(so.gold > 0 and string.format(L["%s sold"], FT.Money(math.floor(so.gold), "short")) or FT.C("dim", L["nothing sold yet"]))
                 r.rate:SetText(x.rate and (Gold(x.rate) .. L["/hr"]) or FT.C("dim", "-"))
                 r.line:SetShown(s ~= open)
             end
@@ -1766,6 +1820,7 @@ local function FillBest(best, list)
     if not top then
         best.name:SetText(#list > 0 and L["No run of 10 minutes yet"] or L["None yet"])
         best.say:SetText(L["Go farm: Wolf tracks it by itself."])
+        best.sold:SetText("")
         return
     end
     local s, rows = top.s, top.rows
@@ -1779,6 +1834,9 @@ local function FillBest(best, list)
         say = say .. " " .. string.format(lucky and L["One %s made %s of it."] or L["%s made %s of it."], PickName(first), Part(part))
     end
     best.say:SetText(say)
+    local so = FT.Session.Sold(s)
+    best.sold:SetText(so.gold <= 0 and FT.C("dim", L["Nothing of it sold yet"])
+        or string.format(so.est > 0 and L["Sold so far: %s, %d%% of what Wolf said it was worth"] or L["Sold so far: %s"], FT.Money(math.floor(so.gold), "short"), math.floor(so.est > 0 and so.gold / so.est * 100 + 0.5 or 0)))
 end
 
 function ST.Refresh()
@@ -1791,12 +1849,15 @@ function ST.Refresh()
     if cur then all[#all + 1] = cur end
     for _, s in ipairs(FT.Session.List()) do all[#all + 1] = s end
     -- the top line: this week's time, gold and gold an hour
-    local ws, secs, worth = WeekStart(), 0, 0
-    for _, s in ipairs(all) do if (s.start or 0) >= ws then secs, worth = secs + Secs(s), worth + Worth(s) end end
+    local ws, secs, worth, sold = WeekStart(), 0, 0, 0
+    for _, s in ipairs(all) do
+        if (s.start or 0) >= ws then secs, worth, sold = secs + Secs(s), worth + Worth(s), sold + FT.Session.Sold(s).gold end
+    end
     if secs > 0 then
         local dot = FT.C("dim", "  ·  ")
         UI.FitBits(f.note, FT.C("dim", L["This week"]) .. "  " .. FT.Duration(secs) .. dot .. Gold(worth)
-            .. (secs >= 600 and (dot .. FT.C("accent", string.format(L["%s an hour"], Gold(worth / secs * 3600)))) or ""))
+            .. (secs >= 600 and (dot .. FT.C("accent", string.format(L["%s an hour"], Gold(worth / secs * 3600)))) or "")
+            .. (sold > 0 and (dot .. FT.C("up", string.format(L["%s of it sold"], Gold(sold)))) or ""))
     else
         f.note:SetText("")
     end
@@ -1847,5 +1908,6 @@ function ST.Refresh()
     f.empty:SetText(#all == 0 and L["No sessions yet: go farm something, it tracks itself."] or L["None of these yet."])
     ST.Place()
 end
+FT.On("FT_JOURNAL_CHANGED", function() if sessView and sessView:IsVisible() then ST.Refresh() end end)
 FT.On("FT_SESSION_CHANGED", function() if sessView and sessView:IsVisible() then ST.Refresh() end end)
 ST.OnShow = ST.Refresh
