@@ -11320,6 +11320,9 @@ step("187: where your gold comes from", function()
   local keep, was, wasOpen = side.gold, mock.money, FT.ahOpen
   local ses, auto = FT.db.session, FT.S.autoSession
   FT.db.session, FT.S.autoSession = nil, false -- (the coin here isn't a farming session)
+  -- (other steps leave the game's windows made and hidden: here the events' word counts)
+  local frames = {}
+  for _, n in ipairs({ "MailFrame", "MerchantFrame", "ClassTrainerFrame", "TradeFrame" }) do frames[n] = _G[n] or false; _G[n] = nil end
   side.gold = nil; FT.ahOpen = nil
   for _, e in ipairs({ "MAIL_CLOSED", "MERCHANT_CLOSED", "TRAINER_CLOSED", "TRADE_CLOSED", "AUCTION_HOUSE_CLOSED" }) do mock.fire(e) end
   mock.run(4)
@@ -11335,9 +11338,13 @@ step("187: where your gold comes from", function()
     mock.fire("MAIL_SHOW"); Change(77777); mock.fire("MAIL_CLOSED"); mock.run(1)          -- a letter: the journal's, or your own
     mock.fire("AUCTION_HOUSE_SHOW"); Change(-3333); mock.fire("AUCTION_HOUSE_CLOSED"); mock.run(1)
     Change(-10000)                                                                         -- a bank slot
+    -- a window whose close was never said, off the screen: what comes after isn't under it
+    MerchantFrame = CreateFrame("Frame", nil, UIParent); MerchantFrame:Hide()
+    mock.fire("MERCHANT_SHOW"); Change(80, function() mock.fire("CHAT_MSG_MONEY", "You loot 80 Copper") end); MerchantFrame = nil
+    mock.fire("MERCHANT_CLOSED")
     local by, first = M.Since(0)
     local function Is(k, came, went, n) local x = by[k] or { 0, 0, 0, 0 } assert(x[1] == came and x[3] == went, k .. ": " .. x[1] .. " in, " .. x[3] .. " out") end
-    Is("q", 3500, 0); Is("l", 420, 0); Is("v", 900, 0); Is("g", 0, 250); Is("r", 0, 1200); Is("t", 0, 5000); Is("o", 0, 10000)
+    Is("q", 3500, 0); Is("l", 500, 0); Is("v", 900, 0); Is("g", 0, 250); Is("r", 0, 1200); Is("t", 0, 5000); Is("o", 0, 10000)
     assert(first and time() - first < 7300, "since when")
     -- a 0 for a moment after a log-in is nobody's spending
     local real = mock.money; mock.money = 0; mock.fire("PLAYER_MONEY"); mock.run(1); mock.money = real; mock.fire("PLAYER_MONEY"); mock.run(6)
@@ -11353,6 +11360,7 @@ step("187: where your gold comes from", function()
   end)
   side.gold, mock.money, FT.ahOpen = keep, was, wasOpen
   FT.db.session, FT.S.autoSession = ses, auto
+  for n, fr in pairs(frames) do _G[n] = fr or nil end
   mock.fire("PLAYER_ENTERING_WORLD"); mock.run(1.5)
   assert(ok, tostring(err))
 end)
