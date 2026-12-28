@@ -1,13 +1,17 @@
-**Wolf - Update 187: better buys, calls on Today, market cards**
+**Wolf - Update 187: calls with a plan, crafts as calls, new Sessions page**
 
-- Better buys: every buy is scored by its own kind of item, and the kinds that have been right most often come first.
-  Kinds that have been losing drop off the list until they recover.
-- New on Invest: cheap listings on items that still sell at their normal price.
-- Wolf never suggests more than is really listed, and an item whose cheap listings are gone is no longer a buy.
-- Today shows the top thing to sell and the top thing to buy, by name.
-- Click a market on Today to open its card: what's going on, what moved most, what you hold and what to buy in it.
-- Farm shows spots for the character you're on.
-- One normal price everywhere, and ready for patch 1.60.2.
+- New call engine: Wolf only says buy when it should still make gold after the auction house cut, undercutting and listing
+  fees. Some hours there's nothing worth buying, and Wolf says that.
+- Every buy tells you how many, what to sell them at and by when. Wolf's alert bar tells you when it's time to sell.
+- Crafts your characters can make now sit beside the buys on Invest, the most gold first.
+- Wolf's score is in gold now: what 100g put into calls like this came back as, after fees.
+- On busy servers, Wolf users get different calls, so they don't all buy the same item.
+- New Sessions page: your best run on top, and what every run got, node by node, zone by zone.
+- New alerts: news about something in your bags, and items listed for less than a vendor pays.
+- Event buys come 2 to 4 weeks ahead, when they pay.
+- Click a market on Today to open its card: what's going on, what moved most, what you hold in it.
+- Farm shows spots for the level of the character you're on.
+- Ready for patch 1.60.2.
 
 **Wolf - Update 186: Craft tab fix**
 

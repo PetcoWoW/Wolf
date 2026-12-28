@@ -1,30 +1,40 @@
 # Wolf
 
-## Update 187 - Buys that earn their place, calls on Today, a card for every market
+## Update 187 - Calls that pay for their fees, a plan with every buy, Sessions by node
 
-The check-up (Jay: "be thorough"): Wolf's #1 buy was right 43% of the time for a player with 800 gold.
+Jay: "wolf calls aren't actually making people gold at all", "a buy call without a sell call loses people gold". Three weeks
+of real prices played back in a virtual auction house (other buyers, undercutters, bots, the cut, the deposits) said
+the same: on his house the old buys turned 500g into 317g. Everything below was built on that playback.
 
-- **Every buy is scored by its own kind of item.** Dips on herbs and dips on cooking materials used to share one score.
-  The robot now grades each kind on its own, at the listing that was really there when Wolf showed it (it used the
-  day's average price), and Wolf's own rules do the rest: a kind right 70% or more (50 graded) is STRONG, one under 55%
-  goes quiet until it recovers. Replayed evening by evening (Dec 13-23, only with what was known then), the first buy
-  was right 80% of the time, the first three 72%.
-- **Cheap listings are on Invest.** An item that sells at its normal price with a listing 25%+ under it: right 75% of the
-  time, and never listed there before (only dips were).
-- **No buy where there's nothing cheap to buy.** An item that sold cheap yesterday but is listed back up was still a
-  BUY: right 22% of the time. It says so now.
-- **How many is what's really up at that price** (4,462 of an item with 676 listed, before), 60% of a day's sales at
-  most, within Wolf's share of your gold. The gold it says counts the times such buys lose.
-- **One list everywhere.** Invest, Dips, Today and the alert bar show the same buys in the same order: the kind that's
-  right most often first. A character with 2 gold gets a list too.
-- **One normal price everywhere.** An item's page said "24% under" and "5% under" at once.
-- **Today says what to do** (Jay's pick B): the top sell and the top buy on the money card, and the way to the rest.
+- **A new call engine.** The robot reads every busy item each hour (its last days, its hours, its group, the other auction
+  houses) and says where its price is likely going in a day. A buy is only what should still make gold after the cut,
+  the undercut and the deposits it'll lose. Fewer buys, and some hours none: Invest says so. The same playback with the
+  new rules, dips and crafts together (two crafting professions at 300): 100g became 370g and 500g became 734g on his
+  house, on paper; real play makes less, with other people reading the same prices.
+- **Every buy comes with its whole plan:** how many, what to sell at, when to get out, the last day. What you bought keeps
+  that plan, and the item card, the tooltip, Holdings and the alert bar all say that one. The bar says when it's time.
+- **Crafts are calls.** What your characters can make that pays 12%+ after the fees, how many really sell, beside the buys
+  on Invest, the most gold first. No disenchant calls any more: they made next to nothing.
+- **Scored in gold, strictly.** "134 of 166 made gold. 100g in, 122g back after fees." Every call is bought on paper at
+  what was really listed, sold by its plan, the cut and the deposits off. (It counted "right" before, at prices nobody
+  could buy at.) STRONG is a call of the kind that made 20% on average.
+- **Not everyone gets the same calls.** On a busy auction house each Wolf sees its own share of the good ones: a third of
+  the buyers on one craft took nine tenths of its gold.
+- **Small bets, many of them:** 3% of your gold a buy (8% under 200g), a little kept back for listing fees.
+- **Events:** buy 2 to 4 weeks ahead, sell as it opens. In the last two weeks Wolf says it's too late to buy for it.
+- **Two new alerts:** a story in the news about something in your bags, and items listed under what a vendor pays.
+- **"Not now"** in place of "Don't buy".
+- **Sessions, best runs first** (Jay's pick S1). Your best run on top; every run with what it got; click one for each herb
+  and vein - how many nodes, how many you got, the gold - the nodes an hour, the time in each zone, how it did against
+  your average there, and what's still in your bags. The best run of each place is never deleted.
 - **A card for every market** (Jay: "make a card to open up when they click one of these markets"): what its state means,
   its line for a day or a week, what moved most, what you hold in it, Wolf's buys in it.
-- **Farm follows your level.** "For your levels" showed level 56 farms to a level 12. A bank alt under 10 sees your
-  highest character's.
+- **One list everywhere.** Invest, Dips and the alert bar show the same buys in the same order, never more than is really
+  up at that price, and one normal price everywhere (an item's page said "24% under" and "5% under" at once).
+- **Farm follows your level.** "For your levels" showed level 56 farms to a level 12.
+- **New hours come in sooner:** within seconds of leaving a dungeon, a fight or the auction house, and when the Wolf prices
+  helper started after the game did. The helper (1.8) checks the moment the game starts.
 - **Ready for patch 1.60.2:** Wolf, Wolf's Den and Wolf Data say they run on it, so the game won't call them out of date.
-  CurseForge files carry the versions Wolf runs on (they had the test realm's only).
 
 ## Update 186 - Craft opens without stalling
 

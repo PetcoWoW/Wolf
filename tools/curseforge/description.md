@@ -4,11 +4,11 @@
 
 Most auction house addons hand you prices and leave the thinking to you. **Wolf gives you an answer.** It follows your
 auction house every hour, knows what your characters own, and tells you in plain words: buy this dip, sell
-that stack, craft this for a profit.
+that stack, craft this for a profit. Every buy comes with a plan: how many, what to sell them at and by when.
 
 Then it shows you its score. Hover a call and you'll see something like this:
 
-> Calls like this: right 25 of 34 these 4 weeks (9 wrong)
+> Crafts like this, last 4 weeks: 134 of 166 made gold. 100g in, 122g back after fees.
 
 When a kind of buy call misses too often, Wolf stops making it until it recovers. If nothing is worth buying right now,
 Wolf tells you that too.
@@ -26,7 +26,7 @@ Wolf tells you that too.
 - **Craft what pays.** See which recipes make a profit at today's prices, and when your materials are worth more sold raw.
 - **Level a profession for less.** Follow a route from 1 to 300, with a shopping list at today's prices.
 - **Catch cheap listings.** Pick an item and the most you'll pay. Wolf watches the auction house, and you press Buy.
-- **Get more from farming.** Find spots for your level, then track your gold per hour and what to do with the loot.
+- **Get more from farming.** Find spots for your level, then see what every run got you, node by node, and which one paid best.
 - **Look up any item.** See what it sells for, what it's used in and where it comes from.
 - **Protect your gold.** Set the amount you always want to keep, and Wolf never suggests a buy that goes under it.
 

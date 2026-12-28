@@ -588,7 +588,7 @@ end
 -- (Update 96, Jay: "I don't want to scare them off") the first time Wolf opens: what it is, a goal, the first step
 function N.Welcome()
     ShowList(L["Welcome to Wolf"], L["Three things, then it's yours."], {
-        { L["Wolf manages your gold like a fund manager"], L["It looks at every price and says plainly what to sell, what to buy and what to keep. You make every move; nothing happens without you."], nil },
+        { L["Wolf tells you what to buy and what to sell"], L["Every hour it reads your auction house and says it plainly: buy this many, sell them at this, craft that. You make every move; nothing happens without you."], function() FT.ShowSub("make", "home") end },
         { L["Pick a goal"], L["Epic riding, a raid night's kit or a sum of gold: Today shows how far along you are and how long at your pace."], function() if FT.Goal then FT.Goal.Menu() end end },
         { L["Your first step: sell smart"], L["What's already in your bags, sold where it pays. No risk: just more gold from what you have."], function() FT.Show("sell") end },
     })

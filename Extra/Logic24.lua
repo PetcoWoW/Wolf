@@ -159,7 +159,7 @@ function I.FreshSeen() if fresh and fresh.ended then fresh.endedShown = true end
 
 -- (Update 187) which buy comes first: the kind that's been right most often, then the one furthest under its usual.
 -- (By the gold it should make, big piles of the busiest items led - and the first one was right 43% of the time.
--- Replayed evening by evening, Dec 13-23: this way 80%, the first three 72%)
+-- That's the older feeds' order; with the call engine it's what a buy makes after its fees, I.Better)
 function I.Better(a, b)
     -- (Update 187) the call engine's: the one that makes the most on its gold first
     local sa, sb = a.c and a.c.score, b.c and b.c.score

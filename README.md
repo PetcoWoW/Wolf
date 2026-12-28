@@ -1,7 +1,8 @@
 # Wolf
 
-The WoW Forever auction house as a stock market: a ticker tape, 7-day trend lines, gainers and losers, charts, plain-English
-"what to do" signals, deals and your net worth across every character.
+Buy and sell calls for the WoW Forever auction house. Wolf reads your auction house every hour, knows what your characters own
+and can craft, and says plainly what to buy (how many, what to sell them at, by when), what to sell and what to craft,
+with its record in gold beside every call.
 
 Copyright (c) 2026 PetcoWoW. All rights reserved: you're welcome to use Wolf and read its code, not to copy it
 (see `LICENSE`). Where items come from ships beside it as **Wolf Data**, a separate addon under the GNU GPL v3, built
@@ -14,19 +15,29 @@ the [Drop Tables](https://github.com/valcheffnet/DropTables) contributors, CC BY
    (Wolf and Wolf Data, its item-source tables, come together). New versions arrive through CurseForge.
 2. Wolf works with Auctionator: its scans and yours keep the prices fresh, and Wolf users in your guild share theirs.
 
-**The full Wolf** - hourly prices and every update first - comes from its author: see the Full version tab in game.
+3. **Prices:** Wolf's Den brings every auction house's prices and installs with
+   Wolf. On US PvP Alliance or US Normal Horde, the optional
+   [Wolf prices helper](https://github.com/PetcoWoW/Wolf/releases/download/companion/WolfPricesSetup.exe) (Windows)
+   loads each new hour while you play, with no `/reload`.
 
 Restart the game fully the first time (new addon files load at launch, not on `/reload`), then type `/wolf`.
 
-## The window (v0.68)
+## What's in it
 
-Four tabs: **Today** (what you own and what the last prices did to it, a calendar of what's coming, your best moves,
-your bags, your movers, and your auctions or what you picked up), **Market** (search any item: the verdict first, one chart, when it
-sells, the market with a buy/sell calculator, what it makes or costs to make, where it comes from), **Make gold**
-(Flip it, Craft it, Farm it with Drops, Dungeons and open-world Spots ranked by steady gold an hour, Raids, PvP), **You** (Holdings with your worth at a glance: what it is, where it is, how liquid, in gold and shares; Sessions, with farming tracked by itself,
-Characters, Journal) and **Calculator** (sums with a cheat sheet; the item box suggests as you type). Every call is one of six verdicts: BUY, SELL, HOLD, WAIT, CRAFT, FARM. The search box at the top
-works from any page. Today's calendar shows what's coming; its Coming up, Raids and PvP say how sure Wolf is. **Craft it** has Level it up and Worth learning. Every item that trades says where it comes from (ForeverDB and
-Wolf's notes on Forever's new items).
+- **Today:** your worth, what moved, the markets (click one for its card) and what's coming up.
+- **Invest:** Wolf's calls right now, buys and crafts in one list, the most gold first. Every buy has its plan.
+- **Market:** any item: its call, its chart, when it sells, what it makes and costs to make, where it comes from.
+- **Craft:** what pays at today's prices, a route from 1 to 300, your materials raw or crafted.
+- **Farm:** spots, dungeons and raids for your level, by gold an hour.
+- **Holdings, Sales, Sessions:** what you own and where, what sold, and every farming run node by node.
+- **At the auction house:** Wolf's panel sells and buys with you. You press every button; nothing happens by itself.
+
+## How a call is made and scored
+
+Once an hour the price robot reads every busy item: its last days and hours, its group, the other auction houses. A buy is
+one that should still make gold after the cut, the undercut and the deposits it'll likely lose. Each call is then bought
+on paper at what was really listed and sold by its own plan, and the record you see is that: how many made gold, and what
+100g came back as. A call is not a promise.
 
 **The Wolf network:** Wolf users in your guild and group share the prices that changed after a scan (no `/reload`),
 what sold, farm rates per mob and watchlist deals, in hidden addon messages; a price far from what's known waits
@@ -43,7 +54,7 @@ Entertainment. Blizzard's API terms (section 2(s)) allow 30 days for anything fr
 of prices and its archive is a rolling 28 days; what the lab learns is kept as findings, not as prices.
 So the addon has prices before your first scan, charts for the days you didn't scan, and "sells ~N a day" from
 a whole week of watching. Your own scans and prices from other players still win when they are newer. Fresh
-feed: it comes with each update of the full Wolf, then `/reload`. Settings > Sources turns it off.
+feed: Wolf's Den in the CurseForge app, then `/reload`, or the prices helper. Settings > Sources turns it off.
 
 Don't run ForeverTrading at the same time: two scanners do the same work twice.
 
