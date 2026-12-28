@@ -11318,7 +11318,11 @@ step("187: where your gold comes from", function()
   if mock.reloaded then return end
   local M, side = FT.Money90, FT.Side()
   local keep, was, wasOpen = side.gold, mock.money, FT.ahOpen
+  local ses, auto = FT.db.session, FT.S.autoSession
+  FT.db.session, FT.S.autoSession = nil, false -- (the coin here isn't a farming session)
   side.gold = nil; FT.ahOpen = nil
+  for _, e in ipairs({ "MAIL_CLOSED", "MERCHANT_CLOSED", "TRAINER_CLOSED", "TRADE_CLOSED", "AUCTION_HOUSE_CLOSED" }) do mock.fire(e) end
+  mock.run(4)
   local ok, err = pcall(function()
     mock.money = 100000; mock.fire("PLAYER_ENTERING_WORLD"); mock.run(1.5)
     local function Change(d, before, after) if before then before() end mock.money = mock.money + d; mock.fire("PLAYER_MONEY"); if after then after() end mock.run(6) end
@@ -11348,6 +11352,7 @@ step("187: where your gold comes from", function()
     FT.Tabs.portfolio.SalesBy("item")
   end)
   side.gold, mock.money, FT.ahOpen = keep, was, wasOpen
+  FT.db.session, FT.S.autoSession = ses, auto
   mock.fire("PLAYER_ENTERING_WORLD"); mock.run(1.5)
   assert(ok, tostring(err))
 end)

@@ -561,6 +561,15 @@ end
 -- what's open, and what just happened (each with its time): a change of gold is judged by both a moment later, when
 -- everything the game says about it is in
 local at, open = {}, {}
+-- (as the session tracker learned in Update 180) a window counts as open only while it's on screen: a close the game never
+-- said would have put everything after it under that window
+local FRAMES = { mail = "MailFrame", merchant = "MerchantFrame", trainer = "ClassTrainerFrame", trade = "TradeFrame" }
+local function Open(k)
+    local f = open[k] and FRAMES[k] and _G[FRAMES[k]]
+    if type(f) == "table" and f.IsShown and not f:IsShown() then open[k] = nil end
+    if k == "ah" then return open.ah and FT.ahOpen ~= false or FT.ahOpen or nil end
+    return open[k]
+end
 local function Just(k, secs) return at[k] and GetTime() - at[k] <= (secs or 2) end
 local gold, waiting = nil, 0
 local NEAR = 0.4
@@ -593,7 +602,7 @@ FT.On("PLAYER_MONEY", function()
     local d = gold and now - gold or 0
     gold = now
     if d == 0 then return end
-    local was = { mail = open.mail, ah = open.ah or FT.ahOpen, merchant = open.merchant, trainer = open.trainer, trade = open.trade }
+    local was = { mail = Open("mail"), ah = Open("ah"), merchant = Open("merchant"), trainer = Open("trainer"), trade = Open("trade") }
     C_Timer.After(NEAR, function() Judge(d, was) end)
 end)
 -- (where it stands on arriving: what changed while you were away isn't yours to explain)
