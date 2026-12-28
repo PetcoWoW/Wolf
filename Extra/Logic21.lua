@@ -15,7 +15,7 @@
 --                dip, 1 flag                   a risky dip: no call
 --                dip, no flags                 BUY (71% bounced 10%+ within 3 days)
 --                anything else                 nothing to do
--- No price targets and no sell-by dates (Jay's invest rule). Every call that changes is logged with its time (the
+-- (Update 187: what's a buy, and its plan, are the call engine's: Extra/UI1.lua.) Every call that changes is logged with its time (the
 -- replay grades them). The game only compares: the history is the robot's work.
 local _, FT = ...
 local L = FT.L

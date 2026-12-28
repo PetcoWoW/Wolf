@@ -656,7 +656,8 @@ local function Build()
         if not (f.itemID and c) then return end
         local b = c.brain
         local max = (b and b.act) or c.entry
-        if FT.Shop.Add(f.itemID, c.size or 1, max and max * 1.02 or nil) then f.shop:SetLabel(L["On your Buy list"]) end
+        local plan = FT.Calls and FT.Calls.PlanFor(f.itemID)
+        if FT.Shop.Add(f.itemID, plan and plan.n or c.size or 1, plan and plan.max or max and max * 1.02 or nil) then f.shop:SetLabel(L["On your Buy list"]) end
     end)
     f.shop:SetWidth(120)
     f.shop:SetPoint("BOTTOMRIGHT", f.watch, "BOTTOMLEFT", -8, 0)

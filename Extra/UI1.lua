@@ -143,7 +143,8 @@ function C.Plan(id, now, perDay, budget, score)
     if n < 1 then return nil end
     local expected = n * now * (math.exp(score) - 1)
     if expected < math.max(100, R.least * gold) then return nil end
-    return { n = n, unit = now, spend = n * now, sell = C.SellAt(now, R), out = C.OutAt(now), last = time() + C.DAYS * 86400,
+    -- max: the most to pay for one - a little over the price, never past where the gold's gone
+    return { n = n, unit = now, max = math.max(now, math.floor(now * math.min(1.05, math.exp(score)))), spend = n * now, sell = C.SellAt(now, R), out = C.OutAt(now), last = time() + C.DAYS * 86400,
         expected = expected, score = score, strong = score >= C.STRONG, profit = R.profit }
 end
 local function Round(v) return math.max(1, math.floor(v + 0.5)) end
@@ -153,6 +154,10 @@ function C.OutAt(paid) return Round(paid * (1 - C.STOP) / (0.99 * (1 - FT.Cut())
 function C.PlanText(p)
     if not p then return nil end
     return string.format(L["Buy %s at %s  ·  sell at %s or more  ·  out by %s"], FT.Num(p.n), FT.Money(Round(p.unit), "short"), FT.Money(p.sell, "short"), C.By(p.last))
+end
+-- the same, for a narrow place: "Buy 14, sell at 2g 39s, by Jan 3"
+function C.PlanShort(p)
+    return string.format(L["Buy %s, sell at %s, by %s"], FT.Num(p.n), FT.Money(p.sell, "short"), C.By(p.last))
 end
 -- what this character would do with a BUY on it now: its plan (nil: not a buy, or too little gold for one)
 function C.PlanFor(id)

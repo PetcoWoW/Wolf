@@ -7,7 +7,7 @@
 --     clicked, then that item's card ("‹ back to the picks"). While the picks show, the buys aren't repeated on the left.
 --   Raiders: the raid consumables with Wolf's call; when raiders buy (by weekday); what you hold in it.
 --   Yours: what your items are worth, each with the market's call and Sell ›; your watchlist.
--- The numbers are FT.Invest's (Extra\Logic24.lua). No price targets, no sell-by dates.
+-- The numbers are FT.Invest's (Extra\Logic24.lua). (Update 187, Jay: every buy with its sell) each buy has its plan.
 local _, FT = ...
 local UI = FT.UI
 local L = FT.L
@@ -67,12 +67,12 @@ local function BuyListButton(parent, w, h)
     local b = UI.Button(parent, L["+ Buy list"], w or 92, h or 26, "default", function(self)
         local x = self.x
         if not x then return end
-        if FT.Shop and FT.Shop.Add and FT.Shop.Add(x.id, 1, x.max and math.floor(x.max * 1.02) or nil, true) then
+        if FT.Shop and FT.Shop.Add and FT.Shop.Add(x.id, x.plan and x.plan.n or 1, x.plan and x.plan.max or x.max and math.floor(x.max * 1.02) or nil, true) then
             self:SetLabel(L["On the Buy list"])
         end
     end)
-    function b:For(id, max)
-        self.x = { id = id, max = max }
+    function b:For(id, max, plan)
+        self.x = { id = id, max = max, plan = plan }
         self:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(id) and L["On the Buy list"] or L["+ Buy list"])
     end
     return b
@@ -106,11 +106,11 @@ local function BuildDips(p)
     if wide.text.SetWordWrap then wide.text:SetWordWrap(true) end
     if wide.text.SetMaxLines then wide.text:SetMaxLines(2) end
 
-    local left = Box(f, L["BUYS WOLF BACKS"], L["the kinds that have been right most often first"])
+    local left = Box(f, L["BUYS WOLF BACKS"], L["best first"])
     f.left = left
     left.foot = UI.Text(left, 10, "dim")
     left.foot:SetPoint("BOTTOMLEFT", PAD, 12)
-    left.foot:SetText(L["+ Buy list: on the auction house tab's Buy list, first, with the most to pay. No sell-by dates or price targets."])
+    left.foot:SetText(L["+ Buy list: on the auction house tab's Buy list, first, with the most to pay. Hover a buy for its whole plan."])
     left.list = UI.List(left, {
         rowHeight = UI.RowH(53),
         setup = function(row)
@@ -163,10 +163,10 @@ local function BuildDips(p)
                 row:SetAlpha(0.55)
             else
                 row.tag:Set("BUY")
-                row.why:SetText(I.Why(x.c, "BUY"))
+                row.why:SetText(x.m and x.m.plan and FT.Calls.PlanShort(x.m.plan) or I.Why(x.c, "BUY"))
                 row.price:SetText(Money(x.now) .. "  " .. FT.C("up", Pct(x.dev)))
                 row.buy:Show()
-                row.buy:For(x.id, x.now)
+                row.buy:For(x.id, x.now, x.m and x.m.plan)
                 row:SetAlpha(1)
             end
             local new = not x.over and I.FreshNew and I.FreshNew(x.id)

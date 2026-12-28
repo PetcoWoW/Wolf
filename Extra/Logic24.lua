@@ -6,7 +6,7 @@
 --
 -- The rules are the price study's (the wolf-market-read notes): a market dip is a trading price 15%+ under usual; a
 -- clean one has no trap flag; a group falling or piling up gets no buy calls; listings thinning at a steady price is a
--- mild up sign (27% rose 5%+ against 16%). No price targets, no sell-by dates (Jay's invest rule).
+-- mild up sign (27% rose 5%+ against 16%). (Update 187: a buy has its plan now, Extra/UI1.lua.)
 local _, FT = ...
 local L = FT.L
 

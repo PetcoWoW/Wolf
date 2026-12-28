@@ -343,7 +343,7 @@ function H.BuildHome(parent)
         local x = hero.x
         if x and x.craft then FT.OpenRecipe(x.craft.key) return end
         if not (x and FT.Shop and FT.Shop.Add) then return end
-        if FT.Shop.Add(x.id, hero.n or 1, x.now and math.floor(x.now * 1.05) or nil, true) then
+        if FT.Shop.Add(x.id, hero.n or 1, x.m.plan and x.m.plan.max or x.now and math.floor(x.now * 1.05) or nil, true) then
             self:SetLabel(L["On the Buy list"])
             if FT.ahOpen and FT.SnipePanel and FT.SnipePanel.SetView then FT.SnipePanel.SetView("buy") end
         end
@@ -434,7 +434,7 @@ function H.BuildHome(parent)
                 local x = self.x
                 if x and x.craft then FT.OpenRecipe(x.craft.key) return end
                 if not (x and FT.Shop and FT.Shop.Add) then return end
-                if FT.Shop.Add(x.id, x.m and x.m.n or 1, x.now and math.floor(x.now * 1.05) or nil, true) then self:SetLabel(L["On list"]) end
+                if FT.Shop.Add(x.id, x.m and x.m.n or 1, x.m and x.m.plan and x.m.plan.max or x.now and math.floor(x.now * 1.05) or nil, true) then self:SetLabel(L["On list"]) end
             end)
             local itemEnd = PlaceCols(row, row.cells)
             row.cells.buy:SetWidth(44)
@@ -522,7 +522,7 @@ function H.FillHome(f)
     local share = FT.Fund and FT.Fund.BuyShare and FT.Fund.BuyShare() or 0.5
     f.gold:SetText(L["your gold"] .. " " .. FT.C("text", FT.Money(gold, "gold")) .. "    " .. L["Wolf would put in"] .. " "
         .. FT.C("text", FT.Money(math.floor(gold * share / 10000) * 10000, "gold")))
-    -- the buys Wolf backs, the kind that's been right most often first (Update 187: FT.Invest.Buys)
+    -- the buys Wolf backs, best first (Update 187: FT.Invest.Buys)
     local buys = FT.Invest and FT.Invest.Buys and FT.Invest.Buys(function() if f:IsVisible() then H.FillHome(f) end end)
     local acc = buys
     local crafts = CraftRows(function() if f:IsVisible() then H.FillHome(f) end end)
@@ -570,7 +570,7 @@ function H.FillHome(f)
         local E, CL = FT.Engine, FT.Calls
         hero.rec:SetText(c and c.record and E and E.RecordText and E.RecordText(c.record) or L["No track record on your server yet: Wolf grades every call 3 days later."])
         -- (Update 187) the whole plan: how many, what to sell at, the last day
-        hero.side:SetText(m.plan and (CL.PlanText(m.plan) .. "  ·  " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short"))) or string.format(L["Buy %s (%s) · if it does what buys like it did:"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"))
+        hero.side:SetText(m.plan and (CL.PlanShort(m.plan) .. "  ·  " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short"))) or string.format(L["Buy %s (%s) · if it does what buys like it did:"], FT.Num(m.n), FT.Money(math.floor(m.spend), "short"))
             .. " " .. FT.C("up", "+" .. FT.Money(math.floor(m.expected), "short")))
         hero.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(x.id) and L["On the Buy list"] or string.format(L["Buy %s"], FT.Num(m.n)))
         hero.watch:SetLabel(FT.Market and FT.Market.IsWatched and FT.Market.IsWatched(x.id) and L["Watching"] or L["Watch it instead"])
