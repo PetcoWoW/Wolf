@@ -1,3 +1,17 @@
+**Wolf - Update 188: more to choose from beside Wolf's picks**
+
+- Every Invest page is a full list now. Wolf's picks come first. Under them, for people who like to pick their own: CLOSE (just
+  missed being a pick), CHEAP (10% or more under what it sells for) and, on Dips, HOLD OFF (cheap and still falling).
+- Each row says why Wolf doesn't back it, and its hover says how often items like it made gold in Wolf's test. Only Wolf's
+  picks are green.
+- Invest's home filters by Wolf's picks, close, cheap, or what you can afford.
+- Levelers lists every material the leveling routes use, and Raiders says HIGH when something is 15% or more over its normal
+  price.
+- Smaller picks show too: buys that make 1s or more.
+- Fixed: on busy servers nearly every buy and craft was hidden.
+- Fixed: Holdings could count the gold of a sold auction twice.
+- Sessions: a smaller best run box with its text whole, and a dash where nothing has sold.
+
 **Wolf - Update 187: calls with a plan, crafts as calls, new Sessions page**
 
 - New call engine: Wolf only says buy when it should still make gold after the auction house cut, undercutting and listing

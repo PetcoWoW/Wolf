@@ -1,6 +1,6 @@
 # Wolf
 
-## Update 188 (being built) - More to choose from beside Wolf's picks
+## Update 188 - More to choose from beside Wolf's picks
 
 - **Every Invest page is a full list again** (Jay: "it just looks like it's completely dead ... it's good to have Wolf's picks,
   but there should also be other options for them to invest into. Some people just want to make their own investments").
