@@ -229,6 +229,7 @@ F.HOUSE_IDS = HOUSE_IDS
 
 -- why the feed isn't on, in a sentence (nil: it is)
 function F.WhyOff()
+    if not F.Loaded() and FT.PUBLIC then return F.DenSay() end
     if not F.Loaded() then return L["This copy has no Blizzard prices in it: update the addon, or get the prices companion (Settings > About)."] end
     if FT.S and FT.S.useFeed == false then return L["Turned off: Settings > Show all settings > Sources."] end
     if not Region() then return L["The prices in this copy are for another region."] end
@@ -907,6 +908,43 @@ local function TurnOn(name)
     if not me or On() == false then pcall(fn, name) end
     return On() ~= false
 end
+-- (Update 189, a player's tip: "prices aren't loading: no price file") CurseForge's Wolf has no prices of its own: with
+-- Wolf's Den itself off or not there it had none, said nothing in chat, and told who looked to get the companion.
+-- What's wrong with the Den: "missing" (not installed), "off" (in the AddOns list), "old" (the game calls it out of date),
+-- "reload" (Wolf turned it on again, not loaded yet), "wait" (on, not loaded yet), "broken" (loaded, no prices in it); nil: nothing is
+local denWoke = false
+function F.DenState()
+    if F.Loaded() or not FT.PUBLIC then return nil end
+    local is = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    if type(WolfDen) == "table" or is and is("WolfDen") then return "broken" end
+    if denWoke then return "reload" end
+    local known, _, reason = Info("WolfDen")
+    if not known or reason == "MISSING" then return "missing" end
+    if reason == "INTERFACE_VERSION" then return "old" end
+    if reason == "DISABLED" then return "off" end
+    return "wait" -- (on, and not loaded: the player turned it on since the login)
+end
+function F.DenSay()
+    local s = F.DenState()
+    if s == "missing" then return L["Wolf's Den isn't installed, so there are no prices. Get it from CurseForge, then restart the game."] end
+    if s == "off" then return L["Wolf's Den is turned off, so there are no prices. Tick it in the game's AddOns list, then /reload."] end
+    if s == "old" then return L["The game calls Wolf's Den out of date and didn't load it, so there are no prices. Update it in CurseForge, or tick \"Load out of date AddOns\" in the AddOns list."] end
+    if s == "reload" then return L["Wolf's Den was turned off, so there are no prices. Wolf turned it back on: type /reload once to load them."] end
+    if s == "wait" then return L["Wolf's Den is on but not loaded yet, so there are no prices: type /reload once."] end
+    return L["Wolf's Den has no prices in it: install it again from CurseForge, then restart the game."]
+end
+-- off: turned back on, once for each character (who turns it off again means it, and is told where it is)
+function F.WakeDen()
+    if F.DenState() ~= "off" or not FT.db or (FT.S and FT.S.useFeed == false) then return false end
+    local me = UnitGUID and UnitGUID("player")
+    if FT.Secret(me) or type(me) ~= "string" then me = "?" end
+    if type(FT.db.denWoke) ~= "table" then FT.db.denWoke = {} end
+    if FT.db.denWoke[me] or not TurnOn("WolfDen") then return false end
+    FT.db.denWoke[me], denWoke = time(), true
+    FT.Debug("feed: Wolf's Den was off, turned back on")
+    return true
+end
+FT.On("FT_READY", function() C_Timer.After(3, F.WakeDen) end)
 local function LoadPiece(r, hid)
     if not (r and hid) or (r.houses and r.houses[hid]) then return false end
     local rs = F.Ruleset()
@@ -1309,7 +1347,8 @@ FT.On("FT_READY", function() HealSoon(1) end)
 local KINDS = { { "pvp", "PvP" }, { "normal", "Normal" }, { "roleplay", "RP" }, { "roleplay-pvp", "RP-PvP" } }
 function F.OffLine()
     local why = F.WhyOff()
-    if not why or not F.Loaded() or (FT.S and FT.S.useFeed == false) then return nil end
+    if not why or (FT.S and FT.S.useFeed == false) then return nil end
+    if not F.Loaded() then return FT.PUBLIC and FT.C("accent", why) or nil end
     if Region() and not F.Ruleset() then
         local picks = {}
         for _, k in ipairs(KINDS) do picks[#picks + 1] = FT.ChatLink and FT.ChatLink("realmtype", L[k[2]], L[k[2]], k[1]) or L[k[2]] end

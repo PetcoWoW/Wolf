@@ -1147,7 +1147,8 @@ function T.RefreshMake(keep)
     local empty = (state.sells or state.pays) and L["Nothing sells and makes a profit today: show › lists the rest."] or L["Nothing matches"]
     if none then
         empty = FT.RECIPE_DB == nil and FT.PUBLIC
-            and L["Wolf's recipe list comes with Wolf's Den: install it from CurseForge (the CurseForge app adds it with Wolf), then restart the game."]
+            and FT.Feed.DenState() and FT.Feed.DenState() ~= "missing" and FT.Feed.DenSay()
+            or FT.RECIPE_DB == nil and FT.PUBLIC and L["Wolf's recipe list comes with Wolf's Den: install it from CurseForge (the CurseForge app adds it with Wolf), then restart the game."]
             or L["No recipes yet. Open each profession window once and they show up here."]
     end
     T.makeList:SetEmptyText(empty)

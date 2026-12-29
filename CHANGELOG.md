@@ -1,5 +1,14 @@
 # Wolf
 
+## Update 189 (being built)
+
+- **CurseForge's Wolf says when Wolf's Den is the problem** (a player's Wolf tip: "prices aren't loading: no price file"). With the
+  Den itself off or not installed Wolf had no prices and said nothing in chat; whoever looked was told to get the companion.
+  Now one chat line a login says which it is and what to do: not installed, off, out of date for the game, or empty.
+- A Den that's turned off is turned back on, once for each character, and Wolf asks for one /reload. Turned off again, it's left alone.
+- Wolf tips say which one it was, and no longer send a second tip about materials without a price for the same thing.
+- tools/test/dentest.py logs in with each of those (noden, denoff, denstay, denold, denempty).
+
 ## Update 188 - More to choose from beside Wolf's picks
 
 - **Every Invest page is a full list again** (Jay: "it just looks like it's completely dead ... it's good to have Wolf's picks,

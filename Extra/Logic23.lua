@@ -339,6 +339,8 @@ do
     end
 
     -- what can be wrong with no error at all: looked at once a login, after the Den's own tries (two minutes)
+    local DEN = { missing = "Wolf's Den not installed", off = "Wolf's Den off", reload = "Wolf's Den was off, turned back on (needs a /reload)",
+        wait = "Wolf's Den on, not loaded", old = "Wolf's Den out of date for the game", broken = "Wolf's Den has no prices in it" }
     function P.Check()
         local F = FT.Feed
         P.checked = true
@@ -347,7 +349,9 @@ do
             if e.ver == FT.VERSION and not e.quiet and not tostring(e.msg):find("secret %a+ value") then P.Note("E", e.msg) end
         end
         if F.WhyOff() then
-            local why = not F.Loaded() and "no price file" or not F.RegionID() and "no prices for this region"
+            -- (Update 189) with no prices at all, which it is: the Den off, or not there
+            local den = F.DenState()
+            local why = den and DEN[den] or not F.Loaded() and "no price file" or not F.RegionID() and "no prices for this region"
                 or not F.Ruleset() and ("realm type unknown: " .. tostring(GetRealmName and GetRealmName() or "?"))
                 or ((F.PieceName and F.PieceName() or "auction house") .. ": " .. tostring(F.pieceWhy or "not in the file"))
             P.Note("D", why)
@@ -360,7 +364,7 @@ do
         if hs and hs.why and hs.why:find("didn't load", 1, true) then P.Note("D", hs.why) end
         local none = {}
         for _, id in ipairs(KNOWN) do if not FT.Price(id) then none[#none + 1] = id end end
-        if #none > 0 then P.Note("P", #none .. " of " .. #KNOWN .. " common materials: items " .. table.concat(none, ", ")) end
+        if #none > 0 and F.Loaded() then P.Note("P", #none .. " of " .. #KNOWN .. " common materials: items " .. table.concat(none, ", ")) end
         P.Try()
     end
 
