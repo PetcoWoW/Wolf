@@ -1,3 +1,10 @@
+**Wolf - Update 190: Holdings follows every scan**
+
+- Fixed: after a scan of your items, a search, or prices from other players, Holdings could keep an old value for an item and
+  for your total. Now both update within a few seconds, with the page open too.
+- When Holdings counts an item for less than it's listed at, its hover says why: Wolf uses the lower of what it's listed at and
+  what it has been selling for.
+
 **Wolf - Update 189: no prices? Wolf now says why**
 
 - Fixed: with Wolf's Den turned off or not installed, Wolf had no prices and never said so. Now one chat line at login tells you

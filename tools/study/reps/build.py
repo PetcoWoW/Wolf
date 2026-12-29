@@ -49,14 +49,15 @@ out = ["-- Wolf: a spare file (Update 136: the Reputation tab's data, made by to
        "        [256735] = \"Mivin Shadowweave\",",
        "    },",
        "    where = { Horde = { \"the Durotar camp, west of the Crossroads\", \"The Barrens\" }, Alliance = { \"the camp at Three Corners\", \"Redridge Mountains\" } },",
-       "    -- the Craftsman's Writs (both camps): { quest, writ item, item it asks for, reputation }; each once a day",
+       "    -- the Craftsman's Writs (both camps): { quest, writ item, item it asks for, reputation }; each once, ever",
+       "    -- (Blizzard's Dec 8, 2026 hotfix: no longer daily, and 175, 225 or 300 where they gave 75, 125 or 200)",
        "    writs = {"]
 writs = sorted((q for q in CAT["quests"] if q["camp"] == SIDES["Horde"] and q["name"].startswith("Craftsman's Writ")),
                key=lambda q: q["quest"])
 for q in writs:
     want = [i for i in q["items"] if "Writ" not in i["name"]][0]["id"]
     writ = [i for i in q["items"] if "Writ" in i["name"]][0]["id"]
-    out.append("        { %d, %d, %d, %d }," % (q["quest"], writ, want, q["rep"]))
+    out.append("        { %d, %d, %d, %d }," % (q["quest"], writ, want, {75: 175, 125: 225, 200: 300}.get(q["rep"], q["rep"])))
 out.append("    },")
 out.append("    -- what each camp sells for Favor: [recipe item] = { profession's skill line, standing (0 none, 1 Friendly,")
 out.append("    -- 2 Honored, 3 Revered, 4 Exalted), Favor (0 not known yet), item it makes (0 an enchant, none), skill needed")

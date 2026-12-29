@@ -91,7 +91,7 @@ function R.ReceiptPerRep()
 end
 
 -- every writ priced: { quest, writ, item, rep, writPrice, itemCost, how ("craft", "ah", "vendor"), cost, per,
--- done (today) }; cheapest reputation first. The ones with no price at the end.
+-- done (handed in) }; cheapest reputation first. The ones with no price at the end.
 function R.Writs()
     if cache.writs then return cache.writs end
     local out = {}
@@ -114,41 +114,35 @@ function R.Writs()
     return out
 end
 
--- the writs that beat a receipt (each once a day), and the ones of them open today
+-- the writs that beat a receipt and aren't handed in yet, the cheapest reputation first. (Update 190) Since Blizzard's
+-- hotfix of Dec 8, 2026 each writ counts once, ever; they used to come back every day
 function R.Beat()
-    if cache.beat then return cache.beat, cache.beatToday end
+    if cache.beat then return cache.beat end
     local rc = R.ReceiptPerRep()
-    local all, today = {}, {}
+    local open = {}
     for _, x in ipairs(R.Writs()) do
-        if x.per and (not rc or x.per <= rc) then
-            all[#all + 1] = x
-            if not x.done then today[#today + 1] = x end
-        end
+        if x.per and not x.done and (not rc or x.per <= rc) then open[#open + 1] = x end
     end
-    cache.beat, cache.beatToday = all, today
-    return all, today
+    cache.beat = open
+    return open
 end
 
--- to a standing: the reputation to go, its gold (cheapest writs first, each once a day: today's left, then every
--- day's) and the days. Writs that run short of it: receipts for the rest
+-- to a standing: the reputation to go and its gold: the cheapest writs first, each once, then receipts for the rest
+-- (nil gold: they run out, and there's no price for a receipt yet)
 function R.ToStanding(st)
-    local total = R.Standing()
-    local need = R.AT[st] - total
-    if need <= 0 then return 0, 0, 0 end
-    local all, today = R.Beat()
-    local left, gold, days = need, 0, 0
-    if #all == 0 then
+    local need = R.AT[st] - R.Standing()
+    if need <= 0 then return 0, 0 end
+    local left, gold = need, 0
+    for _, x in ipairs(R.Beat()) do
+        if left <= 0 then break end
+        gold, left = gold + x.cost, left - x.rep
+    end
+    if left > 0 then
         local rc = R.ReceiptPerRep()
-        return need, rc and rc * need or nil, 1
+        if not rc then return need, nil end
+        gold = gold + rc * left
     end
-    while left > 0 and days < 60 do
-        days = days + 1
-        for _, x in ipairs(days == 1 and today or all) do
-            if left <= 0 then break end
-            gold, left = gold + x.cost, left - x.rep
-        end
-    end
-    return need, gold, days
+    return need, gold
 end
 
 -- the camp's recipes for one profession: { id (recipe item), standing, favor, makes, profit, payback (crafts),

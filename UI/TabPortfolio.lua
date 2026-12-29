@@ -215,10 +215,12 @@ local function HoldingTip(row, x)
         GameTooltip:AddLine(paidText, 1, 0.82, 0, true)
     end
     -- (Update 137) how it's counted, when that isn't its listing: "listed 30g, no sale seen yet"
-    local note = FT.WorthNote and FT.WorthNote(x.id)
-    if note then
+    -- (Update 190) and when it sells for less than it's listed at, by however little: said in full
+    local counted = FT.CountedNote and FT.CountedNote(x.id)
+    local note = not counted and FT.WorthNote and FT.WorthNote(x.id)
+    if counted or note then
         GameTooltip:AddLine(" ")
-        UI.TipWords(string.format(L["Counted at %s each: %s."], FT.Money(math.floor(x.price or 0), "short"), note), true)
+        UI.TipWords(counted or string.format(L["Counted at %s each: %s."], FT.Money(math.floor(x.price or 0), "short"), note), true)
     end
     -- (Update 69) the position: what it cost you, since then, days of demand, how to get out
     local lines = FT.PositionLines(FT.Position(x.id, x.qty))
@@ -1319,6 +1321,7 @@ function T.Refresh()
     if state.view == "chars" then return T.RefreshChars() end
     if state.view == "sell" then return T.RefreshSell() end
     T.rows, T.total = FT.Port.Rows()
+    T.drawnRev = FT.Port.Rev()
     if T.sub then UI.FitBits(T.sub, T.HoldingsLine()) end
     T.FillDonut()
     T.RefreshList()
@@ -1335,6 +1338,9 @@ end
 FT.On("FT_INVENTORY_CHANGED", Follow)
 FT.On("FT_OWNED_CHANGED", Follow)
 FT.On("PLAYER_MONEY", Follow)
+FT.On("FT_LIVE_UPDATED", function(id) if id then Follow() end end) -- (Update 190) a search of an item is a new price of it
+-- (other Wolfs' prices are said to every page once in five minutes; this one draws when something you hold moved)
+FT.On("FT_PEER_PRICES", function() if list and list:IsVisible() and FT.Port.Rev() ~= T.drawnRev then Follow() end end)
 
 -- item names and colours arrived: the rows on screen show them
 function T.OnItems()

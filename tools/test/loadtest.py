@@ -5055,6 +5055,65 @@ step("crates", function()
   assert(FT.Invest.lane == "crates", "an old link to Reputation opens Crates")
   FT.ShowSub("make", "dips")
 end)
+-- (Update 190, a player: "i updated ah scan and its showing value of an item lower than its selling on ah") Holdings and
+-- its total follow every kind of price, with the page left open, down and up again
+step("Holdings follows every scan", function()
+  FT.Fire("FT_SCAN_DONE", "full")
+  mock.run(8)
+  FT.Show("today")
+  FT.ShowSub("you", "portfolio")
+  mock.run(3)
+  assert(FT.IsShown(), "the window is open")
+  local T, H = FT.Tabs.portfolio, FT.Hist
+  -- its own item in the bags: Mooncloth, dated after whatever the steps before saw
+  local id = 14342
+  local function At() local l = H.Latest(id) return math.max(time(), (l and l.t or 0) + 1) end
+  local bags = mock.bags
+  mock.bags = { [0] = { n = 16, { itemID = id, stackCount = 5 } } }
+  mock.fire("BAG_UPDATE_DELAYED")
+  mock.run(5)
+  local start = FT.Price(id) or 60000
+  H.Observe(id, start, 200, 20, At(), "full", 9)
+  FT.Fire("FT_SCAN_DONE", "full")
+  mock.run(8)
+  assert(FT.Port.Holdings()[id], "it's held")
+  local function OnPage() for _, x in ipairs(T.rows or {}) do if x.id == id then return x.price end end end
+  local said = { mine = function() FT.Fire("FT_SCAN_DONE", "mine") end, full = function() FT.Fire("FT_SCAN_DONE", "full") end,
+    live = function() FT.Fire("FT_LIVE_UPDATED", id) end, peer = function() FT.PeerPricesChanged() end, search = function() end }
+  for _, kind in ipairs({ "mine", "live", "peer", "search", "full" }) do
+    for _, share in ipairs({ 0.7, 0.6, 0.8 }) do
+      mock.run(2)
+      local before = FT.Port.Worth()
+      local p, was = math.floor(start * share), OnPage()
+      H.Observe(id, p, 200, 20, At(), kind, 9)
+      said[kind]()
+      mock.run(6)
+      assert(FT.Price(id) == p, kind .. ": the price is in")
+      local want = FT.Port.UnitValue(id)
+      assert(want <= p, kind .. ": never over its listing: " .. want .. " " .. p)
+      assert(OnPage() == want, kind .. ": the page says " .. tostring(OnPage()) .. ", it's worth " .. want)
+      if want ~= was then assert(math.abs(FT.Port.Worth() - before) > 1e-6, kind .. ": the total moved too") end
+    end
+  end
+  -- nothing new: the same rows, not made again
+  local a, b = FT.Port.Rows(), FT.Port.Rows()
+  assert(a == b, "kept while nothing moves")
+  -- a price of something you don't hold leaves them too
+  local other for _, r in ipairs(FT.Market.Rows()) do if not FT.Port.Holdings()[r.id] and FT.Price(r.id) then other = r.id break end end
+  H.Observe(other, FT.Price(other) + 1, 200, 20, time(), "live", 9)
+  assert(FT.Port.Rows() == a, "another item's price: kept")
+  -- why it's under its listing, however small the gap
+  local WW = FT.Worth
+  FT.Worth = function() return 1492, "ah", { listed = 1677, sold = 1492 } end
+  local note = FT.CountedNote(id)
+  assert(note and note:find("lower one", 1, true), "the hover says why: " .. tostring(note))
+  FT.Worth = function() return 1677, "ah", { listed = 1677, sold = 1700 } end
+  assert(FT.CountedNote(id) == nil, "counted at its listing: nothing to say")
+  FT.Worth = WW
+  mock.bags = bags
+  mock.fire("BAG_UPDATE_DELAYED")
+  mock.run(8)
+end)
 -- (Update 136) the camp's model: standing, writs, unlocks, the camp's recipes. (Update 170, Jay) its page went with the
 -- Reputation tab; the model stays (Invest > Crates reads where you stand)
 step("reputation", function()
@@ -5074,6 +5133,24 @@ step("reputation", function()
   for _, x in ipairs(writs) do if x.per then assert(x.per >= last, "cheapest first"); last = x.per end end
   local need = R.ToStanding(2)
   assert(need == 4800, "4,800 to Honored: " .. need)
+  -- (Update 190) Blizzard's Dec 8 hotfix: 175, 225 or 300 a writ, and each counts once, ever
+  local reps = {}
+  for _, w in ipairs(FT.REPS.writs) do reps[w[4]] = (reps[w[4]] or 0) + 1 end
+  assert(reps[175] == 45 and reps[225] == 60 and reps[300] == 45, "what the writs give")
+  do
+    local W, P, D = R.Writs, R.ReceiptPerRep, FT.REPS.writs
+    R.Writs = function() return { { per = 10, rep = 175, cost = 1750 }, { per = 20, rep = 225, cost = 4500, done = true }, { per = 30, rep = 300, cost = 9000 }, { per = 900, rep = 300, cost = 270000 } } end
+    R.ReceiptPerRep = function() return 100 end
+    FT.Fire("QUEST_TURNED_IN")
+    local n, gold = R.ToStanding(2)
+    assert(gold == 1750 + 9000 + 100 * (4800 - 475), "two writs once each, then receipts: " .. tostring(gold))
+    R.ReceiptPerRep = function() return nil end
+    FT.Fire("QUEST_TURNED_IN")
+    n, gold = R.ToStanding(4)
+    assert(n > 0 and gold == nil, "writs run out and no receipt price: no made-up cost")
+    R.Writs, R.ReceiptPerRep = W, P
+    FT.Fire("QUEST_TURNED_IN")
+  end
   local un = R.Unlocks(202)
   assert(un[#un].kodo, "the Pack Kodo last")
   local book = R.Book(202)

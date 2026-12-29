@@ -1,5 +1,16 @@
 # Wolf
 
+## Update 190 - Holdings follows every scan
+
+- **Holdings counts again after every scan** (a player: "i updated ah scan and its showing value of an item lower than its
+  selling on ah"). What it had worked out was only made again when the market's list was a new one, and a scan of your items, a
+  search or another Wolf's prices change that list in place: the item and the total could keep an old value. Now they
+  follow every kind of new price within a few seconds, with the page open too. (A full scan was already right.)
+- **Its hover says why an item counts for less than it's listed at**, however small the gap: "Listed at 16s 77c, but it has been
+  selling for 14s 92c: Wolf counts the lower one." It was said only from a fifth under.
+- The Craftsman's Writs' reputation after Blizzard's hotfix of Dec 8 (175, 225 or 300, each once and no longer daily) in the
+  supply camps' model. No page shows it today.
+
 ## Update 189 - Wolf says when Wolf's Den is the problem
 
 - **CurseForge's Wolf says when Wolf's Den is the problem** (a player's Wolf tip: "prices aren't loading: no price file"). With the

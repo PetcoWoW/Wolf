@@ -13,6 +13,23 @@ local function Forget() held = nil end
 FT.On("FT_INVENTORY_CHANGED", Forget)
 FT.On("FT_SOURCES_CHANGED", Forget)
 
+-- (Update 190, a player: "i updated ah scan and its showing value of an item lower than its selling on ah") what's
+-- kept below was made again only when the market's list was a new one - and a scan of your items, a search or another
+-- Wolf's prices change that list in place, so Holdings kept the old value. Now by this number: it goes up when the
+-- price of something you hold moved, or a scan ended. (Not in the middle of a scan or an hour of prices: once, after)
+local moved, rev = {}, 0
+local function Rev()
+    if next(moved) == nil then return rev end
+    if FT.Feed and FT.Feed.Taking and FT.Feed.Taking() or FT.Scanner and FT.Scanner.mode == "full" then return rev end
+    for id in pairs(moved) do
+        if held and held[id] then rev = rev + 1 break end
+    end
+    wipe(moved)
+    return rev
+end
+FT.On("FT_SCAN_DONE", function() rev = rev + 1 end)
+P.Rev = Rev
+
 local TRANSIT_DAYS = 30
 -- (Update 161) a mailbox's reading as it stands now: a letter's items leave it the day the letter expires (its lots,
 -- G.ScanMail); returns the counts and when the next lot expires. A reading from before 161 (no lots) as it was.
@@ -257,9 +274,10 @@ end
 function P.Rows()
     local h, m = P.Holdings(), FT.Market and FT.Market.Rows and FT.Market.Rows()
     local c = rowsMemo
-    if c.rows and c.h == h and c.m == m and GetTime() - c.at < 60 then return c.rows, c.worth, c.weekAgo end
+    local v = Rev()
+    if c.rows and c.h == h and c.m == m and c.v == v and GetTime() - c.at < 60 then return c.rows, c.worth, c.weekAgo end
     local rows, worth, weekAgo = P.RowsNow()
-    c.rows, c.worth, c.weekAgo, c.h, c.m, c.at = rows, worth, weekAgo, h, m, GetTime()
+    c.rows, c.worth, c.weekAgo, c.h, c.m, c.v, c.at = rows, worth, weekAgo, h, m, v, GetTime()
     return rows, worth, weekAgo
 end
 function P.RowsNow()
@@ -284,10 +302,11 @@ end
 -- (Update 74, the rulebook 14) an item's share of what you're worth (items + listings + gold); nil under 100g in all
 -- (a new character's few items aren't "a concentrated bet"). Worked out once per price update.
 local shareFor, shareTotal, shareBy
+local shareV, shareAt = 0, 0
 function P.Share(id)
     local rows = FT.Market and FT.Market.Rows and FT.Market.Rows()
-    if shareFor ~= rows or not shareBy then
-        shareFor, shareBy = rows, {}
+    if shareFor ~= rows or not shareBy or (shareV ~= Rev() and GetTime() - shareAt > 10) then
+        shareFor, shareBy, shareV, shareAt = rows, {}, Rev(), GetTime()
         -- (Update 187) of all you own: your other characters' gold and what's listed too (a bank alt's 5,000g was left out,
         -- and 20g of cloth was "a third of your worth")
         shareTotal = P.Worth()
@@ -398,13 +417,14 @@ FT.On("FT_JOURNAL_CHANGED", function() itemsMemo.h = nil end)
 local function ItemsWorth()
     local h = P.Holdings()
     local m = FT.Market and FT.Market.Rows and FT.Market.Rows()
-    if itemsMemo.h == h and itemsMemo.m == m and itemsMemo.v then return itemsMemo.v end
+    local r = Rev()
+    if itemsMemo.h == h and itemsMemo.m == m and itemsMemo.r == r and itemsMemo.v then return itemsMemo.v end
     local total = 0
     for id, x in pairs(h) do
         local v = P.UnitValue(id)
         if v then total = total + v * x.total end
     end
-    itemsMemo.h, itemsMemo.m, itemsMemo.v = h, m, total
+    itemsMemo.h, itemsMemo.m, itemsMemo.r, itemsMemo.v = h, m, r, total
     return total
 end
 function P.Worth()
@@ -828,6 +848,14 @@ function FT.Worth(itemID)
     return v, via, info
 end
 FT.On("FT_PRICES_CHANGED", function() worthFor = nil end)
+-- (Update 190) a new price of one item (FT.Hist): what it was worth is forgotten, and Holdings counts it again
+function FT.PriceMoved(id)
+    worthCache[id] = nil
+    moved[id] = true
+end
+-- (a search of it, a scan: what it sells for may have moved too)
+FT.On("FT_LIVE_UPDATED", function(id) if type(id) == "number" then FT.PriceMoved(id) end end)
+FT.On("FT_SCAN_DONE", function() worthFor = nil end)
 
 -- (v0.63) a gray (poor quality) item: vendor trash, whatever it's listed at. (Update 69) Known from Wolf's own item
 -- data first (the game's cache doesn't know an item you haven't seen), then a gray the game told us about before,
@@ -936,6 +964,15 @@ function WorthNow(itemID)
     if capped then info = info or {}; info.capped = usual end
     if hasV and vendor > v then return vendor, "vendor", info end
     return v, "ah", info
+end
+
+-- (Update 190) why Holdings counts it under what it's listed at, however small the gap (nil: it doesn't)
+function FT.CountedNote(itemID)
+    local v, _, info = FT.Worth(itemID)
+    if not (v and info and info.listed and info.sold) or info.unproven or v >= info.listed then return nil end
+    local listed, sold = FT.Money(info.listed, "short"), FT.Money(math.floor(v), "short")
+    if listed == sold then return nil end
+    return string.format(FT.L["Listed at %s, but it has been selling for %s: Wolf counts the lower one."], listed, sold)
 end
 
 -- listed vs what it sells for, in words when they part ("listed 30g · sells ~12g"; "listed 30g, no sale seen yet")

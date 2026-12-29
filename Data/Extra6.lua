@@ -23,7 +23,7 @@ FT.REP_TURNINS = {
 
 -- Forever's Craftsman's Writs: each writ (tradeable, sold on the auction house) is an order for the crafted item it
 -- names - whoever holds one must deliver that item to the Azeroth Commerce Authority / Durotar Supply and Logistics
--- (75 or 125 reputation). { [writ] = the item it asks for }
+-- (175, 225 or 300 reputation, once each). { [writ] = the item it asks for }
 FT.WRITS = {
     [264011]=3391,[264012]=3383,[264013]=3385,[264014]=6048,[264015]=5634,[264016]=3390,[264017]=3388,[264018]=8951,
     [264019]=5996,[264020]=5540,[264021]=11128,[264022]=5541,[264023]=15869,[264024]=3491,[264025]=2865,

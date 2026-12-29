@@ -583,6 +583,7 @@ function H.Observe(id, p, q, n, t, source, sl)
     end
     local cur = st.latest[id]
     if not cur or t >= cur.t then
+        if FT.PriceMoved and not (cur and cur.p == p and not cur.gone) then FT.PriceMoved(id) end
         if cur and not cur.gone and t - cur.t >= BEFORE_GAP then
             st.before[id] = cur
             cur = nil
@@ -613,6 +614,7 @@ function H.Gone(id, t, source)
         p = d and d.c
     end
     st.latest[id] = { p = p, q = 0, n = 0, t = t or time(), source = source or "full", gone = true }
+    if FT.PriceMoved then FT.PriceMoved(id) end
     H.MarkChanged(nil, id)
 end
 
