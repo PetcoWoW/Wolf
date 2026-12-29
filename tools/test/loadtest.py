@@ -3893,6 +3893,30 @@ step("ah keeps the big lists", function()
   mock.fire("AUCTION_HOUSE_CLOSED")
   FT.S.autoScan = wasAuto
 end)
+step("188: more than Wolf's picks", function()
+  local I, C, F, E = FT.Invest, FT.Calls, FT.Feed, FT.Engine
+  local keep = { on = C.On, fresh = C.Fresh, ahead = C.Ahead, top = C.Top, dep = C.Deposit }
+  local g, top = 0, 90
+  C.On, C.Fresh = function() return true end, function() return true end
+  C.Ahead, C.Top, C.Deposit = function() return g end, function() return top end, function() return 0, true end
+  local function Own(ahead, now, usual, vwap, c) g = ahead; return I.Own(1, now, usual, vwap, c) end
+  assert(select(2, Own(0.08, 90, 100, 100)) == "CLOSE", "it misses by the fees: CLOSE")
+  local t, own, dev = Own(0.06, 85, 100, 95); assert(t == "CHEAP" and own == "UP" and math.abs(dev - (85 / 95 - 1)) < 1e-6, "under what it sells for, the lower of the two")
+  assert(select(2, Own(0, 85, 100, 100)) == "FLAT" and select(2, Own(-0.1, 85, 100, 100)) == "DOWN", "flat, and going down")
+  assert(Own(-0.1, 85, 100, 100) == "HOLD OFF" and Own(0.2, 85, 100, 100, { verdict = "WAIT", tag = "trap" }) == "HOLD OFF", "a story against it: hold off")
+  assert(Own(0, 95.5, 100, 100) == nil and Own(0, 80, 100, 100, { verdict = "BUY" }) == nil and Own(0, 80, 100, 100, { verdict = "SKIP", tag = "vendor" }) == nil, "at its price, a pick, a vendor's: none of these")
+  assert(Own(0, C.LOW - 1, 100, 100) == nil, "a few copper: no")
+  top = nil; assert(Own(0.08, 90, 100, 100) ~= "CLOSE", "the robot never buys it: not close either"); top = 90
+  C.On, C.Fresh, C.Ahead, C.Top, C.Deposit = keep.on, keep.fresh, keep.ahead, keep.top, keep.dep
+  for k, r in pairs(I.OWN) do assert(r.back < 113 and I.OWN_SAY[k] and I.OwnRecord(k):find(tostring(r.back)), k) end
+  assert(I.TAG_COLOR.CLOSE ~= "up" and I.TAG_COLOR.CHEAP ~= "up", "never green: green is Wolf's")
+  -- as many as the plan would, and the lists stay lists of both
+  local rows, rest = I.LevelRows("all")
+  assert(type(rest) == "table", "Levelers: the rest too")
+  for _, x in ipairs(rest) do assert(x.tag == "NORMAL" or x.tag == "HIGH", x.tag) end
+  for _, x in ipairs(I.RaidRows()) do assert(not (x.tag == "NORMAL" and x.dev >= I.HIGH_AT), "35% over isn't normal: " .. x.id) end
+end)
+
 step("holdings stay true", function()
   -- (Update 161, Jay: "the holdings has to be very very accurate") every way a count could be wrong
   local P, G, me = FT.Port, FT.Game, FT.charKey
@@ -5707,7 +5731,7 @@ step("tag order", function()
   -- (Update 135) Invest's Levelers: buys, held, risky, falling - in that order (FT.Invest.LevelRows)
   FT.Show("signals"); FT.ShowSub("make", "levelmats")
   do
-    local order = { BUY = 1, LOW = 2, HELD = 3, RISKY = 4, FALLING = 5 }
+    local order = { BUY = 1, CLOSE = 2, CHEAP = 3, LOW = 4, HELD = 5, RISKY = 6, ["HOLD OFF"] = 7, FALLING = 7 }
     local last = 0
     for _, x in ipairs(FT.Invest.LevelRows("all") or {}) do
       assert(order[x.tag], "Levelers: no Normal rows (" .. tostring(x.tag) .. ")")
@@ -8901,8 +8925,10 @@ step("homes click through", function()
     -- (Update 172) every buy Wolf backs right now, in a list (Your buys on Wolf's calls went); its Show filters
     assert(home.list and home.listBox:IsShown() and home.listLab:GetText():find("%d"), "the list of every buy, with how many")
     local nAll = #(home.list.items or {})
-    home.showBtns.strong:GetScript("OnClick")(home.showBtns.strong)
-    assert(home.show == "strong" and #(home.list.items or {}) <= nAll, "Show: strong only")
+    for _, k in ipairs({ "picks", "close", "cheap", "afford" }) do
+      home.showBtns[k]:GetScript("OnClick")(home.showBtns[k])
+      assert(home.show == k and #(home.list.items or {}) <= nAll, "Show: " .. k)
+    end
     home.showBtns.all:GetScript("OnClick")(home.showBtns.all)
     assert(home.buys == nil and home.tiles == nil, "no Your buys, no More ways tiles")
     mock.layout.Settle(WolfOfBootyBayFrame)

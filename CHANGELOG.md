@@ -1,5 +1,17 @@
 # Wolf
 
+## Update 188 (being built) - More to choose from beside Wolf's picks
+
+- **Every Invest page is a full list again** (Jay: "it just looks like it's completely dead ... it's good to have Wolf's picks,
+  but there should also be other options for them to invest into. Some people just want to make their own investments").
+  Wolf's picks come first; under a line, "your call": CLOSE (just missed being a pick), CHEAP (10%+ under what it sells for,
+  and whether it may go up) and, on Dips, HOLD OFF (cheap and still falling). None of it is green or promises gold: bought on
+  paper on eight auction houses by the picks' own strict rules, 100g came back as 105g, 93g or 87g, and 76g (the picks: 113g).
+  Each row's hover says so.
+- Home filters by Wolf's picks, close, cheap, or what you can afford. Levelers and Raiders tag their items the same way, Levelers
+  lists what's at its normal price too, and an item 15% over its normal says HIGH, not "at its normal price". Yours says HOLD.
+- Small picks show too: anything that makes 1s or more (5s before), crafts 2s or more (10s before).
+
 ## Update 187 - Calls that pay for their fees, a plan with every buy, Sessions by node
 
 Jay: "wolf calls aren't actually making people gold at all", "a buy call without a sell call loses people gold". Three weeks

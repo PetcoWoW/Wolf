@@ -114,7 +114,7 @@ local function BuildDips(p)
     left.list = UI.List(left, {
         rowHeight = UI.RowH(53),
         setup = function(row)
-            row.tag = Chip(row, 54)
+            row.tag = Chip(row, 62)
             row.tag:SetPoint("LEFT", 0, 0)
             row.icon = UI.Icon(row, 30)
             row.icon:SetPoint("LEFT", row.tag, "RIGHT", 12, 0)
@@ -161,6 +161,15 @@ local function BuildDips(p)
                 row.price:SetText(FT.C("dim", Money(x.usual)))
                 row.buy:Hide()
                 row:SetAlpha(0.55)
+            elseif x.own then
+                -- (Update 188) not a pick: yours to judge, and why Wolf doesn't back it
+                row.tag:Set(x.tag)
+                row.why:SetText((I.OwnWhy(x):gsub("^%l", string.upper)))
+                row.price:SetText(FT.C("text", Money(x.now)) .. "  " .. FT.C(I.TAG_COLOR[x.tag] or "dim", Pct(x.dev)))
+                row.normal:SetText(L["sells for"] .. " " .. Money(x.usual))
+                row.buy:Show()
+                row.buy:For(x.id, math.floor(x.now * 1.05), { n = (FT.Calls.Amount(x.id, x.now, x.perDay)), max = math.floor(x.now * 1.05) })
+                row:SetAlpha(1)
             else
                 row.tag:Set("BUY")
                 row.why:SetText(x.m and x.m.plan and FT.Calls.PlanShort(x.m.plan) or I.Why(x.c, "BUY"))
@@ -178,7 +187,16 @@ local function BuildDips(p)
             end
         end,
         onClick = function(x) if x and x.id then FT.PeekItem(x.id) end end,
-        onEnter = function(row, x) if x and x.id then UI.TipItem(row, x.id) end end,
+        onEnter = function(row, x)
+            if not (x and x.id) then return end
+            UI.TipItem(row, x.id)
+            if x.own then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine((I.OwnWhy(x):gsub("^%l", string.upper)) .. ".", 0.85, 0.87, 0.9, true)
+                GameTooltip:AddLine(I.OwnRecord(x.own), 0.6, 0.64, 0.7, true)
+                GameTooltip:Show()
+            end
+        end,
     })
     left.list:SetPoint("TOPLEFT", PAD, -32)
     left.list:SetPoint("BOTTOMRIGHT", -PAD, 30)
@@ -286,6 +304,15 @@ local function FillDips(f)
             for _, x in ipairs(ended) do rows[#rows + 1] = x end
             if f:IsVisible() and I.FreshSeen then I.FreshSeen() end
         end
+        -- (Update 188) and everything else that's cheap: yours to judge
+        if #acc.own > 0 then
+            local all = {}
+            for _, x in ipairs(rows) do all[#all + 1] = x end
+            if #rows > 0 then all[#all + 1] = { divider = true, text = L["Cheap too, but not Wolf's picks: your call"] } end
+            for _, x in ipairs(acc.own) do all[#all + 1] = x end
+            rows = all
+        end
+        left.note:SetText(#acc.own > 0 and string.format(L["%s more under their normal, your call"], FT.Num(#acc.own)) or L["best first"])
         left.list:SetItems(rows, true)
     else
         left.title:SetText(L["BUYS WOLF BACKS"])
@@ -358,18 +385,18 @@ end
 -- Levelers (R1: split view)
 ---------------------------------------------------------------------------
 local LV_PICKS = 5
-local LV_ORDER = { BUY = 1, LOW = 2, HELD = 3, RISKY = 4, FALLING = 5 }
+local LV_ORDER = { BUY = 1, CLOSE = 2, CHEAP = 3, LOW = 4, HELD = 5, RISKY = 6, ["HOLD OFF"] = 7, FALLING = 7 }
 local LV_LOW = 0.05 -- LOW: this far under its normal price, and not a buy Wolf backs (it was left out, and the page said "every material is at its normal price")
 -- (Update 151) an item under its normal is information: blue (LOW). (Update 187) green is only what Wolf backs
-local function LvColor(tag) if tag == "LOW" then return "blue" end return I.TAG_COLOR[tag] or "dim" end
+local function LvColor(tag) return I.TAG_COLOR[tag] or "dim" end
 
 -- the rows: what the leveling routes burn, each with the engine's tag; Normal ones aren't listed (the picture: what to
 -- act on first). prof: one profession, "yours", or "all" / nil (every route)
 local function LevelRows(prof)
     if prof == "all" then prof = nil end
     local B, E = FT.Brain, FT.Engine
-    local out = {}
-    if not (B and B.Candidates and E and E.Call) then return out end
+    local out, rest = {}, {} -- (Update 188) rest: at or over their normal, the busiest first
+    if not (B and B.Candidates and E and E.Call) then return out, rest end
     local mine = {}
     for name, lv in pairs(FT.Me and FT.Me.Profs and FT.Me.Profs() or {}) do if (lv or 0) > 0 then mine[FT.ProfKey(name)] = true end end
     local anyMine = next(mine) ~= nil
@@ -392,23 +419,36 @@ local function LevelRows(prof)
             local now = (mk and (mk.vwap or mk.now)) or FT.Price(id)
             local normal = mk and mk.normal
             local tag = I.Tag(c)
-            if tag == "NORMAL" and now and normal and normal > 0 and now / normal - 1 <= -LV_LOW then tag = "LOW" end
+            local own
+            if tag == "NORMAL" and now and normal and normal > 0 then
+                local t, o = I.Own(id, mk and mk.now or now, normal, mk and mk.vwap, c)
+                if t then tag, own = t, o; now = mk and mk.now or now
+                elseif now / normal - 1 <= -LV_LOW then tag = "LOW" end
+            end
             if LV_ORDER[tag] and now and normal and normal > 0 and not FT.VendorSkip(id, now) then
                 local names = {}
                 for p in pairs(profs) do names[#names + 1] = L[p] or p end
                 table.sort(names)
                 local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
-                out[#out + 1] = { id = id, c = c, tag = tag, now = now, normal = normal, dev = now / normal - 1, profs = names,
+                out[#out + 1] = { id = id, c = c, tag = tag, own = own, now = now, normal = normal, dev = now / normal - 1, profs = names,
                     perDay = (rate and rate.perDay) or (mk and mk.perDay) or 0 }
+            elseif now and normal and normal > 0 and not FT.VendorSkip(id, now) then
+                local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
+                local names = {}
+                for p in pairs(profs) do names[#names + 1] = L[p] or p end
+                table.sort(names)
+                rest[#rest + 1] = { id = id, c = c, tag = now / normal - 1 >= I.HIGH_AT and "HIGH" or "NORMAL", now = now, normal = normal, dev = now / normal - 1,
+                    profs = names, perDay = (rate and rate.perDay) or (mk and mk.perDay) or 0 }
             end
         end
     end
+    table.sort(rest, function(a, b) if a.perDay ~= b.perDay then return a.perDay > b.perDay end return a.id < b.id end)
     table.sort(out, function(a, b)
         if LV_ORDER[a.tag] ~= LV_ORDER[b.tag] then return LV_ORDER[a.tag] < LV_ORDER[b.tag] end
         if a.dev ~= b.dev then return a.dev < b.dev end
         return a.id < b.id
     end)
-    return out
+    return out, rest
 end
 I.LevelRows = LevelRows
 
@@ -416,6 +456,7 @@ I.LevelRows = LevelRows
 -- the way out (the page hidden), so the next visit compares against them.
 -- a visit: more than an hour since you last looked (moving between Invest's pages isn't a new one)
 local VISIT = 3600
+local UNDER = { BUY = true, CLOSE = true, CHEAP = true, LOW = true }
 local function Since(rows)
     local db = FT.db
     if not db then return nil end
@@ -426,7 +467,7 @@ local function Since(rows)
         local newBuys, turned = {}, {}
         for _, x in ipairs(rows) do
             local before = was.tags[x.id]
-            if (x.tag == "BUY" or x.tag == "LOW") and before ~= "BUY" and before ~= "LOW" then newBuys[#newBuys + 1] = FT.Name(x.id) or "?" end
+            if UNDER[x.tag] and not UNDER[before or ""] then newBuys[#newBuys + 1] = FT.Name(x.id) or "?" end
             if x.tag == "FALLING" and before and before ~= "FALLING" then turned[#turned + 1] = FT.Name(x.id) or "?" end
         end
         if #newBuys > 0 then
@@ -509,7 +550,7 @@ local function BuildLevelers(p)
             row.dot:Show()
             UI.SetTexColor(row.dot, LvColor(x.tag), 1)
             UI.FitBits(row.name, FT.Name(x.id) or FT.ItemText(x.id, 36))   -- (a long name ends in "..." at any text size)
-            row.price:SetText(Money(x.now))
+            row.price:SetText((x.tag ~= "LOW" and x.tag ~= "NORMAL" and FT.C(LvColor(x.tag), L[x.tag]) .. "   " or "") .. Money(x.now))
             row.pct:SetText(Pct(x.dev))
             UI.SetTextColor(row.pct, LvColor(x.tag))
         end,
@@ -622,7 +663,7 @@ local function FillCard(card, x)
     card.icon:SetItem(x.id)
     card.name:SetText(FT.Name(x.id) or FT.ItemText(x.id, 30))
     card.prof:SetText(table.concat(x.profs or {}, ", "))
-    if x.tag == "LOW" then card.tag:Set("LOW", "blue") else card.tag:Set(x.tag) end
+    card.tag:Set(x.tag)
     card.cols[1]:SetText(FT.C(LvColor(x.tag), Money(x.now)))
     card.cols[2]:SetText(Money(x.normal))
     card.cols[3]:SetText(FT.Num(math.floor((x.perDay or 0) + 0.5)))
@@ -646,7 +687,7 @@ local function FillCard(card, x)
         card.chartLabel:SetText(L["ITS PRICE, LAST DAY"] .. FT.C("dim", "  ·  " .. L["no hourly prices for it yet"]))
     end
     -- (Update 151) information, not a call: Wolf's replays found leveling demand gave no edge on its own
-    local why = x.tag == "LOW" and L["Under its normal price today, and levelers buy it every day. That's information, not a buy call: in Wolf's tests leveling demand alone didn't move prices. Event picks are on Invest's home."]
+    local why = x.own and (I.OwnWhy(x):gsub("^%l", string.upper)) .. ". " .. I.OwnRecord(x.own) or x.tag == "LOW" and L["Under its normal price today, and levelers buy it every day. That's information, not a buy call: in Wolf's tests leveling demand alone didn't move prices. Event picks are on Invest's home."]
         or I.Why(x.c, x.tag)
     card.why:SetText(why:gsub("^%l", string.upper))
     local held = FT.Port and FT.Port.Count and FT.Port.Count(x.id) or 0
@@ -659,7 +700,7 @@ function I.FillLevelers()
     local f = pages.level
     if not (f and f:IsVisible()) then return end
     f.prof:SetValue(I.lvProf or "yours")
-    local rows = LevelRows(I.lvProf or "yours")
+    local rows, others = LevelRows(I.lvProf or "yours")
     I.lvRows = rows
     local bits, at = Since(rows)
     f.since.ago:SetText(at and FT.Ago(at) or "")
@@ -669,6 +710,7 @@ function I.FillLevelers()
         if x.tag == "BUY" then buys[#buys + 1] = x end
         if x.id == I.lvPick then picked = x end
     end
+    for _, x in ipairs(others) do if x.id == I.lvPick then picked = x end end
     if I.lvPick and not picked then I.lvPick = nil end
     -- the left: while the picks show, the buys are one line ("6 buys: on the right"), not repeated
     local left = {}
@@ -678,8 +720,15 @@ function I.FillLevelers()
     else
         for _, x in ipairs(rows) do left[#left + 1] = x end
     end
-    f.list:SetEmptyText(L["Nothing to act on for these routes: every material is at its normal price."])
-    f.list:SetItems(FT.Steady and FT.Steady("invest:lv:" .. (I.lvProf or "yours") .. ":" .. tostring(picked ~= nil), left) or left, true)
+    f.list:SetEmptyText(L["No prices for these yet: they come with the next price update."])
+    left = FT.Steady and FT.Steady("invest:lv:" .. (I.lvProf or "yours") .. ":" .. tostring(picked ~= nil), left) or left
+    local all = {}
+    for _, x in ipairs(left) do all[#all + 1] = x end
+    if #others > 0 then
+        if #all > 0 then all[#all + 1] = { divider = true, text = L["At their normal price or over it"] } end
+        for _, x in ipairs(others) do all[#all + 1] = x end
+    end
+    f.list:SetItems(all, true)
     local side = f.side
     side.card:SetShown(picked ~= nil)
     side.back:SetShown(picked ~= nil)
@@ -1042,7 +1091,7 @@ local function BuildYours(p)
             row.name:SetText(FT.Num(x.n) .. " " .. (FT.Name(x.id) or FT.ItemText(x.id, 36)))
             local c = x.c
             local words = c and (c.have and (c.have .. ((c.short and c.short ~= "") and (" - " .. c.short) or "")) or c.plain) or L["at its normal price"]
-            row.why:SetText(x.sell and x.sell.line or x.tag == "NORMAL" and L["at its normal price: nothing to do"] or words)
+            row.why:SetText(x.sell and x.sell.line or x.tag == "HOLD" and L["at its normal price: nothing to do"] or words)
             local g = c and c.group
             local gk = g and FT.Engine and FT.Engine.Group and FT.Engine.Group(x.id)
             local day = gk and FT.Engine.Series and FT.Engine.Series(gk, "1D")
@@ -1160,6 +1209,7 @@ function I.FillYours()
     if falling > 0 then bits[#bits + 1] = string.format(falling == 1 and L["%d of them falling"] or L["%d of them falling"], falling) end
     bits[#bits + 1] = listed > 0 and string.format(L["%d listed"], listed) or L["nothing listed"]
     f.top.line:SetText(table.concat(bits, "  ·  "))
+    if I.yoursAll == nil then I.yoursAll = true end -- (Update 188: all of it; a click on the last line leaves the quiet ones out)
     local shown, rest = {}, 0
     for _, x in ipairs(rows) do
         if x.say or I.yoursAll then shown[#shown + 1] = x else rest = rest + 1 end
@@ -1178,9 +1228,11 @@ function I.FillYours()
         local c = E and E.Call and E.Call(id)
         local now = (c and c.market and (c.market.vwap or c.market.now)) or FT.Price(id)
         local normal = c and c.market and c.market.normal
-        watch[#watch + 1] = { id = id, c = c, tag = I.Tag(c), now = now, dev = (now and normal and normal > 0) and (now / normal - 1) or nil }
+        local tag, m = I.Tag(c), c and c.market
+        if tag == "NORMAL" then tag = m and I.Own(id, m.now or now, normal, m.vwap, c) or "HOLD" end
+        watch[#watch + 1] = { id = id, c = c, tag = tag, now = now, dev = (now and normal and normal > 0) and (now / normal - 1) or nil }
     end
-    local rank = { FALLING = 1, HELD = 1, RISKY = 2, BUY = 0, NORMAL = 3 }
+    local rank = { BUY = 0, CLOSE = 1, CHEAP = 2, FALLING = 3, ["HOLD OFF"] = 3, HELD = 3, RISKY = 4, HOLD = 5 }
     table.sort(watch, function(a, b)
         if rank[a.tag] ~= rank[b.tag] then return rank[a.tag] < rank[b.tag] end
         return (FT.Name(a.id) or "") < (FT.Name(b.id) or "")

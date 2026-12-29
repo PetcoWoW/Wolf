@@ -42,7 +42,8 @@ C.RESERVE = 0.05          -- of your gold, kept back for the listing fees
 -- not worth a line (1s on 20g)
 C.SMALL = { upTo = 2000000, bet = 0.08, profit = 0.35, most = 20, craft = 0.12, least = 0.0005 }
 C.BIG = { bet = 0.05, profit = 0.35, most = 20, craft = 0.12, least = 0.0005 }
-C.LEAST = 500 -- 5s is worth a line on any purse (more, and a rich player sees no buys at all)
+C.LEAST = 100 -- 1s: a buy that makes gold is shown, how much is on its row (5s hid 4 of the 5 the robot had, Jay Dec 28)
+C.CRAFT_LEAST = 200
 C.CRAFT, C.CRAFT_BUSY, C.CRAFT_DAY = 0.02, 50, 0.05 -- a craft pays 2%+ after everything, sells 50 a day; 5% of a day's sales
 
 function C.Gold() return GetMoney and GetMoney() or 0 end
@@ -133,12 +134,17 @@ function C.Top(id)
     local F = FT.Feed
     return F and F.Forecast and select(3, F.Forecast(id)) or nil
 end
+-- the same without the rules on top: how far a price that isn't a buy is from being one (g: C.Ahead's)
+function C.Raw(id, now, g)
+    g = g or C.Ahead(id, now)
+    return g and g - C.FEE - C.DEPOSIT * C.Deposit(id, now) / now or nil
+end
 -- what a buy at `now` makes, after everything it costs to sell again (a log); 0 and under: not a buy. nil: not read
 function C.Score(id, now)
     now = now or FT.Price(id)
     local g = C.Ahead(id, now)
     if not g then return nil end
-    local score = g - C.FEE - C.DEPOSIT * C.Deposit(id, now) / now
+    local score = C.Raw(id, now, g)
     local top = C.Top(id)
     if not top or now > top or now < C.LOW then return math.min(score, 0) end -- (too near what it always costs: the fees eat it)
     return score
@@ -152,15 +158,12 @@ function C.By(t)
     if t - time() < 6.5 * 86400 then return date("%A", t) end
     return date("%b ", t) .. tonumber(date("%d", t))
 end
--- { n, unit, spend, sell (list it at this or more), out (get out at this or less), last (time), expected (gold), score, strong };
--- nil: nothing to buy with, or too little to bother with. budget: what's left to spend (nil: this character's)
-function C.Plan(id, now, perDay, budget, score)
-    now = now or FT.Price(id)
-    score = score or C.Score(id, now)
-    if not (score and score > 0 and now and now > 0) then return nil end
+-- how many of one at `now`: a small bet, a tenth of what sells in a day, a quarter of what's listed, what's up at that price
+-- -> how many, a listing's fee for one
+function C.Amount(id, now, perDay, cash)
     local gold = C.Gold()
     local R = C.Rules(gold)
-    local cash = math.max(0, math.min(budget or gold, gold * (1 - C.RESERVE)))
+    cash = cash or gold * (1 - C.RESERVE)
     C.AskFee(id)
     local dep = C.Deposit(id, now)
     local listed = select(4, FT.Price(id)) or 0
@@ -173,6 +176,18 @@ function C.Plan(id, now, perDay, budget, score)
     local up = E and E.UpAt and E.UpAt(id, now)
     if up then n = math.min(n, math.max(1, up)) end
     n = math.floor(n)
+    return n, dep
+end
+-- { n, unit, spend, sell (list it at this or more), out (get out at this or less), last (time), expected (gold), score, strong };
+-- nil: nothing to buy with, or too little to bother with. budget: what's left to spend (nil: this character's)
+function C.Plan(id, now, perDay, budget, score)
+    now = now or FT.Price(id)
+    score = score or C.Score(id, now)
+    if not (score and score > 0 and now and now > 0) then return nil end
+    local gold = C.Gold()
+    local R = C.Rules(gold)
+    local cash = math.max(0, math.min(budget or gold, gold * (1 - C.RESERVE)))
+    local n, dep = C.Amount(id, now, perDay, cash)
     if n < 1 then return nil end
     local expected = n * now * (math.exp(score) - 1) - math.max(0, C.FEE_MIN - dep * n)
     if expected < math.max(100, math.min(R.least * gold, C.LEAST)) then return nil end
@@ -265,7 +280,7 @@ function C.Crafts(fn, budget)
     local out = {}
     for _, c in ipairs(list) do
         local k = c.known and c.call and c.mode == "sell" and C.Craft(c.recipe, nil, c.perDay, budget)
-        if k and k.n >= 1 and k.expected >= 1000 and not (Craft.TimerOf and Craft.TimerOf(c.id)) then out[#out + 1] = { id = c.id, c = c, k = k } end
+        if k and k.n >= 1 and k.expected >= C.CRAFT_LEAST and not (Craft.TimerOf and Craft.TimerOf(c.id)) then out[#out + 1] = { id = c.id, c = c, k = k } end
     end
     table.sort(out, function(a, b) if a.k.expected ~= b.k.expected then return a.k.expected > b.k.expected end return a.id < b.id end)
     return out

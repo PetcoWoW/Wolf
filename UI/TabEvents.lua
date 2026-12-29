@@ -379,21 +379,21 @@ function H.BuildHome(parent)
     end)
     -- every buy Wolf backs right now
     local top = HERO_H + 28 + CARD_H + 12
-    f.listLab = K.Label(f, L["Every buy Wolf backs right now"])
+    f.listLab = K.Label(f, L["Wolf's picks"])
     f.listLab:SetPoint("TOPLEFT", 2, -top)
     f.listHint = UI.Text(f, 11, "dim")
     f.listHint:SetPoint("LEFT", f.listLab, "RIGHT", 12, 0)
-    f.listHint:SetText(L["best first · scroll for more"])
-    -- Show: all · strong only · what you can afford
+    f.listHint:SetText("")
+    -- (Update 188) all · Wolf's picks · close · cheap · what you can afford
     f.show = "all"
     f.showBtns = {}
     local prev
-    for i = 3, 1, -1 do
-        local key = ({ "all", "strong", "afford" })[i]
+    for i = 5, 1, -1 do
+        local key = ({ "all", "picks", "close", "cheap", "afford" })[i]
         local b = CreateFrame("Button", nil, f)
         b.text = UI.Text(b, 11, "dim")
         b.text:SetPoint("CENTER")
-        b.text:SetText(L[({ "all", "strong only", "what you can afford" })[i]])
+        b.text:SetText(L[({ "all", "Wolf's picks", "close", "cheap", "what you can afford" })[i]])
         b:SetSize(math.ceil(b.text:GetStringWidth() or 40) + 4, 16)
         if prev then b:SetPoint("RIGHT", prev, "LEFT", -12, 0) else b:SetPoint("TOPRIGHT", f, "TOPRIGHT", -4, -(top - 1)) end
         b.key = key
@@ -434,7 +434,7 @@ function H.BuildHome(parent)
                 local x = self.x
                 if x and x.craft then FT.OpenRecipe(x.craft.key) return end
                 if not (x and FT.Shop and FT.Shop.Add) then return end
-                if FT.Shop.Add(x.id, x.m and x.m.n or 1, x.m and x.m.plan and x.m.plan.max or x.now and math.floor(x.now * 1.05) or nil, true) then self:SetLabel(L["On list"]) end
+                if FT.Shop.Add(x.id, x.m and x.m.n or x.own and (FT.Calls.Amount(x.id, x.now, x.perDay)) or 1, x.m and x.m.plan and x.m.plan.max or x.now and math.floor(x.now * 1.05) or nil, true) then self:SetLabel(L["On list"]) end
             end)
             local itemEnd = PlaceCols(row, row.cells)
             row.cells.buy:SetWidth(44)
@@ -452,8 +452,19 @@ function H.BuildHome(parent)
             row.cells.buy.x = x
             row.bg2:SetShown(idx % 2 == 0)
             row.cells.per:SetText(FT.C("dim", FT.Num(math.floor((x.perDay or 0) + 0.5))))
-            row.cells.gain:SetText(FT.C("up", "+" .. FT.Money(math.floor(m.expected), m.expected >= 100000 and "gold" or "short")))
             row.cells.now:SetText(Money(x.now))
+            if x.own then
+                -- (Update 188) not a pick: no gold promised; how many like it made gold, and never green
+                local I, color = FT.Invest, FT.Invest.TAG_COLOR[x.tag] or "dim"
+                row.cells.call:SetText(FT.C(color, L[x.tag]) .. " " .. FT.C("dim", L[I.OWN_SAY[x.own]]))
+                row.cells.gain:SetText(FT.C("dim", "-"))
+                row.cells.sell:SetText(FT.C("dim", Money(x.usual)))
+                row.cells.under:SetText(FT.C(color, math.floor(-x.dev * 100 + 0.5) .. "%"))
+                row.cells.rec:SetText(FT.C("dim", string.format(L["%d of %d"], I.OWN[x.own].made, 100)))
+                row.cells.buy:SetLabel(FT.Shop and FT.Shop.Has and FT.Shop.Has(x.id) and L["On list"] or L["Buy"])
+                return
+            end
+            row.cells.gain:SetText(FT.C("up", "+" .. FT.Money(math.floor(m.expected), m.expected >= 100000 and "gold" or "short")))
             if x.craft then
                 local rec = FT.Calls.Record("craft")
                 row.cells.call:SetText(FT.C("up", L["CRAFT"]) .. " " .. FT.C("dim", x.who))
@@ -475,6 +486,13 @@ function H.BuildHome(parent)
             UI.TipItem(row, x.id)
             local E = FT.Engine
             GameTooltip:AddLine(" ")
+            if x.own then
+                local I = FT.Invest
+                GameTooltip:AddLine((I.OwnWhy(x):gsub("^%l", string.upper)) .. ".", 0.85, 0.87, 0.9, true)
+                GameTooltip:AddLine(I.OwnRecord(x.own), 0.6, 0.64, 0.7, true)
+                GameTooltip:Show()
+                return
+            end
             if x.craft then
                 GameTooltip:AddLine(CraftSay(x) .. ". " .. string.format(L["+%s after the cut and the listing fee, for all %s."], FT.Money(math.floor(x.m.expected), "short"), FT.Num(x.m.n)), 0.25, 0.81, 0.43, true)
                 local qty = x.craft.outputQty or 1
@@ -528,8 +546,10 @@ function H.FillHome(f)
     f.gold:SetText(L["your gold"] .. " " .. FT.C("text", FT.Money(gold, "gold")) .. "    " .. L["Wolf would put in"] .. " "
         .. FT.C("text", FT.Money(math.floor(gold * share / 10000) * 10000, "gold")))
     -- the buys Wolf backs, best first (Update 187: FT.Invest.Buys)
-    local buys = FT.Invest and FT.Invest.Buys and FT.Invest.Buys(function() if f:IsVisible() then H.FillHome(f) end end)
+    local buys, scan = nil, nil
+    if FT.Invest and FT.Invest.Buys then buys, scan = FT.Invest.Buys(function() if f:IsVisible() then H.FillHome(f) end end) end
     local acc = buys
+    local theirs = scan and scan.own or {}
     local crafts = CraftRows(function() if f:IsVisible() then H.FillHome(f) end end)
     if #crafts > 0 and acc then
         local both = {}
@@ -633,11 +653,26 @@ function H.FillHome(f)
     local list = {}
     for i, b in ipairs(buys) do
         local ok = i > 1
-        if ok and f.show == "strong" then ok = b.craft ~= nil and b.k.score >= 0.25 or b.c ~= nil and b.c.strong end
+        if f.show == "close" or f.show == "cheap" then ok = false end
         if ok and f.show == "afford" then ok = b.now and b.now <= gold end
         if ok then list[#list + 1] = b end
     end
-    f.listLab:SetText(((#crafts > 0 and L["Every buy and craft Wolf backs right now"] or L["Every buy Wolf backs right now"]) .. "  ·  " .. FT.Num(#buys)):upper())
+    -- (Update 188, Jay: "it just looks like it's completely dead ... there should also be other options for them to invest
+    -- into") and what Wolf doesn't back, for who picks their own: what just missed, then what's cheap. Not what's still falling
+    -- (that's on Dips)
+    local own, first = 0, true
+    for _, b in ipairs(theirs) do
+        if b.own ~= "DOWN" then
+            own = own + 1
+            local ok = f.show == "all" or f.show == "afford" and b.now <= gold or f.show == "close" and b.own == "CLOSE" or f.show == "cheap" and b.own ~= "CLOSE"
+            if ok then
+                if first and #list > 0 then list[#list + 1] = { divider = true, text = L["Not Wolf's picks: your call"] } end
+                first = false
+                list[#list + 1] = b
+            end
+        end
+    end
+    f.listLab:SetText((L["Wolf's picks"] .. "  ·  " .. FT.Num(#buys) .. (own > 0 and ("      " .. L["Your call"] .. "  ·  " .. FT.Num(own)) or "")):upper())
     for key, b in pairs(f.showBtns) do UI.SetTextColor(b.text, f.show == key and "accent" or "dim") end
     f.list:SetItems(list, true)
 end

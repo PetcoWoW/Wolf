@@ -92,7 +92,47 @@ function I.Tag(c)
     if c.verdict == "WAIT" and tag ~= "timing" then return "FALLING" end
     return "NORMAL"
 end
-I.TAG_COLOR = { BUY = "up", SELL = "up", HELD = "orange", RISKY = "accent", FALLING = "down", NORMAL = "dim", SIGN = "blue" }
+I.TAG_COLOR = { BUY = "up", SELL = "up", HELD = "orange", RISKY = "accent", FALLING = "down", NORMAL = "dim", SIGN = "blue", CLOSE = "accent", CHEAP = "blue", HIGH = "orange",
+    ["HOLD OFF"] = "down", HOLD = "dim", LOW = "blue" }
+
+-- (Update 188, Jay: "it's good to have Wolf's picks, but there should also be other options for them to invest into. Some
+-- people just want to make their own investments") what isn't a pick, and what it is: CLOSE - it misses being a pick by a
+-- little; CHEAP - 10% or more under what it sells for, and likely going up, or flat; HOLD OFF - cheap, and still going down.
+-- Never green, and never said to make gold: bought blind they don't. Each was bought on paper on the eight US faction auction
+-- houses, Dec 13 to 28, by the same strict rules as Wolf's picks (113g back for 100g): how many of 100 made gold, back for 100g
+I.OWN = { CLOSE = { made = 57, back = 105 }, UP = { made = 42, back = 93 }, FLAT = { made = 31, back = 87 }, DOWN = { made = 16, back = 76 } }
+I.CLOSE_BY, I.CHEAP_AT, I.UP_AT, I.HIGH_AT = 0.04, 0.10, 0.05, 0.15
+-- one item that isn't a buy -> tag, kind (I.OWN's), how far under what it sells for, how far it's likely going (a log; nil: not read)
+function I.Own(id, now, usual, vwap, c)
+    local C = FT.Calls
+    if not (C and C.On() and id and now and now >= C.LOW and usual and usual > 0) then return nil end
+    if c and (c.verdict == "BUY" or c.tag == "vendor") then return nil end
+    local base = (vwap and vwap > 0) and math.min(usual, vwap) or usual
+    local dev = now / base - 1
+    if dev > -0.05 then return nil end
+    local g = C.Fresh() and C.Ahead(id, now) or nil
+    if c and c.verdict == "WAIT" and c.tag ~= "timing" or g and g < -I.UP_AT then
+        if dev <= -I.CHEAP_AT then return "HOLD OFF", "DOWN", dev, g end
+        return nil
+    end
+    if g and C.Top(id) and C.Raw(id, now, g) > -I.CLOSE_BY then return "CLOSE", "CLOSE", dev, g end
+    if dev > -I.CHEAP_AT then return nil end
+    return "CHEAP", g and g > I.UP_AT and "UP" or "FLAT", dev, g
+end
+-- in a few words, and the whole line
+I.OWN_SAY = { CLOSE = "just missed", UP = "may go up", FLAT = "flat", DOWN = "still falling" }
+function I.OwnWhy(x)
+    if x.own == "CLOSE" then return L["the fees take nearly all it should make"] end
+    if x.own == "UP" then return L["likely going up, not by enough to pay for the fees"] end
+    if x.own == "DOWN" then return x.c and x.c.verdict == "WAIT" and x.c.plain or L["likely going lower: it may be cheaper tomorrow"] end
+    return L["cheaper than usual, with no sign it's coming back yet"]
+end
+function I.OwnRecord(own)
+    local r = I.OWN[own]
+    return r and string.format(L["Bought blind, %d of 100 like it made gold: 100g in, %dg back after fees (Wolf's test, Dec 13 to 28)."], r.made, r.back)
+end
+local OWN_RANK = { CLOSE = 1, UP = 2, FLAT = 3, DOWN = 4 }
+I.OWN_RANK = OWN_RANK
 
 -- an item's tag in a line: what it means for this item
 function I.Why(c, tag)
@@ -259,6 +299,13 @@ local function Finish(acc)
         end
         table.sort(fresh.ended, function(a, b) return a.id < b.id end)
     end
+    -- the closest to a pick first, then what's likely going up the most; what's still falling last
+    table.sort(acc.own, function(a, b)
+        if a.own ~= b.own then return OWN_RANK[a.own] < OWN_RANK[b.own] end
+        local ga, gb = a.ahead or 0, b.ahead or 0
+        if ga ~= gb then return ga > gb end
+        return a.id < b.id
+    end)
     table.sort(acc.signs, function(a, b) return a.l24 < b.l24 end)
     acc.wide = acc.dips >= math.max(WIDE, acc.read * WIDE_SHARE)
     acc.at = time()
@@ -269,6 +316,17 @@ local function Finish(acc)
     FT.Fire("FT_INVEST_READY")
 end
 
+-- crates (a week's worth of points, not a price) and what a holiday's end makes worthless are never one to buy
+local crate
+local function Never(id)
+    if not crate then
+        crate = {}
+        for _, c in ipairs(FT.Crates and FT.Crates.DATA or {}) do crate[c[1]] = true end
+    end
+    if crate[id] then return true end
+    local _, _, _, _, _, cls, sub = FT.GetItemInfoInstant(id)
+    return cls == 15 and sub == 3
+end
 local function Run()
     local F, E = FT.Feed, FT.Engine
     if not (F and F.ReadIDs and F.Read and E and E.Call) then running = false return end
@@ -276,7 +334,7 @@ local function Run()
     for id in pairs(F.ReadIDs() or {}) do ids[#ids + 1] = id end
     table.sort(ids)
     local _, heldSet = I.Held()
-    local acc = { dips = 0, read = #ids, buys = {}, signs = {}, heldCount = {}, stamp = Stamp() }
+    local acc = { dips = 0, read = #ids, buys = {}, own = {}, signs = {}, heldCount = {}, stamp = Stamp() }
     local i = 0
     local function Step()
         local stop = math.min(#ids, i + SLICE)
@@ -308,6 +366,17 @@ local function Run()
                         if perDay > BUSY then
                             acc.buys[#acc.buys + 1] = { id = id, now = now, usual = r.usual, dev = now / r.usual - 1, perDay = perDay, c = c }
                         end
+                    end
+                end
+                -- (Update 188) not a pick, and still one to look at
+                if C and C.On() and now and not gone then
+                    local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
+                    local perDay = rate and rate.perDay or 0
+                    if perDay >= C.BUSY and now <= r.usual * 0.95 and not Never(id) then
+                        local c = E.Call(id)
+                        local tag, own, dev, g = I.Own(id, now, r.usual, r.vwap, c)
+                        if tag then acc.own[#acc.own + 1] = { id = id, now = now, usual = math.floor(now / (1 + dev) + 0.5), dev = dev, -- (usual: what it sells for, the lower of its week and today)
+                             perDay = perDay, c = c, tag = tag, own = own, ahead = g } end
                     end
                 end
                 if r.l24 and r.l24 <= THIN and r.p24 and math.abs(r.p24 - 1) <= STEADY then
@@ -354,7 +423,15 @@ function I.RaidRows()
         if not (now and normal and normal > 0) then return end
         local rate = FT.Sales and FT.Sales.Rate and FT.Sales.Rate(id)
         local tag = I.Tag(c)
-        out[#out + 1] = { id = id, kind = kind, c = c, tag = tag, why = I.Why(c, tag), now = now, normal = normal,
+        local why = I.Why(c, tag)
+        if tag == "NORMAL" then
+            local m = c and c.market
+            local t, own = I.Own(id, m and m.now or now, normal, m and m.vwap, c)
+            if t then tag, why, now = t, I.OwnWhy({ own = own, c = c }), m and m.now or now
+            elseif now / normal - 1 <= -0.05 then why = L["a little under its normal price"]
+            elseif now / normal - 1 >= I.HIGH_AT then tag, why = "HIGH", L["over its normal price: one to sell, not to buy"] end
+        end
+        out[#out + 1] = { id = id, kind = kind, c = c, tag = tag, why = why, now = now, normal = normal,
             dev = now / normal - 1, perDay = rate and rate.perDay or (c and c.market and c.market.perDay) or 0 }
     end
     for _, x in ipairs(Fu and Fu.Consumables and Fu.Consumables() or {}) do
@@ -365,7 +442,7 @@ function I.RaidRows()
     local ok, mats = pcall(function() return Fu and Fu.Materials and Fu.Materials(40) end)
     for _, m in ipairs(ok and mats or {}) do Add(m.id, "mats") end
     -- what to act on first: held, falling, risky, buys; then the busiest
-    local rank = { HELD = 1, FALLING = 2, RISKY = 3, BUY = 0, NORMAL = 4 }
+    local rank = { BUY = 0, CLOSE = 1, CHEAP = 2, HELD = 3, FALLING = 4, ["HOLD OFF"] = 4, RISKY = 5, HIGH = 6, NORMAL = 7 }
     table.sort(out, function(a, b)
         if rank[a.tag] ~= rank[b.tag] then return rank[a.tag] < rank[b.tag] end
         return a.perDay > b.perDay
@@ -427,10 +504,11 @@ function I.Holdings()
             if tag == "FALLING" or tag == "HELD" then falling = falling + 1 end
             local sell = sells[id]
             if sell and not sell.buy then tag = "SELL" else sell = nil end
-            out[#out + 1] = { id = id, n = n, worth = worth, c = c, tag = tag, sell = sell, say = tag ~= "NORMAL" }
+            if tag == "NORMAL" then tag = "HOLD" end -- (Update 188: nothing to do with it is a call too)
+            out[#out + 1] = { id = id, n = n, worth = worth, c = c, tag = tag, sell = sell, say = tag ~= "HOLD" }
         end
     end
-    local rank = { SELL = 0, FALLING = 1, HELD = 1, RISKY = 2, BUY = 3, NORMAL = 9 }
+    local rank = { SELL = 0, FALLING = 1, HELD = 1, RISKY = 2, BUY = 3, HOLD = 9 }
     table.sort(out, function(a, b)
         if rank[a.tag] ~= rank[b.tag] then return rank[a.tag] < rank[b.tag] end
         return a.worth > b.worth
