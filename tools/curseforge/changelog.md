@@ -1,3 +1,9 @@
+**Wolf - Update 189: no prices? Wolf now says why**
+
+- Fixed: with Wolf's Den turned off or not installed, Wolf had no prices and never said so. Now one chat line at login tells you
+  what's wrong and what to do.
+- If Wolf's Den is turned off in your AddOns list, Wolf turns it back on once and asks you to /reload.
+
 **Wolf - Update 188: more to choose from beside Wolf's picks**
 
 - Every Invest page is a full list now. Wolf's picks come first. Under them, for people who like to pick their own: CLOSE (just

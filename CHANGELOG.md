@@ -1,6 +1,6 @@
 # Wolf
 
-## Update 189 (being built)
+## Update 189 - Wolf says when Wolf's Den is the problem
 
 - **CurseForge's Wolf says when Wolf's Den is the problem** (a player's Wolf tip: "prices aren't loading: no price file"). With the
   Den itself off or not installed Wolf had no prices and said nothing in chat; whoever looked was told to get the companion.
