@@ -156,50 +156,6 @@
    "scope": "all",
    "groups": [],
    "read": true
-  },
-  {
-   "id": "wh-384272",
-   "kind": "rule",
-   "text": "Blizzard Confirms Raid Lockouts Reset Correctly Despite Group Finder UI Showing Otherwise",
-   "src": "wowhead",
-   "url": "https://www.wowhead.com/news=384272/blizzard-confirms-raid-lockouts-reset-correctly-despite-group-finder-ui-showing",
-   "seen": "2026-12-17",
-   "at": 1797466678,
-   "strength": 1,
-   "scope": "all",
-   "groups": [],
-   "read": true
-  },
-  {
-   "id": "wh-384273",
-   "kind": "rule",
-   "text": "Wild King Health Nerfed by 60% - Absolutely Massive Nerfs to Barrow Deeps and Hyjal Summit",
-   "src": "wowhead",
-   "url": "https://www.wowhead.com/news=384273/wild-king-nerfed-by-60-health-absolutely-massive-nerfs-to-barrow-deeps-and-hyjal",
-   "seen": "2026-12-17",
-   "at": 1797472120,
-   "strength": 2,
-   "scope": "all",
-   "groups": [],
-   "read": true
-  },
-  {
-   "id": "wh-384227",
-   "kind": "rule",
-   "text": "Should WoW: Forever Introduce Raid Consumable Vendors?",
-   "title": "Should WoW: Forever Introduce Raid Consumable Vendors?",
-   "src": "wowhead",
-   "url": "https://www.wowhead.com/news=384227/should-wow-forever-introduce-raid-consumable-vendors",
-   "seen": "2026-12-17",
-   "at": 1797542290,
-   "strength": 3,
-   "scope": "all",
-   "groups": [
-    1,
-    2,
-    3
-   ],
-   "read": true
   }
  ]
 }
